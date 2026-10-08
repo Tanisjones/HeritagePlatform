@@ -1,6 +1,10 @@
 <script setup lang="ts">
 /**
- * P.5 — author a learning object's quiz (AssessmentQuestion CRUD).
+ * P.5 — author a learning object's quiz (AssessmentQuestion CRUD): the heritage
+ * item's SHARED question bank. Mounted in the educational section of the
+ * heritage detail page (HeritageDetailView, canEditLom gate); lesson plans
+ * copy these questions into an activity with «Importar preguntas de la ficha»
+ * (their own questions are edited in ActivityQuestionEditor).
  *
  * Bound to a LOMGeneral id: loads its questions, lets the teacher add/edit/remove/
  * reorder questions of the four types (single/multiple choice, true-false,

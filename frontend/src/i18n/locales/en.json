@@ -419,6 +419,12 @@
         "document": "Document",
         "text": "Text",
         "cover": "Cover image"
+      },
+      "questionBank": {
+        "title": "Item question bank",
+        "help": "Shared questions for this record. Lesson plans copy them with “Import the record’s questions”.",
+        "edit": "Edit questions",
+        "hide": "Hide questions"
       }
     },
     "annotations": {
@@ -852,7 +858,7 @@
         "textOnlyHint": "No files: you describe it in step 3",
         "textOnlySelected": "Text-only contribution. You can still add files if you like.",
         "processing": "Preparing the images…",
-        "privacyNote": "Photos are scaled down to 2000 px on your phone before uploading (saving data) and their EXIF metadata is removed, including the camera's GPS location.",
+        "privacyNote": "If your browser can process them, photos are scaled down to 2000 px on your phone before uploading (saving data) and their EXIF metadata is removed. Either way, the server removes the GPS location and all other metadata from every photo it receives.",
         "listLabel": "Added files ({count})",
         "remove": "Remove {name}",
         "kinds": {
@@ -2065,7 +2071,8 @@
     },
     "evidence": {
       "photoAlt": "Evidence photo",
-      "photoUnavailable": "Photo unavailable"
+      "photoUnavailable": "Photo unavailable",
+      "reload": "Reload"
     },
     "consent": {
       "version": "Version {version}",
@@ -2107,7 +2114,10 @@
       "noCampaigns": "There are no open campaigns right now.",
       "contribute": "Contribute",
       "notAccepting": "Not open now",
-      "reviewConsent": "See the consent you accepted"
+      "reviewConsent": "See the consent you accepted",
+      "closedTitle": "This study is closed",
+      "closedBody": "It no longer collects data or accepts participants.",
+      "closedParticipantBody": "It no longer collects data: there are no questionnaires or campaigns. You can still withdraw and, if you wish, erase your data below."
     },
     "leave": {
       "title": "Leave the study",
@@ -2173,7 +2183,9 @@
       "thanksBody": "Thank you for your contribution. The team will review it.",
       "another": "Record another",
       "mine": "My evidence",
-      "mineEmpty": "You have not sent any evidence to this campaign yet."
+      "mineEmpty": "You have not sent any evidence to this campaign yet.",
+      "photosPrivacy": "If your browser can process them, photos are scaled down on your phone before uploading (saving data) and their metadata is removed. Either way, the server removes the GPS location and all other metadata from every photo it receives.",
+      "processingPhotos": "Preparing the photos…"
     },
     "myStudies": {
       "title": "My studies",
@@ -2191,7 +2203,9 @@
       "openCampaigns": "Open campaigns",
       "openNearby": "Research happening in your city",
       "learnMore": "Learn more",
-      "teamArea": "Go to the research area"
+      "teamArea": "Go to the research area",
+      "closed": "Closed",
+      "closedManage": "You can withdraw or erase your data"
     },
     "team": {
       "tabsLabel": "Study sections",

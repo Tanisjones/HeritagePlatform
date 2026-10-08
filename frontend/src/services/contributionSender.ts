@@ -53,6 +53,21 @@ export function classifySendError(err: unknown): SendFailure {
   return 'server';
 }
 
+/**
+ * What the full-mode wizard does when its live POST fails:
+ *   offline → park the draft in the outbox, "se sincronizará automáticamente"
+ *   session → park it as needs_auth and show the session-expired state (a
+ *             401 is NOT a connection problem — saying so would be false)
+ *   other   → keep the form, show the error
+ * A cancelled request (ERR_CANCELED) is not "offline".
+ */
+export function classifyLiveSubmitError(err: unknown): 'offline' | 'session' | 'other' {
+  const e = err as { response?: { status?: number }; code?: string } | null;
+  if (e?.response?.status === 401) return 'session';
+  if (!e?.response && e?.code !== 'ERR_CANCELED') return 'offline';
+  return 'other';
+}
+
 /** First human-readable message out of a DRF error body, if any. */
 export function extractSendMessage(err: unknown): string | undefined {
   const data = (err as { response?: { data?: unknown } })?.response?.data;
@@ -88,6 +103,7 @@ export function buildContributionPayload(entry: OutboxEntry): Record<string, unk
     if (m.mediaId) lists[KIND_TO_LIST[m.kind]].push(m.mediaId);
   }
   Object.assign(payload, lists);
+  if (entry.clientUuid) payload.client_uuid = entry.clientUuid;
   if (Array.isArray(payload.tags) && !payload.tags.length) delete payload.tags;
   if (typeof payload.suggested_category === 'string' && !payload.suggested_category.trim()) {
     delete payload.suggested_category;
@@ -95,10 +111,32 @@ export function buildContributionPayload(entry: OutboxEntry): Record<string, unk
   return payload;
 }
 
+/** A fresh idempotency key for `client_uuid`. */
+export function newClientUuid(): string {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  // RFC 4122 v4 shape from Math.random (non-secure contexts only).
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/**
+ * Upload what's missing, then POST. The API answers 201 for a new
+ * contribution and 200 when it already has one with this `client_uuid` from
+ * the same user (a retry after a lost response) — both are success.
+ */
 export async function sendContributionEntry(entry: OutboxEntry, deps: SenderDeps): Promise<SendResult> {
   const pending = entry.media.filter((m) => !m.mediaId);
   let index = 0;
   try {
+    if (!entry.clientUuid) {
+      // Entry queued by an older version: pin a key now, before the first
+      // POST. It's set on the entry object itself, which the outbox persists
+      // after every attempt (and after each upload), so retries reuse it.
+      entry.clientUuid = newClientUuid();
+    }
     for (const media of pending) {
       index += 1;
       deps.onProgress?.({ phase: 'upload', index, total: pending.length });

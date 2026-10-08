@@ -11,6 +11,7 @@ import { useScormDownload } from '@/composables/useScormDownload';
 import type { HeritageItem } from '@/types/heritage';
 import AnnotationList from '@/components/annotations/AnnotationList.vue';
 import LomEditor from '@/components/education/LomEditor.vue';
+import QuizEditor from '@/components/education/QuizEditor.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useCityStore } from '@/stores/city';
@@ -31,6 +32,8 @@ const canEditLom = computed(() =>
   authStore.isCurator || authStore.isTeacher || !!authStore.user?.is_staff
 );
 const lomEditing = ref(false);
+// The item's shared assessment bank (LOM questions) — edited on demand.
+const quizBankOpen = ref(false);
 
 interface ViewableResource {
     type: 'video' | 'audio' | 'image' | 'document';
@@ -499,6 +502,32 @@ onMounted(fetchHeritageItem);
               </div>
             </div>
             </template>
+
+            <!-- The item's shared question bank (curators/teachers): what lesson
+                 plans pull in with «Importar preguntas de la ficha». Mounted on
+                 demand so viewers don't pay for the extra GET. -->
+            <section
+              v-if="canEditLom && item.lom_metadata?.id && !lomEditing"
+              class="mt-6 pt-6 border-t border-neutral-200"
+              data-test="question-bank"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">{{ t('heritage.detail.questionBank.title') }}</h3>
+                  <p class="text-sm text-gray-600">{{ t('heritage.detail.questionBank.help') }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="min-h-11 px-4 py-2 text-sm font-medium rounded-lg border border-secondary-300 text-secondary-700 hover:bg-secondary-50 transition"
+                  :aria-expanded="quizBankOpen ? 'true' : 'false'"
+                  data-test="question-bank-toggle"
+                  @click="quizBankOpen = !quizBankOpen"
+                >
+                  {{ quizBankOpen ? t('heritage.detail.questionBank.hide') : t('heritage.detail.questionBank.edit') }}
+                </button>
+              </div>
+              <QuizEditor v-if="quizBankOpen" class="mt-4" :lom-general-id="String(item.lom_metadata.id)" />
+            </section>
           </div>
 
           <!-- Rights & Info -->

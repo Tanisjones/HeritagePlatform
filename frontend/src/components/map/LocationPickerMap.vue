@@ -11,8 +11,8 @@ import { useMapChrome } from '@/composables/useMapChrome'
  * LocationPickerMap — a single-point map on raw Leaflet, replacing the three
  * @vue-leaflet single-marker maps (contribution wizard, resource editor,
  * heritage detail) so the app has ONE Leaflet stack. In `readonly` mode it just
- * displays the marker; otherwise clicking the map (or, with `draggable`, dragging
- * the pin) moves the marker and emits the
+ * displays the marker; otherwise clicking the map, the "Mi ubicación" control
+ * (or, with `draggable`, dragging the pin) moves the marker and emits the
  * new coordinates as `update:latlng` ([lat, lng]).
  */
 const props = withDefaults(
@@ -42,9 +42,17 @@ const DefaultIcon = L.icon({
 })
 
 const mapEl = ref<HTMLElement | null>(null)
-const chrome = useMapChrome()
 let map: L.Map | null = null
 let marker: L.Marker | null = null
+// "Mi ubicación" in a picker sets the point (moves the pin + emits), like a
+// click on the map would; a read-only map only pans to show where you are.
+const chrome = useMapChrome({
+  onLocated: (latlng) => {
+    if (props.readonly || !marker) return
+    marker.setLatLng(latlng)
+    emit('update:latlng', latlng)
+  },
+})
 
 function init() {
   if (!mapEl.value || map) return

@@ -119,6 +119,14 @@ describe('learning tracker — privacy gate', () => {
     expect(h.storage.map.size).toBe(0)
   })
 
+  it('a CLOSED study (still listed so the user can withdraw) collects nothing', async () => {
+    const h = harness({ studies: [study({ status: 'closed', instruments: [], campaigns: [] })] })
+    const tracker = createLearningTracker(h.deps)
+    expect(await tracker.track('experienced', ITEM)).toBe(false)
+    expect(tracker.state.status).toBe('inactive')
+    expect(h.storage.getItem(QUEUE_STORAGE_KEY)).toBeNull()
+  })
+
   it('ignores studies without my_consent', async () => {
     const h = harness({ studies: [study({ my_consent: null })] })
     const tracker = createLearningTracker(h.deps)
@@ -161,14 +169,27 @@ describe('learning tracker — statements, queue and flush', () => {
     expect(JSON.stringify(statement!.actor)).not.toMatch(/@|7/)
   })
 
-  it('omits the city extension in the all-cities context', async () => {
+  it('records nothing without a concrete city (all-cities mode)', async () => {
     const h = harness()
     h.setCity(null)
     const tracker = createLearningTracker(h.deps)
-    await tracker.track('searched', ITEM, { result: { response: 'iglesia' } })
-    const [statement] = queued(h.storage)
-    expect(statement!.context?.extensions).toBeUndefined()
-    expect(statement!.result).toEqual({ response: 'iglesia' })
+    expect(await tracker.track('searched', ITEM)).toBe(false)
+    expect(await tracker.track('experienced', ITEM, { city: null })).toBe(false)
+    expect(h.storage.getItem(QUEUE_STORAGE_KEY)).toBeNull()
+    // An explicit city on the activity still counts (e.g. an item's own city).
+    expect(await tracker.track('experienced', ITEM, { city: 'riobamba' })).toBe(true)
+    expect(queued(h.storage)[0]!.context?.extensions?.[EXTENSIONS.city]).toBe('riobamba')
+  })
+
+  it('every queued statement carries the city extension', async () => {
+    const h = harness()
+    const tracker = createLearningTracker(h.deps)
+    await tracker.track('experienced', ITEM)
+    await tracker.track('searched', { id: ITEM.id })
+    await tracker.track('arrived', ITEM, { city: 'riobamba' })
+    const items = queued(h.storage)
+    expect(items).toHaveLength(3)
+    for (const st of items) expect(st.context?.extensions?.[EXTENSIONS.city]).toBe('riobamba')
   })
 
   it('flushes in batches of at most 50 and empties the queue', async () => {
@@ -197,17 +218,63 @@ describe('learning tracker — statements, queue and flush', () => {
     expect(queued(h.storage)).toHaveLength(0)
   })
 
-  it('drops a batch the server rejects for good (400) and everything on 401', async () => {
+  it('drops a batch the server rejects for good (400)', async () => {
     const h = harness({ sendResult: { ok: false, status: 400 } })
     const tracker = createLearningTracker(h.deps)
     await tracker.track('experienced', ITEM)
     await tracker.flush()
     expect(queued(h.storage)).toHaveLength(0)
+  })
 
+  it('401 (session expired) keeps the queue for the same user and sends it after re-login', async () => {
+    const h = harness({ sendResult: { ok: false, status: 401 } })
+    let reason: 'logout' | 'expired' | null = null
+    h.deps.getSignOutReason = () => reason
+    const tracker = createLearningTracker(h.deps)
     await tracker.track('experienced', ITEM)
-    h.send.mockResolvedValue({ ok: false, status: 401 })
+    await tracker.track('experienced', ITEM)
     await tracker.flush()
+    expect(queued(h.storage)).toHaveLength(2)
+    // Not retried with the rejected token.
+    await tracker.flush()
+    expect(h.send).toHaveBeenCalledTimes(1)
+
+    // The API client resets the session (expiry, not logout): queue survives.
+    reason = 'expired'
+    h.setToken(null)
+    tracker.onAuthChange(null)
+    await tracker.flush()
+    expect(queued(h.storage)).toHaveLength(2)
+
+    // Same user signs in again: the kept statements go out.
+    reason = null
+    h.setToken('tok2')
+    h.send.mockResolvedValue({ ok: true, status: 200 })
+    tracker.onAuthChange('tok2')
+    await tracker.refreshParticipation()
+    await tracker.flush()
+    expect(h.sent[h.sent.length - 1]).toHaveLength(2)
     expect(h.storage.getItem(QUEUE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('a kept (expired-session) queue is never sent under another user', async () => {
+    const h = harness({ sendResult: { ok: false, status: 401 } })
+    h.deps.getSignOutReason = () => 'expired'
+    const tracker = createLearningTracker(h.deps)
+    await tracker.track('experienced', ITEM)
+    await tracker.flush()
+    h.setToken(null)
+    tracker.onAuthChange(null)
+    expect(queued(h.storage)).toHaveLength(1)
+
+    h.setUser('8')
+    h.setToken('other')
+    h.send.mockResolvedValue({ ok: true, status: 200 })
+    tracker.onAuthChange('other')
+    expect(h.storage.getItem(QUEUE_STORAGE_KEY)).toBeNull()
+    await tracker.refreshParticipation()
+    await tracker.flush()
+    expect(h.send).toHaveBeenCalledTimes(1) // only the original 401 attempt
   })
 
   it('sends a single keepalive batch when the page is hidden', async () => {

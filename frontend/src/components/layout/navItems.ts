@@ -35,6 +35,8 @@ export interface NavContext {
   isTeacher: boolean
   /** Profile role 'researcher' (creates and runs studies). */
   isResearcher?: boolean
+  /** Member of ≥1 study team in any role (/users/me `is_research_team_member`). */
+  isResearchTeamMember?: boolean
   isStaff: boolean
   /** False on the gateway and on an unknown-city 404: no city to link into. */
   hasCity: boolean
@@ -99,11 +101,11 @@ export const ACCOUNT_NAV: readonly NavItem[] = [
   { id: 'my-routes', labelKey: 'nav.myRoutes', icon: 'myRoutes', to: (b) => b.cityPath('/routes/my'), group: 'content', activeFor: ['my-routes'] },
   { id: 'active-routes', labelKey: 'nav.activeRoutes', icon: 'activeRoutes', to: (b) => b.cityPath('/routes/active'), group: 'content', activeFor: ['active-routes'] },
   { id: 'my-contributions', labelKey: 'nav.myContributions', icon: 'contributions', to: () => '/my-contributions', group: 'content', activeFor: ['my-contributions', 'my-contribution-detail', 'my-contribution-edit'] },
-  { id: 'my-assignments', labelKey: 'nav.myAssignments', icon: 'learn', to: () => '/mis-tareas', group: 'content', activeFor: ['my-assignments', 'join-group'] },
+  { id: 'my-assignments', labelKey: 'nav.myAssignments', icon: 'learn', to: () => '/mis-tareas', group: 'content', activeFor: ['my-assignments', 'group-join'] },
   { id: 'notifications', labelKey: 'nav.notifications', icon: 'notifications', to: () => '/notifications', group: 'content', activeFor: ['notifications'] },
   { id: 'teach', labelKey: 'nav.teach', icon: 'teach', to: () => '/teach', group: 'manage', visible: canTeach, activeFor: ['teach', 'lesson-plans', 'lesson-plan-new', 'lesson-plan-edit'] },
   { id: 'moderation', labelKey: 'nav.moderation', icon: 'moderation', to: () => '/moderation', group: 'manage', visible: canModerate, activeFor: ['moderation', 'moderation-queue', 'moderation-review', 'moderation-resources', 'moderation-resource-edit', 'moderation-ai-suggestions'] },
-  { id: 'research-team', labelKey: 'nav.researchTeam', icon: 'research', to: () => '/investigar', group: 'manage', visible: (ctx) => ctx.isAuthenticated && (!!ctx.isResearcher || ctx.isStaff), activeFor: ['research-home', 'research-study'] },
+  { id: 'research-team', labelKey: 'nav.researchTeam', icon: 'research', to: () => '/investigar', group: 'manage', visible: (ctx) => ctx.isAuthenticated && (!!ctx.isResearcher || ctx.isStaff || !!ctx.isResearchTeamMember), activeFor: ['research-home', 'research-study'] },
   { id: 'ai-usage', labelKey: 'nav.aiUsage', icon: 'ai', to: () => '/admin/ai-usage', group: 'manage', visible: canModerate, activeFor: ['admin-ai-usage'] },
 ]
 

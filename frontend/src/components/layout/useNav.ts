@@ -44,6 +44,7 @@ export function useNav() {
     isCurator: authStore.isCurator,
     isTeacher: authStore.isTeacher,
     isResearcher: authStore.user?.profile?.role?.slug === 'researcher',
+    isResearchTeamMember: authStore.isResearchTeamMember,
     isStaff: !!authStore.user?.is_staff,
     hasCity: !noCityContext.value,
   }))

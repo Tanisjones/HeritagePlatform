@@ -8,6 +8,8 @@ import type { StudyRole } from '@/types/research'
  * only decides what to offer.
  *
  *   create a study      profile role 'researcher' (granted by staff) or staff
+ *   see the team area   the above, or a member of any study team
+ *                       (/users/me `is_research_team_member`)
  *   lead                status, settings, team
  *   lead + researcher   write consent/instruments/campaigns, export, LRS keys
  *   + assistant         read everything, review evidence
@@ -19,9 +21,12 @@ export function useResearchRole() {
       authStore.isAuthenticated &&
       (authStore.user?.profile?.role?.slug === 'researcher' || !!authStore.user?.is_staff),
   )
+  // Team area (/investigar): creators AND anyone already on a study team
+  // (lead/researcher/assistant), whatever their profile role.
+  const canSeeTeamArea = computed(() => isResearcher.value || authStore.isResearchTeamMember)
   return {
     canCreateStudy: isResearcher,
-    canSeeTeamArea: isResearcher,
+    canSeeTeamArea,
   }
 }
 

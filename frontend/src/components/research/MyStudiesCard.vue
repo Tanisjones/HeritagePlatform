@@ -9,6 +9,8 @@ import type { PublicStudy } from '@/types/research'
 /**
  * "Mis estudios" — the studies the signed-in user takes part in, with what
  * is waiting for them (unanswered questionnaires, a changed consent).
+ * CLOSED studies where the consent is still active are listed too, marked
+ * "Cerrado": nothing to do there but withdraw / erase my data (its page).
  * Self-contained so it can be dropped into the dashboard/account hub.
  */
 withDefaults(defineProps<{ showJoinLink?: boolean }>(), { showJoinLink: true })
@@ -32,8 +34,11 @@ async function load() {
   }
 }
 
+const isClosed = (study: PublicStudy) => study.status === 'closed'
+
 function pending(study: PublicStudy) {
-  return study.instruments.filter((i) => !i.answered).length
+  if (isClosed(study)) return 0
+  return (study.instruments ?? []).filter((i) => !i.answered).length
 }
 
 defineExpose({ reload: load })
@@ -60,13 +65,20 @@ onMounted(load)
         <router-link :to="`/estudios/${study.id}`" class="flex min-h-11 flex-col gap-1 py-3 hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between">
           <span class="font-medium text-gray-900">{{ study.title }}</span>
           <span class="flex flex-wrap gap-2 text-xs">
-            <span v-if="study.needs_reconsent" class="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{{ t('research.myStudies.reconsent') }}</span>
-            <span v-if="pending(study)" class="rounded-full bg-primary-100 px-2 py-0.5 text-primary-900">
-              {{ t('research.myStudies.pendingQuestionnaires', { n: pending(study) }, pending(study)) }}
-            </span>
-            <span v-if="study.campaigns.some((c) => c.accepting)" class="rounded-full bg-green-100 px-2 py-0.5 text-green-900">
-              {{ t('research.myStudies.openCampaigns') }}
-            </span>
+            <!-- Closed: read-only; the participant can still withdraw / erase from its page. -->
+            <template v-if="isClosed(study)">
+              <span class="rounded-full bg-gray-200 px-2 py-0.5 text-gray-800" data-test="closed-badge">{{ t('research.myStudies.closed') }}</span>
+              <span class="rounded-full px-2 py-0.5 text-gray-600">{{ t('research.myStudies.closedManage') }}</span>
+            </template>
+            <template v-else>
+              <span v-if="study.needs_reconsent" class="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{{ t('research.myStudies.reconsent') }}</span>
+              <span v-if="pending(study)" class="rounded-full bg-primary-100 px-2 py-0.5 text-primary-900">
+                {{ t('research.myStudies.pendingQuestionnaires', { n: pending(study) }, pending(study)) }}
+              </span>
+              <span v-if="(study.campaigns ?? []).some((c) => c.accepting)" class="rounded-full bg-green-100 px-2 py-0.5 text-green-900">
+                {{ t('research.myStudies.openCampaigns') }}
+              </span>
+            </template>
           </span>
         </router-link>
       </li>

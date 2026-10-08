@@ -106,6 +106,20 @@ describe('navItems — account nav visibility', () => {
     expect(manage({ ...user, isResearcher: true })).toEqual(['research-team'])
   })
 
+  it('shows the research team area to study-team members without the researcher role', () => {
+    expect(manage({ ...user, isResearchTeamMember: true })).toEqual(['research-team'])
+    expect(manage({ ...guest, isResearchTeamMember: true })).toEqual([])
+  })
+
+  it('every activeFor route name exists in the router', async () => {
+    const { default: router } = await import('@/router')
+    const names = new Set(router.getRoutes().map((r) => r.name).filter(Boolean))
+    const all = [...ACCOUNT_NAV, ...PRIMARY_NAV, ME_NAV].flatMap((i) => i.activeFor ?? [])
+    expect(all.filter((n) => !names.has(n))).toEqual([])
+    // The regression: the join-group page lights up "Mis tareas".
+    expect(ACCOUNT_NAV.find((i) => i.id === 'my-assignments')?.activeFor).toContain('group-join')
+  })
+
   it('hub tabs are the three personal entries, at the hub paths', () => {
     const tabs = resolveNav(ACCOUNT_NAV, user, builders).filter((i) => i.group === 'personal')
     expect(tabs.map((i) => i.to)).toEqual(['/dashboard', '/dashboard/achievements', '/dashboard/profile'])

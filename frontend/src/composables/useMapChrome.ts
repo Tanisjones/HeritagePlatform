@@ -26,6 +26,12 @@ export interface MapChromeOptions {
   locate?: boolean
   fullscreen?: boolean
   gestureHandling?: boolean
+  /**
+   * Called with the fix ([lat, lng]) after "Mi ubicación" succeeds. A picker
+   * map uses it to move its pin there (and emit the new point) instead of
+   * only panning the view.
+   */
+  onLocated?: (latlng: [number, number]) => void
 }
 
 const ICON_LOCATE =
@@ -42,7 +48,7 @@ export function isTouchFirst(): boolean {
 }
 
 export function useMapChrome(options: MapChromeOptions = {}) {
-  const { locate = true, fullscreen = true, gestureHandling = true } = options
+  const { locate = true, fullscreen = true, gestureHandling = true, onLocated } = options
   const { t } = useI18n()
   const geo = useGeolocation()
   const isFullscreen = ref(false)
@@ -144,6 +150,7 @@ export function useMapChrome(options: MapChromeOptions = {}) {
               weight: 3,
             }).addTo(map)
           map.setView(latlng, Math.max(map.getZoom(), 16))
+          onLocated?.(latlng)
         } catch {
           showHint(t('map.locationError'), 2500)
         } finally {

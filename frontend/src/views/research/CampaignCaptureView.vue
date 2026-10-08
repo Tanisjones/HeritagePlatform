@@ -7,6 +7,7 @@ import { useFileUpload } from '@/composables/useFileUpload'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { trackEvidenceSubmitted } from '@/composables/useLearningTracker'
 import { extractApiError } from '@/utils/apiError'
+import { downscaleImage, isLikelyImageFile } from '@/utils/imageDownscale'
 import { cleanObservations, validateObservations, type FieldErrors } from '@/utils/researchForms'
 import AppButton from '@/components/common/AppButton.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
@@ -18,8 +19,11 @@ import type { AnswerValue, MyFieldEvidence, OpenCampaign, PublicCampaign, Public
 /**
  * /:citySlug/campaigns/:id — field capture for an observation campaign:
  * photos, location (with accuracy), a note and the campaign's own fields.
- * Photos go through the regular media upload first; the evidence then
- * references the caller's own MediaFile ids.
+ * Photos are downscaled on the device first (utils/imageDownscale: ≤2000 px
+ * JPEG re-encoded through a canvas, so EXIF/GPS is dropped and mobile data
+ * saved — best effort; the server strips metadata from every upload anyway),
+ * then go through the regular media upload; the evidence references the
+ * caller's own MediaFile ids.
  */
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -58,6 +62,8 @@ let locateTimer: ReturnType<typeof setTimeout> | null = null
 
 const mine = ref<MyFieldEvidence[]>([])
 const mineLoading = ref(false)
+/** Photos being downscaled on the device (submit waits for them). */
+const processing = ref(0)
 
 const fields = computed(() => campaign.value?.observation_form || [])
 
@@ -89,26 +95,45 @@ async function load() {
   }
 }
 
-async function loadMine() {
-  mineLoading.value = true
+async function loadMine(opts: { quiet?: boolean } = {}) {
+  if (!opts.quiet) mineLoading.value = true
   try {
     mine.value = await evidenceService.mine(campaignId.value)
   } catch {
-    mine.value = []
+    if (!opts.quiet) mine.value = []
   } finally {
     mineLoading.value = false
   }
 }
 
-// ── photos ──
-function onFiles(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files || [])
-  for (const file of files) {
-    if (!file.type.startsWith('image/')) continue
-    photos.value.push({ key: ++photoKey, file, preview: URL.createObjectURL(file) })
+// The thumbnails' URLs are signed and short-lived (~15 min): when one stops
+// loading, re-read the list once for fresh URLs (shared by every thumb that
+// fails at the same time).
+let refreshingMedia: Promise<void> | null = null
+function refreshMediaUrls() {
+  if (!refreshingMedia) {
+    refreshingMedia = loadMine({ quiet: true }).finally(() => {
+      refreshingMedia = null
+    })
   }
+  return refreshingMedia
+}
+
+// ── photos ──
+async function onFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || []).filter(isLikelyImageFile)
   input.value = ''
+  processing.value += 1
+  try {
+    for (const original of files) {
+      // Downscale + re-encode on the device (drops EXIF incl. GPS; saves data).
+      const file = await downscaleImage(original)
+      photos.value.push({ key: ++photoKey, file, preview: URL.createObjectURL(file) })
+    }
+  } finally {
+    processing.value -= 1
+  }
 }
 
 function removePhoto(key: number) {
@@ -167,7 +192,7 @@ function errorFor(code: string) {
 }
 
 async function submit() {
-  if (!campaign.value) return
+  if (!campaign.value || processing.value) return
   serverError.value = null
   errors.value = validateObservations(fields.value, observations)
   if (Object.keys(errors.value).length) {
@@ -302,6 +327,7 @@ onBeforeUnmount(() => {
         <section class="rounded-lg bg-white p-4 shadow-sm space-y-3">
           <label for="evidence-photos" class="block font-medium text-gray-900">{{ t('research.capture.photos') }}</label>
           <p class="text-sm text-gray-600">{{ t('research.capture.photosHelp') }}</p>
+          <p class="text-xs text-gray-500">{{ t('research.capture.photosPrivacy') }}</p>
           <input
             id="evidence-photos"
             type="file"
@@ -311,6 +337,7 @@ onBeforeUnmount(() => {
             class="block w-full min-h-11 text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-primary-600 file:px-4 file:text-white"
             @change="onFiles"
           />
+          <p v-if="processing" class="text-sm text-gray-600" role="status">{{ t('research.capture.processingPhotos') }}</p>
           <ul v-if="photos.length" class="flex flex-wrap gap-3">
             <li v-for="(photo, i) in photos" :key="photo.key" class="relative">
               <img :src="photo.preview" :alt="t('research.capture.photoN', { n: i + 1 })" class="h-24 w-24 rounded-lg object-cover" />
@@ -383,7 +410,7 @@ onBeforeUnmount(() => {
 
         <p v-if="serverError" role="alert" class="text-red-700">{{ serverError }}</p>
 
-        <AppButton type="submit" size="lg" class="w-full sm:w-auto min-h-11" :loading="submitting">
+        <AppButton type="submit" size="lg" class="w-full sm:w-auto min-h-11" :loading="submitting" :disabled="processing > 0">
           {{ uploadingIndex !== null ? t('research.capture.uploading', { n: uploadingIndex + 1, total: photos.length }) : t('research.capture.submit') }}
         </AppButton>
       </form>
@@ -406,8 +433,14 @@ onBeforeUnmount(() => {
                 }"
               >{{ t(`research.review.${row.review_status}`) }}</span>
             </div>
-            <div v-if="row.media.length" class="flex flex-wrap gap-2">
-              <EvidenceMediaThumb v-for="mediaId in row.media" :key="mediaId" :media-id="mediaId" />
+            <div v-if="row.media_files?.length" class="flex flex-wrap gap-2">
+              <EvidenceMediaThumb
+                v-for="media in row.media_files"
+                :key="media.id"
+                :url="media.url"
+                :file-type="media.file_type"
+                @expired="refreshMediaUrls"
+              />
             </div>
             <dl v-if="Object.keys(row.observations || {}).length" class="text-sm">
               <div v-for="(value, code) in row.observations" :key="code" class="flex gap-2">

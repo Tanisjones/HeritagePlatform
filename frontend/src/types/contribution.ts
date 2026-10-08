@@ -66,6 +66,14 @@ export interface OutboxEntry {
   ownerId: number | string | null;
   /** City the contribution belongs to, sent as `?city=` on replay. */
   citySlug: string | null;
+  /**
+   * Idempotency key sent as `client_uuid` in the POST body. Generated once
+   * when the draft is created/queued and kept across every retry, so a replay
+   * after a lost response (the server created it, the client never heard)
+   * returns the existing contribution (200) instead of filing a duplicate.
+   * Optional only for entries queued by older app versions (filled lazily).
+   */
+  clientUuid?: string;
   fields: Partial<QuickContributionFields> & Record<string, unknown>;
   /** Files still to upload (or uploaded: `mediaId` set). */
   media: CapturedMedia[];

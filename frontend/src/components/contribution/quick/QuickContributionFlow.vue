@@ -23,9 +23,10 @@ import { useOnline } from '@vueuse/core';
 import api, { ALL_CITIES } from '@/services/api';
 import { useAIAvailability } from '@/services/aiAvailability';
 import { useCityStore } from '@/stores/city';
+import { useAuthStore } from '@/stores/auth';
 import { postContribution, useOutboxStore } from '@/stores/outbox';
 import { useFileUpload } from '@/composables/useFileUpload';
-import { sendContributionEntry, type SendProgress } from '@/services/contributionSender';
+import { newClientUuid, sendContributionEntry, type SendProgress } from '@/services/contributionSender';
 import { newOutboxId } from '@/services/contributionOutbox';
 import {
   QUICK_STEPS,
@@ -46,6 +47,7 @@ const { t } = useI18n();
 const route = useRoute();
 const cityStore = useCityStore();
 const outbox = useOutboxStore();
+const auth = useAuthStore();
 const uploader = useFileUpload();
 const { isAvailable: aiAvailable, refresh: refreshAI } = useAIAvailability();
 
@@ -195,6 +197,10 @@ function contributionCity(): string | null {
   return slug && slug !== ALL_CITIES ? slug : null;
 }
 
+// Idempotency key for this draft: the same one for every attempt (live send,
+// retry after an error, outbox replay) until the user starts another one.
+let draftClientUuid = newClientUuid();
+
 /** A plain (non-reactive) snapshot — what gets sent, or stored in the outbox. */
 function snapshotEntry(): OutboxEntry {
   const now = Date.now();
@@ -203,8 +209,10 @@ function snapshotEntry(): OutboxEntry {
     id: newOutboxId(),
     createdAt: now,
     updatedAt: now,
-    ownerId: null,
+    // Captured before the send: a 401 resets the auth store mid-flight.
+    ownerId: auth.user?.id ?? null,
     citySlug: contributionCity(),
+    clientUuid: draftClientUuid,
     fields: plainFields as unknown as OutboxEntry['fields'],
     media: media.value.map((m) => ({ ...m })),
     mediaIds: { images: [], audio: [], video: [], documents: [] },
@@ -218,6 +226,8 @@ async function queue(entry: OutboxEntry, status: 'pending' | 'needs_auth') {
     fields: entry.fields,
     media: entry.media, // keeps any mediaId already uploaded before the failure
     citySlug: entry.citySlug,
+    clientUuid: entry.clientUuid,
+    ownerId: entry.ownerId,
     status,
     lastError: status === 'needs_auth' ? 'auth' : 'network',
   });
@@ -276,6 +286,7 @@ async function finish(result: Exclude<Outcome, null>) {
 }
 
 function reset() {
+  draftClientUuid = newClientUuid();
   Object.assign(fields, emptyFields());
   Object.assign(where, emptyWhere());
   media.value = [];
