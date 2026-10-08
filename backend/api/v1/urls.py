@@ -19,7 +19,7 @@ from apps.education.views import (
     SCORMPackageViewSet,
     RoutePackageViewSet,
     CollectionPackageViewSet,
-    LessonPlanViewSet,
+    LessonPlanViewSet, LessonActivityViewSet,
     CurriculumStandardViewSet,
     RubricViewSet,
 )
@@ -44,6 +44,9 @@ from apps.ai_services.usage_views import (
 )
 from apps.notifications.views import NotificationTemplateViewSet, UserNotificationViewSet
 from apps.contributions.views import MyContributionsViewSet
+from apps.learning.views import (
+    AssignmentViewSet, AttemptViewSet, GradeAnswerViewSet, LearningGroupViewSet, PlayViewSet,
+)
 from apps.research.views import (
     CampaignViewSet, ConsentFormViewSet, FieldEvidenceViewSet, InstrumentViewSet, LRSCredentialViewSet,
     OpenCampaignsView, ParticipationViewSet, StudyViewSet, XAPIAboutView, XAPIStatementsView,
@@ -60,6 +63,13 @@ router.register(r'research/campaigns', CampaignViewSet, basename='research-campa
 router.register(r'research/evidence', FieldEvidenceViewSet, basename='research-evidence')
 router.register(r'research/lrs-credentials', LRSCredentialViewSet, basename='research-lrs-credential')
 router.register(r'research/participation', ParticipationViewSet, basename='research-participation')
+
+# Learners: groups, assignments, attempts (V3 Fase 1B)
+router.register(r'learning/groups', LearningGroupViewSet, basename='learning-group')
+router.register(r'learning/assignments', AssignmentViewSet, basename='learning-assignment')
+router.register(r'learning/play', PlayViewSet, basename='learning-play')
+router.register(r'learning/attempts', AttemptViewSet, basename='learning-attempt')
+router.register(r'learning/answers', GradeAnswerViewSet, basename='learning-answer')
 
 # User endpoints
 router.register(r'users', UserViewSet, basename='user')
@@ -88,6 +98,7 @@ router.register(r'lom-classifications', LOMClassificationViewSet, basename='lom-
 router.register(r'lom-relations', LOMRelationViewSet, basename='lom-relation')
 router.register(r'lom-questions', AssessmentQuestionViewSet, basename='lom-question')
 router.register(r'educational-resources', EducationalResourceViewSet, basename='educational-resource')
+router.register(r'lesson-activities', LessonActivityViewSet, basename='lesson-activity')
 router.register(r'lesson-plans', LessonPlanViewSet, basename='lesson-plan')
 router.register(r'curriculum-standards', CurriculumStandardViewSet, basename='curriculum-standard')
 router.register(r'rubrics', RubricViewSet, basename='rubric')

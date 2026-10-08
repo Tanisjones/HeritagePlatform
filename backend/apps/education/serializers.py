@@ -5,12 +5,12 @@ from .models import (
     LOMClassification, LOMContributor,
     LOMRelation, AssessmentQuestion,
     EducationalResource, ResourceType, ResourceCategory,
-    LessonPlan, LessonActivity,
+    LessonPlan, LessonActivity, ActivityQuestion,
     CurriculumStandard, Rubric, RubricCriterion,
 )
 from .sanitize import sanitize_html
 from apps.cities.serializers import CityRefSerializer
-from apps.users.permissions import can_author_education
+from apps.users.permissions import can_author_education, is_city_curator
 
 
 def _model_has_field(model, field_name):
@@ -297,6 +297,55 @@ class EducationalResourceSerializer(serializers.ModelSerializer):
 
 # --- Lesson plans (pedagogical authoring · Pilar P) ---
 
+def can_edit_plan(user, plan):
+    """The plan's author, a curator of its city, or staff — the people who may
+    see a plan's answer keys."""
+    return bool(
+        user and user.is_authenticated
+        and (user.is_staff or plan.author_id == user.id or is_city_curator(user, plan.city_id))
+    )
+
+
+class ActivityQuestionSerializer(serializers.ModelSerializer):
+    """Editor shape, answer key included. Plan editors only."""
+
+    id = serializers.UUIDField(required=False)
+
+    class Meta:
+        model = ActivityQuestion
+        fields = ['id', 'order', 'question_type', 'prompt', 'choices', 'correct_response', 'feedback',
+                  'points', 'source_question']
+        read_only_fields = ['source_question']
+
+    def validate(self, attrs):
+        qtype = attrs.get('question_type', 'single_choice')
+        choices = attrs.get('choices') or []
+        if qtype in ('single_choice', 'multiple_choice'):
+            if len(choices) < 2 or not all(isinstance(c, dict) and c.get('id') and c.get('text') for c in choices):
+                raise serializers.ValidationError({'choices': 'At least two choices with id and text.'})
+            correct = [c for c in choices if c.get('correct')]
+            if qtype == 'single_choice' and len(correct) != 1:
+                raise serializers.ValidationError({'choices': 'Exactly one correct choice.'})
+            if qtype == 'multiple_choice' and not correct:
+                raise serializers.ValidationError({'choices': 'Mark at least one correct choice.'})
+        if qtype == 'true_false' and attrs.get('correct_response', '').strip().lower() not in ('true', 'false'):
+            raise serializers.ValidationError({'correct_response': 'true or false.'})
+        return attrs
+
+
+class ActivityQuestionPublicSerializer(serializers.ModelSerializer):
+    """Learner shape: no answer key, no feedback until answered."""
+
+    choices = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ActivityQuestion
+        fields = ['id', 'order', 'question_type', 'prompt', 'choices', 'points']
+
+    def get_choices(self, obj):
+        return [{'id': c.get('id'), 'text': c.get('text')} for c in obj.choices or [] if isinstance(c, dict)]
+
+
 class LessonActivitySerializer(serializers.ModelSerializer):
     """Nested read/write shape for a lesson activity. `id` is optional-writable
     so the parent can reconcile the list by identity (see _sync_ordered_children).
@@ -310,25 +359,38 @@ class LessonActivitySerializer(serializers.ModelSerializer):
         source='educational_resource.title', read_only=True, default=None
     )
     lom_general_title = serializers.CharField(source='lom_general.title', read_only=True, default=None)
+    campaign_title = serializers.CharField(source='campaign.title', read_only=True, default=None)
     quiz_question_count = serializers.SerializerMethodField()
+    questions = serializers.SerializerMethodField()
 
     class Meta:
         model = LessonActivity
         fields = [
-            'id', 'order', 'title', 'activity_type', 'instructions',
+            'id', 'order', 'title', 'activity_type', 'kind', 'instructions',
             'duration_minutes', 'materials',
-            'heritage_item', 'route', 'educational_resource', 'lom_general',
+            'heritage_item', 'route', 'educational_resource', 'lom_general', 'campaign',
             'heritage_item_title', 'route_title', 'educational_resource_title',
-            'lom_general_title', 'quiz_question_count',
+            'lom_general_title', 'campaign_title', 'quiz_question_count', 'questions',
         ]
 
     def get_quiz_question_count(self, obj):
-        # Bound quiz size, for "Cuestionario: X (N preguntas)" labels. Cheap:
-        # the viewset prefetches activities' lom_general; questions only load
-        # for activities that actually bind a quiz (rare per plan).
+        # Own questions first; a bound bank quiz (legacy) otherwise.
+        own = obj.questions.count()
+        if own:
+            return own
         if obj.lom_general_id is None:
             return None
         return obj.lom_general.questions.count()
+
+    def get_questions(self, obj):
+        """The activity's own questions — with the answer key only for the
+        plan's editors. Written through /lesson-activities/{id}/questions/."""
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        questions = obj.questions.all()
+        if can_edit_plan(user, obj.lesson):
+            return ActivityQuestionSerializer(questions, many=True).data
+        return ActivityQuestionPublicSerializer(questions, many=True).data
 
     def validate_instructions(self, value):
         # Rendered as HTML in the lesson view — sanitize on write. See sanitize.py.

@@ -8,6 +8,7 @@ import uuid
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.http import FileResponse
 from django.utils.http import content_disposition_header
@@ -15,6 +16,7 @@ from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils.translation import gettext_lazy as _
 
@@ -22,7 +24,7 @@ from .models import (
     LOMGeneral, LOMLifeCycle, LOMContributor, LOMEducational,
     LOMRights, LOMClassification, LOMRelation, AssessmentQuestion,
     EducationalResource, ResourceType, ResourceCategory,
-    LessonPlan, LessonActivity,
+    LessonPlan, LessonActivity, ActivityQuestion,
     CurriculumStandard, Rubric,
 )
 from .serializers import (
@@ -34,6 +36,7 @@ from .serializers import (
     EducationalResourceSerializer,
     ResourceTypeSerializer, ResourceCategorySerializer,
     LessonPlanSerializer, LessonPlanWriteSerializer,
+    ActivityQuestionSerializer, ActivityQuestionPublicSerializer, can_edit_plan,
     CurriculumStandardSerializer, RubricSerializer,
 )
 from apps.cities.request import get_request_city, get_request_city_or_default
@@ -921,9 +924,16 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                 city=clone_city,
             )
             for activity in source.activities.all():
+                questions = list(activity.questions.all())
                 activity.pk = None
                 activity.id = None
                 activity.lesson = clone
+                if adapting and activity.campaign_id and activity.campaign.city_id != target_city.pk:
+                    # An observation campaign belongs to one city's study.
+                    dropped += 1
+                    details.append({'field': 'campaign', 'source_title': activity.campaign.title,
+                                    'matched_title': None})
+                    activity.campaign = None
                 if adapting:
                     activity.heritage_item = _adapt(
                         'heritage_item', HeritageItem, activity.heritage_item)
@@ -949,6 +959,11 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                         })
                         activity.lom_general = target_lom
                 activity.save()
+                for question in questions:
+                    question.pk = None
+                    question.id = None
+                    question.activity = activity
+                    question.save()
             # Standards are platform-level (country/framework) — always carried.
             clone.standards.set(source.standards.all())
             for rubric in source.rubrics.prefetch_related('criteria'):
@@ -1102,6 +1117,70 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         response = FileResponse(pdf_buf, content_type='application/pdf')
         response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
         return response
+
+
+class LessonActivityViewSet(viewsets.GenericViewSet):
+    """/lesson-activities/{id}/questions/ — an activity's own quiz.
+
+    GET: editors (plan author, city curator, staff) get the answer key,
+    everyone else the learner shape. PUT replaces the whole list (editors).
+    POST import-bank/ copies the bound heritage item's question bank in, so
+    the plan can then diverge from it without touching the shared bank.
+    """
+
+    queryset = LessonActivity.objects.select_related('lesson', 'lom_general')
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get_queryset(self):
+        plans = visible_lesson_plans(self.request.user)
+        return super().get_queryset().filter(lesson__in=plans)
+
+    def _require_editor(self, activity):
+        if not can_edit_plan(self.request.user, activity.lesson):
+            raise PermissionDenied()
+
+    @action(detail=True, methods=['get', 'put'])
+    def questions(self, request, pk=None):
+        activity = self.get_object()
+        if request.method == 'GET':
+            serializer_class = (ActivityQuestionSerializer if can_edit_plan(request.user, activity.lesson)
+                                else ActivityQuestionPublicSerializer)
+            return Response(serializer_class(activity.questions.all(), many=True).data)
+        self._require_editor(activity)
+        serializer = ActivityQuestionSerializer(data=request.data, many=True)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            keep = {str(q['id']) for q in serializer.validated_data if q.get('id')}
+            activity.questions.exclude(id__in=keep).delete()
+            existing = {str(q.id): q for q in activity.questions.all()}
+            for position, data in enumerate(serializer.validated_data):
+                data = dict(data)
+                question = existing.get(str(data.pop('id', '')))
+                data.setdefault('order', position)
+                if question is None:
+                    ActivityQuestion.objects.create(activity=activity, **data)
+                else:
+                    for attr, value in data.items():
+                        setattr(question, attr, value)
+                    question.save()
+        return Response(ActivityQuestionSerializer(activity.questions.all(), many=True).data)
+
+    @action(detail=True, methods=['post'], url_path='import-bank')
+    def import_bank(self, request, pk=None):
+        activity = self.get_object()
+        self._require_editor(activity)
+        if activity.lom_general_id is None:
+            return Response({'detail': 'This activity has no bound question bank.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        offset = activity.questions.count()
+        for position, source in enumerate(activity.lom_general.questions.all()):
+            ActivityQuestion.objects.create(
+                activity=activity, order=offset + position, question_type=source.question_type,
+                prompt=source.prompt, choices=source.choices, correct_response=source.correct_response,
+                feedback=source.feedback, source_question=source,
+            )
+        return Response(ActivityQuestionSerializer(activity.questions.all(), many=True).data,
+                        status=status.HTTP_201_CREATED)
 
 
 class CurriculumStandardViewSet(viewsets.ReadOnlyModelViewSet):
