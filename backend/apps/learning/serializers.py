@@ -32,12 +32,13 @@ class GroupMemberSerializer(serializers.ModelSerializer):
 
 class AssignmentSerializer(serializers.ModelSerializer):
     lesson_title = serializers.CharField(source='lesson.title', read_only=True)
+    lesson_city = serializers.CharField(source='lesson.city.slug', read_only=True)
     group_title = serializers.CharField(source='group.title', read_only=True)
     is_open = serializers.SerializerMethodField()
 
     class Meta:
         model = Assignment
-        fields = ['id', 'group', 'group_title', 'lesson', 'lesson_title', 'opens_at', 'due_at',
+        fields = ['id', 'group', 'group_title', 'lesson', 'lesson_title', 'lesson_city', 'opens_at', 'due_at',
                   'max_attempts', 'is_open', 'created_at']
         read_only_fields = ['created_at']
 
@@ -78,8 +79,16 @@ class TeacherAnswerSerializer(serializers.ModelSerializer):
     prompt = serializers.CharField(source='question.prompt', read_only=True)
     question_type = serializers.CharField(source='question.question_type', read_only=True)
     max_points = serializers.IntegerField(source='question.points', read_only=True)
+    response_display = serializers.SerializerMethodField()
 
     class Meta:
         model = QuestionAnswer
-        fields = ['id', 'attempt', 'question', 'prompt', 'question_type', 'response', 'is_correct',
-                  'points_awarded', 'max_points', 'teacher_feedback', 'answered_at']
+        fields = ['id', 'attempt', 'question', 'prompt', 'question_type', 'response', 'response_display',
+                  'is_correct', 'points_awarded', 'max_points', 'teacher_feedback', 'answered_at']
+
+    def get_response_display(self, obj):
+        """Choice answers as the option text the learner saw, not its id."""
+        labels = {str(c.get('id')): c.get('text') for c in obj.question.choices or [] if isinstance(c, dict)}
+        if isinstance(obj.response, list):
+            return ', '.join(str(labels.get(str(v), v)) for v in obj.response)
+        return str(labels.get(str(obj.response), obj.response if obj.response is not None else ''))

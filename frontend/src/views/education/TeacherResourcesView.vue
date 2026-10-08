@@ -127,6 +127,10 @@ onMounted(() => {
         <RouterLink to="/teach/plans" class="text-primary-700 font-medium hover:underline">
           {{ t('lessonPlans.title') }} →
         </RouterLink>
+        <!-- V3 Fase 1B: learning groups, assignments and results -->
+        <RouterLink to="/teach/grupos" class="text-primary-700 font-medium hover:underline">
+          {{ t('learning.groups.title') }} →
+        </RouterLink>
         <RouterLink :to="cityPath('/learn')" class="text-primary-700 font-medium hover:underline">
           {{ t('teach.browseCatalogue') }} →
         </RouterLink>

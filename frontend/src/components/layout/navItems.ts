@@ -67,7 +67,7 @@ export interface NavItem {
 }
 
 const canModerate = (ctx: NavContext) => ctx.isAuthenticated && (ctx.isCurator || ctx.isStaff)
-const canTeach = (ctx: NavContext) => ctx.isAuthenticated && (ctx.isTeacher || ctx.isStaff)
+const canTeach = (ctx: NavContext) => ctx.isAuthenticated && (ctx.isTeacher || ctx.isCurator || ctx.isStaff)
 
 /** Primary (content) navigation, in display order. */
 export const PRIMARY_NAV: readonly NavItem[] = [
@@ -99,6 +99,7 @@ export const ACCOUNT_NAV: readonly NavItem[] = [
   { id: 'my-routes', labelKey: 'nav.myRoutes', icon: 'myRoutes', to: (b) => b.cityPath('/routes/my'), group: 'content', activeFor: ['my-routes'] },
   { id: 'active-routes', labelKey: 'nav.activeRoutes', icon: 'activeRoutes', to: (b) => b.cityPath('/routes/active'), group: 'content', activeFor: ['active-routes'] },
   { id: 'my-contributions', labelKey: 'nav.myContributions', icon: 'contributions', to: () => '/my-contributions', group: 'content', activeFor: ['my-contributions', 'my-contribution-detail', 'my-contribution-edit'] },
+  { id: 'my-assignments', labelKey: 'nav.myAssignments', icon: 'learn', to: () => '/mis-tareas', group: 'content', activeFor: ['my-assignments', 'join-group'] },
   { id: 'notifications', labelKey: 'nav.notifications', icon: 'notifications', to: () => '/notifications', group: 'content', activeFor: ['notifications'] },
   { id: 'teach', labelKey: 'nav.teach', icon: 'teach', to: () => '/teach', group: 'manage', visible: canTeach, activeFor: ['teach', 'lesson-plans', 'lesson-plan-new', 'lesson-plan-edit'] },
   { id: 'moderation', labelKey: 'nav.moderation', icon: 'moderation', to: () => '/moderation', group: 'manage', visible: canModerate, activeFor: ['moderation', 'moderation-queue', 'moderation-review', 'moderation-resources', 'moderation-resource-edit', 'moderation-ai-suggestions'] },

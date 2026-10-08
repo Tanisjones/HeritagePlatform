@@ -20,6 +20,8 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import TableScroller from '@/components/common/TableScroller.vue'
+import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,6 +30,11 @@ const { cityPathFor } = useCityPath()
 const { loading, error, run } = useAsyncAction()
 
 const plan = ref<LessonPlan | null>(null)
+
+// V3 Fase 1B: take the lesson in the platform; teachers can assign it.
+const authStore = useAuthStore()
+const canAssign = computed(() => authStore.isTeacher || authStore.isCurator || !!authStore.user?.is_staff)
+const assignOpen = ref(false)
 
 const orderedActivities = computed<LessonActivity[]>(() =>
   (plan.value?.activities || []).slice().sort((a, b) => a.order - b.order),
@@ -85,13 +92,31 @@ onMounted(load)
         </button>
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <h1 class="text-3xl font-display font-bold text-gray-900">{{ plan.title }}</h1>
-          <!-- A.4: projector/print mode of this same sheet -->
-          <RouterLink
-            :to="{ name: 'lesson-plan-class', params: { id: plan.id } }"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
-          >
-            📽 {{ t('lessonPlans.classMode.open') }}
-          </RouterLink>
+          <div class="flex flex-wrap gap-2">
+            <!-- V3 Fase 1B: in-platform player -->
+            <RouterLink
+              v-if="orderedActivities.length"
+              :to="{ name: 'lesson-play', params: { id: plan.id } }"
+              class="inline-flex items-center gap-1.5 px-4 rounded-lg bg-secondary-600 text-white text-sm font-semibold hover:bg-secondary-700 min-h-[44px]"
+            >
+              ▶ {{ t('learning.player.start') }}
+            </RouterLink>
+            <button
+              v-if="canAssign"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-4 rounded-lg border border-primary-300 text-primary-700 text-sm font-medium hover:bg-primary-50 min-h-[44px]"
+              @click="assignOpen = true"
+            >
+              {{ t('learning.assign.button') }}
+            </button>
+            <!-- A.4: projector/print mode of this same sheet -->
+            <RouterLink
+              :to="{ name: 'lesson-plan-class', params: { id: plan.id } }"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
+            >
+              📽 {{ t('lessonPlans.classMode.open') }}
+            </RouterLink>
+          </div>
         </div>
         <p v-if="plan.summary" class="mt-2 text-gray-700">{{ plan.summary }}</p>
         <div class="mt-3 flex flex-wrap gap-2 text-sm">
@@ -197,6 +222,14 @@ onMounted(load)
           </TableScroller>
         </div>
       </section>
+
+      <AssignLessonDialog
+        v-if="canAssign"
+        :open="assignOpen"
+        :lesson-id="plan.id"
+        :lesson-title="plan.title"
+        @close="assignOpen = false"
+      />
     </template>
   </div>
 </template>

@@ -4,6 +4,7 @@ export interface Point {
 }
 
 import type { CityRef } from './city';
+import type { ActivityKind, ActivityQuestion } from './learning';
 
 export interface Parish {
   id: number;
@@ -384,6 +385,15 @@ export interface LessonActivity {
   educational_resource_title?: string | null;
   lom_general_title?: string | null;
   quiz_question_count?: number | null;
+  // V3 Fase 1B: what the learner DOES (the player renders each kind); the
+  // activity_type above is its phase in the pedagogical arc.
+  kind?: ActivityKind;
+  /** Research observation campaign a field task feeds (UUID). */
+  campaign?: string | null;
+  campaign_title?: string | null;
+  /** The activity's own quiz — read-only here; written via
+   * PUT /lesson-activities/{id}/questions/. Answer key only for editors. */
+  questions?: ActivityQuestion[];
   // Client-only transient state for the inline quiz editor (assess activities).
   // Stored on the activity so it travels with reorder/delete; never sent to the API.
   _quizLomId?: string | null;

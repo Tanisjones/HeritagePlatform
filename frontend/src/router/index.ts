@@ -13,6 +13,8 @@ import {
 import { scrollBehavior } from './scroll'
 import { accountRoutes } from './accountRoutes'
 import { isStandaloneDisplay, pwaLaunchRedirect, readChosenCity } from './pwaLaunch'
+// V3 Fase 1B learning routes (player, groups, assignments) — see learningRoutes.ts.
+import { learningCityChildren, learningRoutes } from './learningRoutes'
 
 /**
  * Public city content: everything here is scoped to the `/:citySlug` shell
@@ -139,6 +141,8 @@ const cityChildren: RouteRecordRaw[] = [
     meta: { requiresAuth: true, cityScope: 'entity' },
   },
   // ── /Research ──────────────────────────────────────────────────────────
+  // ── V3 Fase 1B learning (city-scoped) ──
+  ...learningCityChildren,
 ]
 
 const router = createRouter({
@@ -308,6 +312,8 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     // ── /Research ──────────────────────────────────────────────────────────
+    // ── V3 Fase 1B learning (unprefixed: /grupos/unirse, /mis-tareas, /teach/grupos, /teach/tareas/:id/resultados) ──
+    ...learningRoutes,
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
@@ -363,7 +369,9 @@ router.beforeEach(async (to) => {
   }
 
   if (requiresTeacher) {
-    const isAllowed = authStore.isTeacher || !!authStore.user?.is_staff
+    // Same population the server calls an education author: teachers, curators
+    // of any city, staff.
+    const isAllowed = authStore.isTeacher || authStore.isCurator || !!authStore.user?.is_staff
     if (!isAllowed) return { path: '/dashboard' }
   }
 

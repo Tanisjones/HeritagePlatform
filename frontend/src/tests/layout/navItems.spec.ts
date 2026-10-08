@@ -83,7 +83,7 @@ describe('navItems — account nav visibility', () => {
 
   it('shows personal and content entries to any signed-in user', () => {
     const nav = ids(resolveNav(ACCOUNT_NAV, user, builders))
-    expect(nav).toEqual(['activity', 'achievements', 'profile', 'my-routes', 'active-routes', 'my-contributions', 'notifications'])
+    expect(nav).toEqual(['activity', 'achievements', 'profile', 'my-routes', 'active-routes', 'my-contributions', 'my-assignments', 'notifications'])
   })
 
   it('hides teacher/curator tools from plain users and guests', () => {
@@ -98,7 +98,7 @@ describe('navItems — account nav visibility', () => {
   })
 
   it('shows moderation and AI usage to curators', () => {
-    expect(manage(curator)).toEqual(['moderation', 'ai-usage'])
+    expect(manage(curator)).toEqual(['teach', 'moderation', 'ai-usage'])
   })
 
   it('shows every management tool to staff', () => {

@@ -15,6 +15,7 @@ import AppCard from '@/components/common/AppCard.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -25,6 +26,9 @@ const { citySegment } = useCityPath()
 const { loading, error, run } = useAsyncAction()
 
 const plans = ref<LessonPlan[]>([])
+
+// V3 Fase 1B: assign a plan to one of my learning groups.
+const assignPlan = ref<LessonPlan | null>(null)
 
 // A.6 / A.3 — discovery filters: by curriculum standard, and "only mine".
 const standardFilter = ref('')
@@ -232,11 +236,19 @@ onMounted(() => {
           >
             {{ t('lessonPlans.viewPublic') }}
           </AppButton>
+          <AppButton size="sm" variant="ghost" @click="assignPlan = plan">{{ t('learning.assign.button') }}</AppButton>
           <AppButton size="sm" variant="ghost" @click="openDuplicate(plan)">{{ t('lessonPlans.duplicate') }}</AppButton>
           <AppButton size="sm" variant="ghost" class="!text-red-600" @click="remove(plan)">{{ t('common.delete') }}</AppButton>
         </div>
       </AppCard>
     </div>
+
+    <AssignLessonDialog
+      :open="!!assignPlan"
+      :lesson-id="assignPlan?.id ?? ''"
+      :lesson-title="assignPlan?.title"
+      @close="assignPlan = null"
+    />
 
     <!-- A.7: duplicate-and-adapt dialog -->
     <div
