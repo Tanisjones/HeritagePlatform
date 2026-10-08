@@ -527,7 +527,7 @@ onMounted(fetchHeritageItem);
           
           <!-- Map Card -->
           <div v-if="item.location" class="bg-white p-2 rounded-2xl shadow-xl">
-             <div class="h-64 md:h-80 w-full rounded-xl overflow-hidden relative z-0">
+             <div class="h-64 md:h-80 w-full rounded-xl overflow-hidden">
                  <LocationPickerMap :latlng="center" :zoom="zoom" readonly />
              </div>
              <div class="p-4">

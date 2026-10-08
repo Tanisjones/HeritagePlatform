@@ -66,13 +66,14 @@ const sortedBadges = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-6xl mx-auto space-y-8">
+  <!-- "Logros" tab of the account hub (AccountHubView provides the page chrome). -->
+  <div>
+    <div class="space-y-8">
         
         <!-- Header -->
         <div class="flex flex-col md:flex-row md:items-center justify-between">
             <div>
-                <h1 class="text-3xl font-display font-bold text-gray-900">{{ t('gamification.title') }}</h1>
+                <h2 class="text-2xl font-display font-bold text-gray-900">{{ t('gamification.title') }}</h2>
                 <p class="text-gray-500 mt-1">{{ t('gamification.subtitle') }}</p>
             </div>
             <div class="mt-4 md:mt-0 bg-white px-4 py-2 rounded-lg shadow-sm border border-gray-200 text-sm font-medium">
@@ -123,9 +124,9 @@ const sortedBadges = computed(() => {
                     <div 
                         v-for="log in history.slice(0, 10)" 
                         :key="log.id"
-                        class="px-6 py-3 flex items-center justify-between hover:bg-gray-50"
+                        class="px-4 sm:px-6 py-3 flex items-center justify-between gap-3 hover:bg-gray-50"
                     >
-                        <div>
+                        <div class="min-w-0">
                             <p class="text-sm font-medium text-gray-900">{{ log.reason }}</p>
                             <p class="text-xs text-gray-500">{{ new Date(log.created_at).toLocaleDateString() }}</p>
                         </div>

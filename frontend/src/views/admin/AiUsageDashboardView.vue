@@ -18,6 +18,7 @@ import { withLoading } from '@/composables/useAsyncAction'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import TableScroller from '@/components/common/TableScroller.vue'
 import UsageLineChart from '@/components/admin/UsageLineChart.vue'
 import type {
   AiUsageSummaryResponse,
@@ -253,7 +254,7 @@ function statusClass(status: string): string {
           <button
             v-for="opt in RANGE_OPTIONS"
             :key="opt"
-            class="px-3 py-1.5 text-sm"
+            class="min-h-11 md:min-h-0 px-3 py-1.5 text-sm"
             :class="rangeDays === opt ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-primary-50'"
             @click="setRange(opt)"
           >
@@ -322,21 +323,21 @@ function statusClass(status: string): string {
             <h2 class="text-lg font-semibold text-gray-900">{{ t('aiUsage.chart.title') }}</h2>
             <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm">
               <button
-                class="px-3 py-1"
+                class="min-h-11 md:min-h-0 px-3 py-1"
                 :class="chartMetric === 'estimated_cost_usd' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-primary-50'"
                 @click="chartMetric = 'estimated_cost_usd'"
               >
                 {{ t('aiUsage.metric.cost') }}
               </button>
               <button
-                class="px-3 py-1"
+                class="min-h-11 md:min-h-0 px-3 py-1"
                 :class="chartMetric === 'total_tokens' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-primary-50'"
                 @click="chartMetric = 'total_tokens'"
               >
                 {{ t('aiUsage.metric.tokens') }}
               </button>
               <button
-                class="px-3 py-1"
+                class="min-h-11 md:min-h-0 px-3 py-1"
                 :class="chartMetric === 'calls' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-primary-50'"
                 @click="chartMetric = 'calls'"
               >
@@ -351,98 +352,104 @@ function statusClass(status: string): string {
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           <div class="bg-white border border-gray-200 rounded-xl p-5">
             <h3 class="text-base font-semibold text-gray-900 mb-3">{{ t('aiUsage.byOperation') }}</h3>
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-gray-500 border-b border-gray-200">
-                  <th class="py-1.5 font-medium">{{ t('aiUsage.col.key') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.calls') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in byOperation?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
-                  <td class="py-1.5 text-gray-800">{{ t('aiUsage.op.' + row.key, row.key) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.calls) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <TableScroller>
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left text-gray-500 border-b border-gray-200">
+                    <th class="py-1.5 font-medium">{{ t('aiUsage.col.key') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.calls') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in byOperation?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
+                    <td class="py-1.5 text-gray-800">{{ t('aiUsage.op.' + row.key, row.key) }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.calls) }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroller>
           </div>
 
           <div class="bg-white border border-gray-200 rounded-xl p-5">
             <h3 class="text-base font-semibold text-gray-900 mb-3">{{ t('aiUsage.byModel') }}</h3>
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-gray-500 border-b border-gray-200">
-                  <th class="py-1.5 font-medium">{{ t('aiUsage.col.key') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.tokens') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in byModel?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
-                  <td class="py-1.5 text-gray-800">{{ row.key }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.total_tokens) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <TableScroller>
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left text-gray-500 border-b border-gray-200">
+                    <th class="py-1.5 font-medium">{{ t('aiUsage.col.key') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.tokens') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in byModel?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
+                    <td class="py-1.5 text-gray-800">{{ row.key }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.total_tokens) }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroller>
           </div>
 
           <div class="bg-white border border-gray-200 rounded-xl p-5">
             <h3 class="text-base font-semibold text-gray-900 mb-3">{{ t('aiUsage.byUser') }}</h3>
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-gray-500 border-b border-gray-200">
-                  <th class="py-1.5 font-medium">{{ t('aiUsage.col.user') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.calls') }}</th>
-                  <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in byUser?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
-                  <td class="py-1.5 text-gray-800 truncate max-w-[12rem]">{{ row.key === '—' ? t('aiUsage.anonymous') : row.key }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.calls) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <TableScroller>
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left text-gray-500 border-b border-gray-200">
+                    <th class="py-1.5 font-medium">{{ t('aiUsage.col.user') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.calls') }}</th>
+                    <th class="py-1.5 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in byUser?.rows ?? []" :key="row.key" class="border-b border-gray-100 last:border-0">
+                    <td class="py-1.5 text-gray-800 truncate max-w-[12rem]">{{ row.key === '—' ? t('aiUsage.anonymous') : row.key }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtInt(row.calls) }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroller>
           </div>
         </div>
 
         <!-- recent audit table -->
         <div class="bg-white border border-gray-200 rounded-xl p-5">
           <h3 class="text-base font-semibold text-gray-900 mb-3">{{ t('aiUsage.recent.title') }}</h3>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-gray-500 border-b border-gray-200">
-                  <th class="py-2 font-medium">{{ t('aiUsage.col.when') }}</th>
-                  <th class="py-2 font-medium">{{ t('aiUsage.col.user') }}</th>
-                  <th class="py-2 font-medium">{{ t('aiUsage.col.operation') }}</th>
-                  <th class="py-2 font-medium">{{ t('aiUsage.col.model') }}</th>
-                  <th class="py-2 font-medium text-right">{{ t('aiUsage.col.tokens') }}</th>
-                  <th class="py-2 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
-                  <th class="py-2 font-medium">{{ t('aiUsage.col.status') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in recent?.results ?? []" :key="row.id" class="border-b border-gray-100 last:border-0">
-                  <td class="py-2 text-gray-700 whitespace-nowrap">{{ fmtDateTime(row.created_at) }}</td>
-                  <td class="py-2 text-gray-700 truncate max-w-[10rem]">{{ row.user_email ?? t('aiUsage.anonymous') }}</td>
-                  <td class="py-2 text-gray-800">{{ t('aiUsage.op.' + row.operation, row.operation) }}</td>
-                  <td class="py-2 text-gray-600">{{ row.provider }}/{{ row.model }}</td>
-                  <td class="py-2 text-right tabular-nums">{{ fmtInt(row.total_tokens) }}</td>
-                  <td class="py-2 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
-                  <td class="py-2">
-                    <span class="inline-block px-2 py-0.5 rounded-full text-xs" :class="statusClass(row.status)">
-                      {{ t('aiUsage.status.' + row.status, row.status) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+            <TableScroller>
+              <table class="w-full min-w-[40rem] text-sm">
+                <thead>
+                  <tr class="text-left text-gray-500 border-b border-gray-200">
+                    <th class="py-2 font-medium">{{ t('aiUsage.col.when') }}</th>
+                    <th class="py-2 font-medium">{{ t('aiUsage.col.user') }}</th>
+                    <th class="py-2 font-medium">{{ t('aiUsage.col.operation') }}</th>
+                    <th class="py-2 font-medium">{{ t('aiUsage.col.model') }}</th>
+                    <th class="py-2 font-medium text-right">{{ t('aiUsage.col.tokens') }}</th>
+                    <th class="py-2 font-medium text-right">{{ t('aiUsage.col.cost') }}</th>
+                    <th class="py-2 font-medium">{{ t('aiUsage.col.status') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in recent?.results ?? []" :key="row.id" class="border-b border-gray-100 last:border-0">
+                    <td class="py-2 text-gray-700 whitespace-nowrap">{{ fmtDateTime(row.created_at) }}</td>
+                    <td class="py-2 text-gray-700 truncate max-w-[10rem]">{{ row.user_email ?? t('aiUsage.anonymous') }}</td>
+                    <td class="py-2 text-gray-800">{{ t('aiUsage.op.' + row.operation, row.operation) }}</td>
+                    <td class="py-2 text-gray-600">{{ row.provider }}/{{ row.model }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ fmtInt(row.total_tokens) }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ fmtCost(row.estimated_cost_usd) }}</td>
+                    <td class="py-2">
+                      <span class="inline-block px-2 py-0.5 rounded-full text-xs" :class="statusClass(row.status)">
+                        {{ t('aiUsage.status.' + row.status, row.status) }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroller>
         </div>
       </template>
     </template>

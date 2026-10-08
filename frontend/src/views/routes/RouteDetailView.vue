@@ -238,7 +238,7 @@ onMounted(load)
             {{ nav.following.value ? t('routesUi.nav.stopFollowing') : t('routesUi.nav.followMe') }}
           </AppButton>
         </div>
-        <div style="height: 420px" class="p-4">
+        <div class="h-[55dvh] min-h-[300px] max-h-[480px] p-2 sm:p-4">
           <RouteMap :route="currentRoute" :live-position="nav.lngLat.value" />
         </div>
         <div v-if="nav.following.value && nav.distanceToNext.value !== null" class="px-6 pb-4 text-sm text-gray-600">

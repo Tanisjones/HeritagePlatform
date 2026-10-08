@@ -476,7 +476,7 @@ onMounted(() => {
                   <button
                     v-if="canCopy"
                     type="button"
-                    class="mt-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50"
+                    class="min-h-11 md:min-h-0 mt-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50"
                     @click="copyText(edit.suggested)"
                   >
                     {{ t('curatorReview.aiReview.copy') }}

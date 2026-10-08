@@ -42,7 +42,8 @@
     "errorGeneric": "Something went wrong. Please try again.",
     "back": "Back",
     "allCities": "All cities",
-    "language": "Language"
+    "language": "Language",
+    "brandShort": "Heritage"
   },
   "nav": {
     "home": "Home",
@@ -65,17 +66,17 @@
     "teach": "Teach",
     "aiUsage": "AI usage",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "me": "Me",
+    "tabBar": "Main navigation"
   },
   "footer": {
     "description": "Preserving and sharing cultural heritage through collaborative digital innovation.",
     "quickLinks": "Quick Links",
-    "about": "About Us",
-    "contact": "Contact",
-    "privacy": "Privacy Policy",
-    "address": "{city}, {country}",
     "copyright": "© {year} {brand}.",
-    "rights": "All rights reserved."
+    "rights": "All rights reserved.",
+    "allCities": "All cities",
+    "cityTitle": "City"
   },
   "home": {
     "hero": {
@@ -1214,6 +1215,7 @@
     },
     "bulk": {
       "selectAll": "Select all",
+      "selectItem": "Select “{title}”",
       "selected": "{count} selected",
       "approve": "Approve ({count})",
       "reject": "Reject ({count})",
@@ -1576,5 +1578,26 @@
     "publicDomain": "Public domain",
     "allRightsReserved": "All rights reserved",
     "lessonHelp": "With a Creative Commons licence other teachers can reuse and adapt the plan."
+  },
+  "account": {
+    "title": "My space",
+    "tabsLabel": "Account sections",
+    "shortcuts": "Shortcuts",
+    "tabs": {
+      "activity": "Activity",
+      "achievements": "Achievements",
+      "profile": "Profile"
+    }
+  },
+  "shell": {
+    "offline": "You are offline. Saved content is still available and your contributions will be sent when you reconnect.",
+    "scrollableTable": "Horizontally scrollable table"
+  },
+  "map": {
+    "twoFingerHint": "Use two fingers to move the map",
+    "myLocation": "My location",
+    "locationError": "Could not get your location",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen"
   }
 }

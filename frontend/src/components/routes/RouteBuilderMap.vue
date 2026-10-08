@@ -6,6 +6,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Point } from '@/types/heritage'
 import { useCityStore } from '@/stores/city'
+import { useMapChrome } from '@/composables/useMapChrome'
 
 const cityStore = useCityStore()
 
@@ -29,6 +30,8 @@ const emit = defineEmits<{ remove: [heritageItemId: string] }>()
 
 const { t } = useI18n()
 const mapEl = ref<HTMLElement | null>(null)
+// Stops are fixed heritage items: "my location" adds nothing to authoring.
+const chrome = useMapChrome({ locate: false })
 let map: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 let lineLayer: L.Polyline | null = null
@@ -59,6 +62,7 @@ function init() {
     maxZoom: 19,
   }).addTo(map)
   markersLayer = L.layerGroup().addTo(map)
+  chrome.attach(map)
   render()
 }
 
@@ -116,6 +120,7 @@ watch(() => props.stops, () => render(), { deep: true })
 onMounted(init)
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     markersLayer = null

@@ -268,7 +268,7 @@ onMounted(fetchData);
           </div>
         </div>
         
-        <div class="h-96 rounded-lg overflow-hidden border border-gray-300 relative z-0">
+        <div class="h-[50dvh] min-h-[280px] max-h-96 rounded-lg overflow-hidden border border-gray-300">
            <LocationPickerMap
              :latlng="[formLocation.lat, formLocation.lng]"
              :zoom="zoom"

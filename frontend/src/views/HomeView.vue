@@ -214,8 +214,7 @@ onMounted(() => {
           <!-- Loading State -->
           <div
             v-if="loading"
-            class="absolute inset-0 flex items-center justify-center bg-gray-100 z-10"
-            style="height: 600px"
+            class="absolute inset-0 flex items-center justify-center bg-gray-100 z-10 h-[60dvh] min-h-[320px] max-h-[640px]"
           >
             <div class="text-center">
               <BaseSpinner class="h-12 w-12 text-primary-600 mx-auto mb-4" />
@@ -226,8 +225,7 @@ onMounted(() => {
           <!-- Error State -->
           <div
             v-else-if="error"
-            class="flex items-center justify-center bg-red-50 p-8"
-            style="height: 600px"
+            class="flex items-center justify-center bg-red-50 p-8 h-[60dvh] min-h-[320px] max-h-[640px]"
           >
             <div class="text-center">
               <p class="text-red-600 mb-4">{{ error || t('home.map.error') }}</p>
@@ -238,7 +236,7 @@ onMounted(() => {
           </div>
 
           <!-- Map -->
-          <div v-else style="height: 600px">
+          <div v-else class="h-[60dvh] min-h-[320px] max-h-[640px]">
             <MapContainer
               :markers="markers"
               :center="cityStore.mapCenter ?? [-1.6735, -78.6479]"

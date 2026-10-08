@@ -854,20 +854,20 @@ const compactValid = computed(() =>
     <!-- Main Contribution Form -->
     <div v-else>
       <!-- Stepper Header -->
-      <div class="bg-gray-50 border-b border-gray-200 px-6 py-4">
-      <div class="flex items-center justify-between gap-3">
+      <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <span v-if="!compactMode" class="text-sm font-medium text-gray-500">{{ t('contribution.progress', { current: currentStep, total: totalSteps }) }}</span>
         <span v-else class="text-sm font-medium text-gray-500">{{ t('contribution.compact.subtitle') }}</span>
         <div class="flex items-center gap-3">
-          <div v-if="!compactMode" class="flex space-x-2">
+          <div v-if="!compactMode" class="flex space-x-1.5 sm:space-x-2" aria-hidden="true">
             <div v-for="step in totalSteps" :key="step"
-                 class="h-2 w-10 rounded-full transition-colors duration-300"
+                 class="h-2 w-5 sm:w-10 rounded-full transition-colors duration-300"
                  :class="step <= currentStep ? 'bg-primary-600' : 'bg-gray-200'"></div>
           </div>
           <!-- B2: one-page mode for experienced contributors -->
           <button
             type="button"
-            class="text-xs font-medium text-primary-700 hover:text-primary-900 underline whitespace-nowrap"
+            class="hit-area text-xs font-medium text-primary-700 hover:text-primary-900 underline whitespace-nowrap"
             :disabled="submitting || savingDraft || step1Uploading"
             @click="compactMode = !compactMode"
           >
@@ -893,7 +893,7 @@ const compactValid = computed(() =>
     </div>
 
     <!-- Form Content -->
-    <div class="p-8">
+    <div class="p-4 sm:p-8">
       <form @submit.prevent>
         
 	        <!-- Step 1: Resource -->
@@ -1135,7 +1135,7 @@ const compactValid = computed(() =>
           </ul>
           <button
             type="button"
-            class="mt-3 text-xs font-medium text-amber-900 underline"
+            class="hit-area mt-3 text-xs font-medium text-amber-900 underline"
             @click="duplicatesDismissed = true"
           >
             {{ t('contribution.duplicates.dismiss') }}
@@ -1179,7 +1179,7 @@ const compactValid = computed(() =>
                 {{ locating ? t('contribution.step3.locating') : t('contribution.step3.useMyLocation') }}
               </button>
             </div>
-            <div class="h-80 rounded-lg overflow-hidden border border-gray-300">
+            <div class="h-[45dvh] min-h-[260px] max-h-80 rounded-lg overflow-hidden border border-gray-300">
               <LocationPickerMap
                 :latlng="[formLocation.lat, formLocation.lng]"
                 :zoom="zoom"
@@ -1256,7 +1256,7 @@ const compactValid = computed(() =>
                 class="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-primary-100 text-primary-800"
               >
                 {{ tag }}
-                <button type="button" class="font-bold hover:text-primary-950" :aria-label="t('contribution.step4.fields.removeTag')" @click="removeTag(i)">×</button>
+                <button type="button" class="hit-area font-bold leading-none px-1 hover:text-primary-950" :aria-label="t('contribution.step4.fields.removeTag')" @click="removeTag(i)">×</button>
               </span>
             </div>
           </div>
@@ -1356,7 +1356,7 @@ const compactValid = computed(() =>
         </div>
 
 	        <!-- Navigation Buttons (wizard mode) -->
-	        <div v-if="!compactMode" class="mt-8 flex items-center justify-between gap-3 pt-6 border-t border-gray-200">
+	        <div v-if="!compactMode" class="mt-8 flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-gray-200">
           <button
             type="button"
             @click="prevStep"
@@ -1367,7 +1367,7 @@ const compactValid = computed(() =>
             {{ t('contribution.actions.back') }}
           </button>
 
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center justify-end gap-3">
             <!-- B2: park the work as a draft (needs the step-2 basics) -->
             <button
               v-if="currentStep >= 2"
@@ -1387,7 +1387,7 @@ const compactValid = computed(() =>
               type="button"
               @click="skipStep"
               :disabled="submitting || (currentStep === 5 && !!eduTimeError)"
-              class="text-sm font-medium text-gray-500 hover:text-gray-800 underline disabled:opacity-50 disabled:cursor-not-allowed"
+              class="hit-area text-sm font-medium text-gray-500 hover:text-gray-800 underline disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {{ t('contribution.actions.skipStep') }}
             </button>

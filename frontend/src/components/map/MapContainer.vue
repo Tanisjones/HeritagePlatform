@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
 import { buildMarkerPopup } from '@/utils/mapPopup'
+import { useMapChrome } from '@/composables/useMapChrome'
 
 interface HeritageMarker {
   id: string
@@ -41,6 +42,7 @@ const defaultCenter: [number, number] = [-1.6735, -78.6479]
 const defaultZoom = 13
 const cityStore = useCityStore()
 const { t } = useI18n()
+const chrome = useMapChrome()
 
 // Custom icon for heritage markers
 const createMarkerIcon = (type?: string) => {
@@ -90,6 +92,8 @@ const initMap = () => {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   }).addTo(map)
+
+  chrome.attach(map)
 
   // Initialize marker layer
   markerLayer.value = L.layerGroup().addTo(map)
@@ -147,6 +151,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
   }

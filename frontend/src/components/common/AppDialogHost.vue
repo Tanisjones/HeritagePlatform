@@ -57,7 +57,7 @@ const toastClasses: Record<string, string> = {
 
   <!-- Toast stack -->
   <Teleport to="body">
-    <div class="pointer-events-none fixed bottom-4 right-4 z-[1100] flex flex-col gap-2">
+    <div class="pointer-events-none fixed bottom-[calc(var(--hp-tabbar-space)+1rem)] right-4 left-4 sm:left-auto z-[1100] flex flex-col items-end gap-2">
       <TransitionGroup
         enter-active-class="transition ease-out duration-200"
         enter-from-class="opacity-0 translate-y-2"
@@ -74,7 +74,7 @@ const toastClasses: Record<string, string> = {
           <span class="text-sm font-medium">{{ toast.message }}</span>
           <button
             type="button"
-            class="rounded p-0.5 opacity-80 hover:opacity-100 focus:outline-none"
+            class="hit-area shrink-0 rounded p-0.5 opacity-80 hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             :aria-label="t('common.dismiss')"
             @click="_dismiss(toast.id)"
           >

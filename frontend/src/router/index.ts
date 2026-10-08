@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { START_LOCATION, createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import GatewayView from '../views/GatewayView.vue'
 import CityShellView from '../views/CityShellView.vue'
 import { pinia } from '@/pinia'
@@ -11,6 +11,8 @@ import {
   swapCitySegment,
 } from './cityContext'
 import { scrollBehavior } from './scroll'
+import { accountRoutes } from './accountRoutes'
+import { isStandaloneDisplay, pwaLaunchRedirect, readChosenCity } from './pwaLaunch'
 
 /**
  * Public city content: everything here is scoped to the `/:citySlug` shell
@@ -93,10 +95,12 @@ const cityChildren: RouteRecordRaw[] = [
     meta: { cityScope: 'entity' },
   },
   {
+    // The old standalone resource list was an orphan; Aprender is the
+    // catalog now. Kept as a redirect (old links, and the legacy unprefixed
+    // /education derived from this list) — the :id detail below stays live.
     path: 'education',
     name: 'education',
-    component: () => import('../views/education/EducationalResourcesView.vue'),
-    meta: { cityScope: 'generic' },
+    redirect: (to) => ({ name: 'learn', params: to.params, query: to.query, hash: to.hash }),
   },
   {
     path: 'education/:id',
@@ -122,7 +126,8 @@ const cityChildren: RouteRecordRaw[] = [
     path: 'learn/plans/:id/class',
     name: 'lesson-plan-class',
     component: () => import('../views/education/LessonPlanClassView.vue'),
-    meta: { cityScope: 'entity' },
+    // Projector mode: no bottom tab bar over the sheet.
+    meta: { cityScope: 'entity', hideTabBar: true },
   },
 ]
 
@@ -134,6 +139,15 @@ const router = createRouter({
       path: '/',
       name: 'gateway',
       component: GatewayView,
+      // Installed PWA: open in the last chosen city instead of the gateway.
+      beforeEnter: (to, from) => {
+        const target = pwaLaunchRedirect({
+          isFirstNavigation: from === START_LOCATION,
+          standalone: isStandaloneDisplay(),
+          chosenSlug: readChosenCity(),
+        })
+        return target ? { path: target, query: to.query, replace: true } : true
+      },
     },
     {
       // The city shell: validates the slug and syncs it into the store before
@@ -158,24 +172,8 @@ const router = createRouter({
       component: () => import('../views/RegisterView.vue'),
       meta: { guestOnly: true },
     },
-    {
-      path: '/dashboard',
-      name: 'dashboard',
-      component: () => import('../views/DashboardView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/profile',
-      name: 'profile',
-      component: () => import('../views/user/UserProfileView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/progress',
-      name: 'my-progress',
-      component: () => import('../views/user/MyProgressView.vue'),
-      meta: { requiresAuth: true },
-    },
+    // "Yo" account hub (/dashboard + tabs) and the /progress, /profile redirects.
+    ...accountRoutes,
     {
       path: '/my-contributions',
       name: 'my-contributions',

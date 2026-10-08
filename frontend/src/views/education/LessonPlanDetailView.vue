@@ -19,6 +19,7 @@ import type { LessonPlan, LessonActivity } from '@/types/heritage'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import TableScroller from '@/components/common/TableScroller.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -170,28 +171,30 @@ onMounted(load)
         <div v-for="rubric in plan.rubrics" :key="rubric.id" class="bg-white border border-gray-200 rounded-xl p-5 mb-3">
           <h3 class="font-semibold text-gray-900">{{ rubric.title }}</h3>
           <p v-if="rubric.description" class="text-sm text-gray-600 mb-2">{{ rubric.description }}</p>
-          <table v-if="rubric.criteria && rubric.criteria.length" class="w-full text-sm">
-            <thead>
-              <tr class="text-left text-gray-500 border-b border-gray-200">
-                <th class="py-1.5 font-medium">{{ t('lessonPlans.detail.criterion') }}</th>
-                <th class="py-1.5 font-medium text-right">{{ t('lessonPlans.detail.points') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="c in [...rubric.criteria].sort((a, b) => a.order - b.order)" :key="c.id || c.label" class="border-b border-gray-100 last:border-0 align-top">
-                <td class="py-1.5 text-gray-800">
-                  {{ c.label }}
-                  <!-- performance levels, when the rubric defines them -->
-                  <span v-if="c.levels?.length" class="block text-xs text-gray-500 mt-0.5">
-                    <template v-for="(lvl, li) in c.levels" :key="li">
-                      <span class="mr-3">{{ lvl.level }}<template v-if="lvl.points != null"> ({{ lvl.points }})</template><template v-if="lvl.descriptor">: {{ lvl.descriptor }}</template></span>
-                    </template>
-                  </span>
-                </td>
-                <td class="py-1.5 text-right tabular-nums">{{ c.max_points }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <TableScroller v-if="rubric.criteria && rubric.criteria.length">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-left text-gray-500 border-b border-gray-200">
+                  <th class="py-1.5 font-medium">{{ t('lessonPlans.detail.criterion') }}</th>
+                  <th class="py-1.5 font-medium text-right">{{ t('lessonPlans.detail.points') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="c in [...rubric.criteria].sort((a, b) => a.order - b.order)" :key="c.id || c.label" class="border-b border-gray-100 last:border-0 align-top">
+                  <td class="py-1.5 text-gray-800">
+                    {{ c.label }}
+                    <!-- performance levels, when the rubric defines them -->
+                    <span v-if="c.levels?.length" class="block text-xs text-gray-500 mt-0.5">
+                      <template v-for="(lvl, li) in c.levels" :key="li">
+                        <span class="mr-3">{{ lvl.level }}<template v-if="lvl.points != null"> ({{ lvl.points }})</template><template v-if="lvl.descriptor">: {{ lvl.descriptor }}</template></span>
+                      </template>
+                    </span>
+                  </td>
+                  <td class="py-1.5 text-right tabular-nums">{{ c.max_points }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </TableScroller>
         </div>
       </section>
     </template>

@@ -53,3 +53,122 @@
     @apply font-display;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Mobile app shell
+ * ------------------------------------------------------------------------- */
+
+/* Space the fixed bottom tab bar takes on phones. App.vue toggles
+ * `has-tabbar` on <html> when the current route shows the bar, so page
+ * content (main padding) and floating UI (toasts) can clear it. */
+:root {
+  --hp-tabbar-space: 0px;
+}
+@media (max-width: 47.999rem) {
+  :root.has-tabbar {
+    --hp-tabbar-space: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+@layer base {
+  /* Long unbroken strings (URLs, emails, contributed titles) wrap instead of
+   * pushing the page wider than the phone. */
+  body {
+    overflow-wrap: break-word;
+  }
+}
+
+/* Grow a small control's hit area to at least 44×44px without changing how
+ * it looks (WCAG 2.5.5): an invisible, centered ::after takes the taps. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Leaflet maps (see composables/useMapChrome.ts)
+ * ------------------------------------------------------------------------- */
+
+/* Leaflet's panes/controls carry z-indexes up to 1000. Isolating the
+ * container keeps them inside the map instead of floating over the header,
+ * dropdowns and the bottom tab bar. */
+.leaflet-container {
+  isolation: isolate;
+}
+
+/* Pseudo-fullscreen (works on iOS Safari, which has no element fullscreen
+ * API on iPhone). The container is moved under <body> while active. */
+.leaflet-container.hp-map-fullscreen {
+  position: fixed !important;
+  inset: 0;
+  z-index: 900;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+/* Keep the controls clear of the notch / home indicator. */
+.leaflet-container.hp-map-fullscreen .leaflet-top {
+  padding-top: env(safe-area-inset-top);
+}
+.leaflet-container.hp-map-fullscreen .leaflet-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+:root.hp-map-fs-open,
+:root.hp-map-fs-open body {
+  overflow: hidden;
+}
+
+.leaflet-container .hp-map-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: 600 1rem/1.4 var(--font-sans);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.leaflet-container .hp-map-hint.is-visible {
+  opacity: 1;
+}
+
+.leaflet-bar a.hp-map-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #374151;
+}
+.leaflet-bar a.hp-map-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.leaflet-bar a.hp-map-btn.is-busy {
+  opacity: 0.5;
+  cursor: progress;
+}
+/* Leaflet's touch styling makes bar buttons 30px; lift them to 44px on
+ * touch-first devices only (Leaflet flags most desktops as "touch" too). */
+@media (pointer: coarse) {
+  .leaflet-container.leaflet-touch .leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+}

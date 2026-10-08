@@ -16,6 +16,7 @@ import type { LessonPlan, LessonActivity, Rubric } from '@/types/heritage'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import TableScroller from '@/components/common/TableScroller.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -139,7 +140,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               {{ t('lessonPlans.classMode.step', { n: current + 1, total: slides.length }) }}
             </span>
             <button
-              class="px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100"
+              class="min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100"
               @click="printPage"
             >
               🖨 {{ t('lessonPlans.classMode.print') }}
@@ -245,27 +246,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <div v-for="rubric in slide.rubrics" :key="rubric.id" class="mt-6">
               <h3 class="text-lg md:text-xl print:text-base font-semibold text-gray-900">{{ rubric.title }}</h3>
               <p v-if="rubric.description" class="text-gray-600 mt-1">{{ rubric.description }}</p>
-              <table class="w-full text-base print:text-xs mt-3">
-                <thead>
-                  <tr class="text-left text-gray-500 border-b border-gray-200">
-                    <th class="py-2 font-medium">{{ t('lessonPlans.detail.criterion') }}</th>
-                    <th class="py-2 font-medium text-right">{{ t('lessonPlans.detail.points') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="c in sortedCriteria(rubric)" :key="c.id || c.label" class="border-b border-gray-100 last:border-0 align-top">
-                    <td class="py-2 text-gray-800">
-                      {{ c.label }}
-                      <span v-if="c.levels?.length" class="block text-sm print:text-xs text-gray-500 mt-0.5">
-                        <template v-for="(lvl, li) in c.levels" :key="li">
-                          <span class="mr-3">{{ lvl.level }}<template v-if="lvl.points != null"> ({{ lvl.points }})</template><template v-if="lvl.descriptor">: {{ lvl.descriptor }}</template></span>
-                        </template>
-                      </span>
-                    </td>
-                    <td class="py-2 text-right tabular-nums">{{ c.max_points }}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <TableScroller>
+                <table class="w-full text-base print:text-xs mt-3">
+                  <thead>
+                    <tr class="text-left text-gray-500 border-b border-gray-200">
+                      <th class="py-2 font-medium">{{ t('lessonPlans.detail.criterion') }}</th>
+                      <th class="py-2 font-medium text-right">{{ t('lessonPlans.detail.points') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="c in sortedCriteria(rubric)" :key="c.id || c.label" class="border-b border-gray-100 last:border-0 align-top">
+                      <td class="py-2 text-gray-800">
+                        {{ c.label }}
+                        <span v-if="c.levels?.length" class="block text-sm print:text-xs text-gray-500 mt-0.5">
+                          <template v-for="(lvl, li) in c.levels" :key="li">
+                            <span class="mr-3">{{ lvl.level }}<template v-if="lvl.points != null"> ({{ lvl.points }})</template><template v-if="lvl.descriptor">: {{ lvl.descriptor }}</template></span>
+                          </template>
+                        </span>
+                      </td>
+                      <td class="py-2 text-right tabular-nums">{{ c.max_points }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </TableScroller>
             </div>
           </div>
         </section>

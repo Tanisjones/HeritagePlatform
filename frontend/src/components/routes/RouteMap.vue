@@ -5,6 +5,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { parseLineString } from '@/utils/geo'
 import { useCityStore } from '@/stores/city'
+import { useMapChrome } from '@/composables/useMapChrome'
 import type { HeritageRoute, RouteStop } from '@/types/heritage'
 
 const cityStore = useCityStore()
@@ -17,6 +18,8 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const mapEl = ref<HTMLElement | null>(null)
+// The live position already has its own follow-me control on the page.
+const chrome = useMapChrome({ locate: false })
 let map: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 let lineLayer: L.Polyline | null = null
@@ -65,6 +68,7 @@ function init() {
   }).addTo(map)
 
   markersLayer = L.layerGroup().addTo(map)
+  chrome.attach(map)
   render()
 }
 
@@ -152,6 +156,7 @@ onMounted(init)
 
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     markersLayer = null
