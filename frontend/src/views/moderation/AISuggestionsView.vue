@@ -141,14 +141,14 @@ onMounted(fetchSuggestions)
         </div>
         <div v-if="s.status === 'pending'" class="flex flex-col gap-2 shrink-0">
           <button
-            class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-50"
+            class="min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-50"
             :disabled="actingIds.has(s.id)"
             @click="act(s.id, 'approve')"
           >
             {{ t('aiSuggestions.approve') }}
           </button>
           <button
-            class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
+            class="min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
             :disabled="actingIds.has(s.id)"
             @click="act(s.id, 'reject')"
           >
@@ -170,7 +170,7 @@ onMounted(fetchSuggestions)
 
       <div v-if="totalPages > 1" class="flex items-center justify-center gap-4 pt-2">
         <button
-          class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
+          class="min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
           :disabled="page <= 1"
           @click="goToPage(page - 1)"
         >
@@ -178,7 +178,7 @@ onMounted(fetchSuggestions)
         </button>
         <span class="text-sm text-gray-600">{{ t('aiSuggestions.pageOf', { page, total: totalPages }) }}</span>
         <button
-          class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
+          class="min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-50"
           :disabled="page >= totalPages"
           @click="goToPage(page + 1)"
         >

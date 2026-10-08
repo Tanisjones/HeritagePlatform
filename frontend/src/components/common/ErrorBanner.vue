@@ -65,7 +65,7 @@ const { t } = useI18n()
     <button
       v-if="dismissible"
       type="button"
-      class="flex-shrink-0 rounded p-1 text-red-500 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400"
+      class="hit-area flex-shrink-0 rounded p-1 text-red-500 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400"
       :aria-label="t('common.dismiss')"
       @click="emit('dismiss')"
     >

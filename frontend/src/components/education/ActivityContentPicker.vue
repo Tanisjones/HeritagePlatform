@@ -180,7 +180,7 @@ function switchKind(kind: ContentKind) {
           v-for="k in KINDS"
           :key="k.key"
           type="button"
-          class="px-2.5 py-1"
+          class="min-h-11 md:min-h-0 px-2.5 py-1"
           :class="activeKind === k.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-700 hover:bg-primary-50'"
           @click="switchKind(k.key)"
         >
@@ -199,7 +199,7 @@ function switchKind(kind: ContentKind) {
           <li v-for="row in results" :key="String(row.id)">
             <button
               type="button"
-              class="w-full text-left px-2 py-1.5 hover:bg-primary-50 rounded flex items-center justify-between gap-2"
+              class="min-h-11 md:min-h-0 w-full text-left px-2 py-1.5 hover:bg-primary-50 rounded flex items-center justify-between gap-2"
               @click="pick(row)"
             >
               <span class="truncate">{{ row.title }}</span>

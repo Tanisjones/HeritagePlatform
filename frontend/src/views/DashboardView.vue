@@ -80,8 +80,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="container mx-auto px-4 py-8">
-    <h1 class="text-3xl font-bold text-gray-900 mb-8">{{ t('dashboard.title') }}</h1>
+  <!-- "Actividad" tab of the account hub (AccountHubView provides the page chrome). -->
+  <div>
+    <h2 class="sr-only">{{ t('dashboard.title') }}</h2>
 
     <div v-if="loading" class="flex justify-center items-center py-12">
       <BaseSpinner class="h-12 w-12 text-primary-600" />
@@ -92,17 +93,17 @@ onMounted(() => {
     <div v-else-if="dashboardData" class="space-y-6">
       <!-- User Info Card -->
       <div class="bg-white rounded-lg shadow-md p-6">
-        <div class="flex items-center space-x-4">
-          <div class="h-16 w-16 rounded-full bg-primary-100 flex items-center justify-center">
+        <div class="flex items-center space-x-4 min-w-0">
+          <div class="h-16 w-16 shrink-0 rounded-full bg-primary-100 flex items-center justify-center">
             <span class="text-primary-700 font-bold text-2xl">
               {{ dashboardData.user.email.charAt(0).toUpperCase() }}
             </span>
           </div>
-          <div>
-            <h2 class="text-2xl font-bold text-gray-900">
+          <div class="min-w-0">
+            <h2 class="text-xl md:text-2xl font-bold text-gray-900 break-words">
               {{ dashboardData.user.full_name || dashboardData.user.email }}
             </h2>
-            <p class="text-gray-600">{{ dashboardData.user.email }}</p>
+            <p class="text-gray-600 break-all">{{ dashboardData.user.email }}</p>
             <span v-if="dashboardData.user.role" class="inline-block bg-purple-100 text-purple-800 px-2 py-1 rounded text-sm mt-1">
               {{ dashboardData.user.role }}
             </span>
@@ -117,7 +118,7 @@ onMounted(() => {
           <h3 class="text-xl font-bold text-gray-900 mb-4">{{ t('dashboard.levelPointsTitle') }}</h3>
           <div class="space-y-4">
             <div>
-              <div class="flex justify-between items-center mb-2">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
                 <span class="text-2xl font-bold text-primary-600">
                   {{ dashboardData.gamification.current_level.name || t('dashboard.levelFallback', { level: dashboardData.gamification.current_level.level }) }}
                 </span>
@@ -201,7 +202,7 @@ onMounted(() => {
       <div v-if="dashboardData.notifications.recent.length > 0" class="bg-white rounded-lg shadow-md p-6">
         <div class="flex justify-between items-center mb-4">
           <h3 class="text-xl font-bold text-gray-900">{{ t('dashboard.recentNotifications') }}</h3>
-          <router-link to="/notifications" class="text-primary-600 hover:text-primary-800 text-sm font-medium">
+          <router-link to="/notifications" class="hit-area text-primary-600 hover:text-primary-800 text-sm font-medium">
             {{ t('dashboard.viewAll') }}
           </router-link>
         </div>
@@ -231,7 +232,7 @@ onMounted(() => {
       <!-- Quick Actions -->
       <div class="bg-white rounded-lg shadow-md p-6">
         <h3 class="text-xl font-bold text-gray-900 mb-4">{{ t('dashboard.quickActions') }}</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <router-link
             :to="cityPath('/contribute')"
             class="flex flex-col items-center p-4 border-2 border-primary-200 rounded-lg hover:bg-primary-50 transition"

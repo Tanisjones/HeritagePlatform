@@ -42,7 +42,8 @@
     "errorGeneric": "Algo salió mal. Inténtelo de nuevo.",
     "back": "Volver",
     "allCities": "Todas las ciudades",
-    "language": "Idioma"
+    "language": "Idioma",
+    "brandShort": "Patrimonio"
   },
   "nav": {
     "home": "Inicio",
@@ -51,7 +52,7 @@
     "myRoutes": "Mis rutas",
     "activeRoutes": "Rutas activas",
     "learn": "Aprender",
-    "contribute": "Contribuir",
+    "contribute": "Aportar",
     "myContributions": "Mis contribuciones",
     "moderation": "Moderación",
     "dashboard": "Panel",
@@ -65,17 +66,17 @@
     "teach": "Enseñar",
     "aiUsage": "Uso de IA",
     "openMenu": "Abrir menú",
-    "closeMenu": "Cerrar menú"
+    "closeMenu": "Cerrar menú",
+    "me": "Yo",
+    "tabBar": "Navegación principal"
   },
   "footer": {
     "description": "Preservando y compartiendo el patrimonio cultural a través de innovación digital colaborativa.",
     "quickLinks": "Enlaces Rápidos",
-    "about": "Sobre Nosotros",
-    "contact": "Contacto",
-    "privacy": "Política de Privacidad",
-    "address": "{city}, {country}",
     "copyright": "© {year} {brand}.",
-    "rights": "Todos los derechos reservados."
+    "rights": "Todos los derechos reservados.",
+    "allCities": "Todas las ciudades",
+    "cityTitle": "Ciudad"
   },
   "home": {
     "hero": {
@@ -1390,6 +1391,7 @@
     },
     "bulk": {
       "selectAll": "Seleccionar todo",
+      "selectItem": "Seleccionar «{title}»",
       "selected": "{count} seleccionados",
       "approve": "Aprobar ({count})",
       "reject": "Rechazar ({count})",
@@ -1752,5 +1754,26 @@
     "publicDomain": "Dominio público",
     "allRightsReserved": "Todos los derechos reservados",
     "lessonHelp": "Con una licencia Creative Commons otros docentes podrán reutilizar y adaptar el plan."
+  },
+  "account": {
+    "title": "Mi espacio",
+    "tabsLabel": "Secciones de tu cuenta",
+    "shortcuts": "Accesos",
+    "tabs": {
+      "activity": "Actividad",
+      "achievements": "Logros",
+      "profile": "Perfil"
+    }
+  },
+  "shell": {
+    "offline": "Sin conexión. Verás el contenido guardado y tus aportes se enviarán cuando vuelva la conexión.",
+    "scrollableTable": "Tabla desplazable horizontalmente"
+  },
+  "map": {
+    "twoFingerHint": "Usa dos dedos para mover el mapa",
+    "myLocation": "Mi ubicación",
+    "locationError": "No se pudo obtener tu ubicación",
+    "fullscreen": "Pantalla completa",
+    "exitFullscreen": "Salir de pantalla completa"
   }
 }

@@ -3,6 +3,9 @@ import { computed, onMounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppHeader from './components/layout/AppHeader.vue'
+import AppFooter from './components/layout/AppFooter.vue'
+import BottomTabBar from './components/layout/BottomTabBar.vue'
+import OfflineBanner from './components/layout/OfflineBanner.vue'
 import AppDialogHost from './components/common/AppDialogHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCityStore } from '@/stores/city'
@@ -41,14 +44,28 @@ const themeCity = computed(() => {
 })
 
 watch(themeCity, (city) => applyCityTheme(city), { immediate: true })
+
+// Mobile bottom tab bar: on everywhere except routes that opt out
+// (meta.hideTabBar — e.g. the projector-style classroom view). The <html>
+// class feeds --hp-tabbar-space (style.css), which pads <main> and lifts
+// toasts so nothing hides behind the bar.
+const showTabBar = computed(() => !route.matched.some((record) => record.meta.hideTabBar))
+watch(
+  showTabBar,
+  (show) => document.documentElement.classList.toggle('has-tabbar', show),
+  { immediate: true }
+)
 </script>
 
 <template>
-  <div class="flex flex-col min-h-screen">
+  <div class="flex flex-col min-h-dvh">
     <AppHeader />
-    <main class="flex-grow">
+    <OfflineBanner />
+    <main class="flex-grow min-w-0 pb-[var(--hp-tabbar-space)]">
       <RouterView />
     </main>
+    <AppFooter />
+    <BottomTabBar v-if="showTabBar" />
     <AppDialogHost />
   </div>
 </template>

@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
+import { useMapChrome } from '@/composables/useMapChrome'
 
 /**
  * LocationPickerMap — a single-point map on raw Leaflet, replacing the three
@@ -41,6 +42,7 @@ const DefaultIcon = L.icon({
 })
 
 const mapEl = ref<HTMLElement | null>(null)
+const chrome = useMapChrome()
 let map: L.Map | null = null
 let marker: L.Marker | null = null
 
@@ -53,6 +55,7 @@ function init() {
   }).addTo(map)
   const canDrag = props.draggable && !props.readonly
   marker = L.marker(props.latlng, { icon: DefaultIcon, draggable: canDrag, autoPan: canDrag }).addTo(map)
+  chrome.attach(map)
 
   if (canDrag) {
     marker.on('dragend', () => {
@@ -91,6 +94,7 @@ watch(
 onMounted(init)
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     marker = null

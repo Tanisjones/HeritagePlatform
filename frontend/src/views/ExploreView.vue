@@ -305,21 +305,21 @@ const getResourceType = (item: HeritageItem): string | null => {
       <div class="flex flex-wrap gap-2 items-center">
         <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white">
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
             :class="selectedTypeSlug === 'all' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'all'; syncQuery()"
           >
             {{ t('explore.filters.all') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
             :class="selectedTypeSlug === 'tangible' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'tangible'; syncQuery()"
           >
             {{ t('explore.filters.tangible') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
             :class="selectedTypeSlug === 'intangible' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'intangible'; syncQuery()"
           >
@@ -330,7 +330,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         <select
           v-model="selectedCategoryId"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.category') }}</option>
           <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
@@ -339,7 +339,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         <select
           v-model="selectedParishId"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.parish') }}</option>
           <option v-for="p in parishes" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
@@ -348,7 +348,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         <select
           v-model="selectedMedia"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.media') }}</option>
           <option value="images">{{ t('explore.filters.mediaImages') }}</option>
@@ -361,7 +361,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         <select
           v-model="selectedOrdering"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="-created_at">{{ t('explore.filters.sortNewest') }}</option>
           <option value="-view_count">{{ t('explore.filters.sortMostViewed') }}</option>
@@ -369,7 +369,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         </select>
 
         <button
-          class="px-3 py-2 text-sm text-gray-700 hover:text-gray-900"
+          class="px-3 py-2 min-h-11 md:min-h-0 text-sm text-gray-700 hover:text-gray-900"
           @click="clearFilters"
         >
           {{ t('explore.filters.clear') }}
@@ -378,14 +378,14 @@ const getResourceType = (item: HeritageItem): string | null => {
         <!-- C6: list/map presentation toggle -->
         <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white">
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
             :class="viewMode === 'list' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="setViewMode('list')"
           >
             {{ t('explore.view.list') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
             :class="viewMode === 'map' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="setViewMode('map')"
           >
@@ -412,7 +412,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         <button
           v-for="tag in topTags.slice(0, 12)"
           :key="tag.slug"
-          class="px-2.5 py-1 text-xs rounded-full border transition"
+          class="hit-area px-2.5 py-1 text-xs rounded-full border transition"
           :class="selectedTag === tag.slug
             ? 'bg-primary-600 text-white border-primary-600'
             : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
@@ -439,7 +439,7 @@ const getResourceType = (item: HeritageItem): string | null => {
     />
 
     <!-- C6: map presentation of the same filtered results -->
-    <div v-else-if="!error && viewMode === 'map'" style="height: 600px">
+    <div v-else-if="!error && viewMode === 'map'" class="h-[65dvh] min-h-[320px] max-h-[720px]">
       <MapContainer
         :markers="mapMarkers"
         :details-label="t('home.map.viewDetails')"
@@ -486,7 +486,7 @@ const getResourceType = (item: HeritageItem): string | null => {
               <button
                 v-for="tag in (item.tags || []).slice(0, 3)"
                 :key="tag"
-                class="px-2 py-1 rounded-full bg-gray-100 text-gray-700 font-medium hover:bg-gray-200"
+                class="hit-area px-2 py-1 rounded-full bg-gray-100 text-gray-700 font-medium hover:bg-gray-200"
                 @click.prevent.stop="toggleTag(tag)"
               >
                 #{{ tag }}

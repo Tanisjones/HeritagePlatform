@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableScroller from '@/components/common/TableScroller.vue'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useModerationStore } from '@/stores/moderation'
@@ -41,9 +42,9 @@ onMounted(async () => {
 
 <template>
   <div class="container mx-auto px-4 py-8">
-    <div class="flex items-center justify-between mb-2">
-      <h1 class="text-3xl font-bold text-gray-900">{{ t('curator.title') }}</h1>
-      <div class="flex gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+      <h1 class="text-2xl md:text-3xl font-bold text-gray-900">{{ t('curator.title') }}</h1>
+      <div class="flex flex-wrap gap-2 md:gap-3">
         <button
           class="px-4 py-2 rounded-lg border border-primary-600 text-primary-600 hover:bg-primary-50 bg-white"
           @click="router.push('/moderation/resources')"
@@ -74,7 +75,7 @@ onMounted(async () => {
       <select
         v-if="curatorCities.length > 1"
         :value="cityStore.isAllCities ? ALL_CITIES : cityStore.activeCity?.slug"
-        class="rounded-lg border-gray-300 text-sm py-1"
+        class="rounded-lg border-gray-300 text-sm py-1 min-h-11 md:min-h-0"
         @change="onModerationCityChange"
       >
         <option v-for="c in curatorCities" :key="c.slug" :value="c.slug">{{ c.name }}</option>
@@ -82,7 +83,7 @@ onMounted(async () => {
       </select>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div class="bg-white border border-gray-200 rounded-xl p-5">
         <div class="text-sm text-gray-600">{{ t('curator.stats.pending') }}</div>
         <div class="text-3xl font-bold text-gray-900">{{ moderationStore.stats?.pending ?? '—' }}</div>
@@ -104,32 +105,34 @@ onMounted(async () => {
     <!-- D1: per-city workload for multi-city curators -->
     <section v-if="cityBreakdown.length > 1" class="mt-6 bg-white border border-gray-200 rounded-xl p-5">
       <h2 class="text-lg font-semibold text-gray-900 mb-3">{{ t('curator.byCity.title') }}</h2>
-      <table class="min-w-full text-sm">
-        <thead>
-          <tr class="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-            <th class="py-2 pr-4">{{ t('curator.byCity.city') }}</th>
-            <th class="py-2 pr-4">{{ t('curator.stats.pending') }}</th>
-            <th class="py-2 pr-4">{{ t('curator.stats.changesRequested') }}</th>
-            <th class="py-2"></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
-          <tr v-for="c in cityBreakdown" :key="c.slug">
-            <td class="py-2 pr-4 font-medium text-gray-900">{{ c.name }}</td>
-            <td class="py-2 pr-4">{{ c.pending }}</td>
-            <td class="py-2 pr-4">{{ c.changes_requested }}</td>
-            <td class="py-2 text-right">
-              <button
-                class="text-xs font-medium text-primary-700 hover:text-primary-900 underline"
-                :disabled="!cityStore.isAllCities && cityStore.activeCity?.slug === c.slug"
-                @click="cityStore.setCity(c.slug)"
-              >
-                {{ t('curator.byCity.moderate') }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <TableScroller>
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th class="py-2 pr-4">{{ t('curator.byCity.city') }}</th>
+              <th class="py-2 pr-4">{{ t('curator.stats.pending') }}</th>
+              <th class="py-2 pr-4">{{ t('curator.stats.changesRequested') }}</th>
+              <th class="py-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr v-for="c in cityBreakdown" :key="c.slug">
+              <td class="py-2 pr-4 font-medium text-gray-900">{{ c.name }}</td>
+              <td class="py-2 pr-4">{{ c.pending }}</td>
+              <td class="py-2 pr-4">{{ c.changes_requested }}</td>
+              <td class="py-2 text-right">
+                <button
+                  class="hit-area text-xs font-medium text-primary-700 hover:text-primary-900 underline"
+                  :disabled="!cityStore.isAllCities && cityStore.activeCity?.slug === c.slug"
+                  @click="cityStore.setCity(c.slug)"
+                >
+                  {{ t('curator.byCity.moderate') }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </TableScroller>
     </section>
   </div>
 </template>

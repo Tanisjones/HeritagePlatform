@@ -126,11 +126,12 @@ const saveProfile = async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div class="max-w-4xl mx-auto">
+  <!-- "Perfil" tab of the account hub (AccountHubView provides the page chrome). -->
+  <div>
+      <div class="max-w-4xl">
           
-          <div class="mb-8">
-              <h1 class="text-3xl font-display font-bold text-gray-900">{{ t('profile.title') }}</h1>
+          <div class="mb-6">
+              <h2 class="text-2xl font-display font-bold text-gray-900">{{ t('profile.title') }}</h2>
               <p class="mt-2 text-gray-600">{{ t('profile.subtitle') }}</p>
           </div>
 
@@ -141,7 +142,7 @@ const saveProfile = async () => {
           <div v-else class="bg-white shadow-xl rounded-2xl overflow-hidden border border-gray-100">
               <!-- Header / Avatar Section (Visual) -->
               <div class="bg-primary-600 h-32 relative">
-                   <div class="absolute -bottom-16 left-8">
+                   <div class="absolute -bottom-16 left-4 sm:left-8">
                         <div class="h-32 w-32 rounded-full border-4 border-white bg-gray-200 flex items-center justify-center text-4xl text-gray-400 font-bold overflow-hidden shadow-md">
                             <span v-if="!form.display_name && !form.first_name">?</span>
                             <span v-else>{{ (form.display_name || form.first_name).charAt(0).toUpperCase() }}</span>
@@ -149,7 +150,7 @@ const saveProfile = async () => {
                    </div>
               </div>
               
-              <form @submit.prevent="saveProfile" class="pt-20 pb-8 px-8 space-y-8">
+              <form @submit.prevent="saveProfile" class="pt-20 pb-8 px-4 sm:px-8 space-y-8">
 
                   <!-- Personal Info -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -212,22 +213,22 @@ const saveProfile = async () => {
                   <div>
                        <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t('profile.sections.notifications') }}</h3>
                        <div class="space-y-4">
-                           <div class="flex items-center justify-between">
-                               <div>
+                           <div class="flex items-center justify-between gap-4">
+                               <div class="min-w-0">
                                    <div class="font-medium text-gray-900">{{ t('profile.prefs.emailUpdates') }}</div>
                                    <div class="text-sm text-gray-500">{{ t('profile.prefs.emailUpdatesDesc') }}</div>
                                </div>
-                               <label class="relative inline-flex items-center cursor-pointer">
+                               <label class="relative inline-flex items-center cursor-pointer shrink-0 min-h-11">
                                   <input type="checkbox" v-model="form.notification_preferences.email_updates" class="sr-only peer">
                                   <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                                </label>
                            </div>
-                           <div class="flex items-center justify-between">
-                               <div>
+                           <div class="flex items-center justify-between gap-4">
+                               <div class="min-w-0">
                                    <div class="font-medium text-gray-900">{{ t('profile.prefs.newContent') }}</div>
                                    <div class="text-sm text-gray-500">{{ t('profile.prefs.newContentDesc') }}</div>
                                </div>
-                               <label class="relative inline-flex items-center cursor-pointer">
+                               <label class="relative inline-flex items-center cursor-pointer shrink-0 min-h-11">
                                   <input type="checkbox" v-model="form.notification_preferences.new_content_alert" class="sr-only peer">
                                   <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                                </label>
@@ -236,7 +237,7 @@ const saveProfile = async () => {
                   </div>
 
                   <!-- Actions -->
-                  <div class="flex items-center justify-end pt-6">
+                  <div class="flex flex-wrap items-center justify-end gap-y-3 pt-6">
                       <div v-if="saveSuccess" class="text-green-600 mr-4 font-medium animate-fade-in">
                           {{ t('profile.actions.saved') }}
                       </div>

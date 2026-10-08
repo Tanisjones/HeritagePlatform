@@ -352,7 +352,7 @@ function submit() {
       </div>
 
       <!-- Authoring map preview -->
-      <div v-if="stops.length" class="mt-5" style="height: 320px">
+      <div v-if="stops.length" class="mt-5 h-[45dvh] min-h-[260px] max-h-[360px]">
         <RouteBuilderMap :stops="stops" @remove="removeStopById" />
       </div>
 
