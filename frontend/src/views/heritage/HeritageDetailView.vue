@@ -17,6 +17,7 @@ import { useCityStore } from '@/stores/city';
 import { useLomLabels } from '@/composables/useLomLabels';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
 import { useI18n } from 'vue-i18n';
+import { trackHeritageItemViewed } from '@/composables/useLearningTracker';
 
 const { t, te, locale } = useI18n();
 // Shared LOM vocab translator (aliased to keep the template's translateLom calls).
@@ -243,12 +244,18 @@ const selectMedia = (media: ViewableResource) => {
     activeMedia.value = media;
 };
 
+let trackedItemId: unknown = null;
 const fetchHeritageItem = async () => {
   const id = route.params.id;
   try {
     loading.value = true;
     const response = await api.get(`/heritage-items/${id}/`);
     item.value = response.data;
+    // Research: only recorded for consenting study participants (no-op otherwise).
+    if (item.value && trackedItemId !== id) {
+      trackedItemId = id;
+      trackHeritageItemViewed(item.value);
+    }
     if (item.value && item.value.location && item.value.location.coordinates) {
         center.value = [item.value.location.coordinates[1], item.value.location.coordinates[0]];
     }

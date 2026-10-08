@@ -23,13 +23,14 @@ const ids = (items: { id: string }[]) => items.map((i) => i.id)
 describe('navItems — primary nav', () => {
   it('lists the content sections with city-prefixed paths', () => {
     const nav = resolveNav(PRIMARY_NAV, guest, builders)
-    expect(ids(nav)).toEqual(['home', 'explore', 'routes', 'learn', 'contribute'])
+    expect(ids(nav)).toEqual(['home', 'explore', 'routes', 'learn', 'contribute', 'research'])
     expect(nav.find((i) => i.id === 'explore')?.to).toBe('/riobamba/explore')
     expect(nav.find((i) => i.id === 'home')?.to).toBe('/riobamba')
   })
 
   it('drops city-scoped links when there is no city context (gateway / 404)', () => {
-    expect(resolveNav(PRIMARY_NAV, { ...guest, hasCity: false }, builders)).toEqual([])
+    // Research is unprefixed, so it survives without a city.
+    expect(ids(resolveNav(PRIMARY_NAV, { ...guest, hasCity: false }, builders))).toEqual(['research'])
   })
 
   it('has exactly one call-to-action entry (Aportar)', () => {
@@ -43,13 +44,13 @@ describe('navItems — primary nav', () => {
 })
 
 describe('navItems — tab bar', () => {
-  it('is Explorar · Aprender · Aportar · Yo, in that order', () => {
-    expect(ids(tabBarItems(guest, builders))).toEqual(['explore', 'learn', 'contribute', 'me'])
+  it('is Explorar · Aprender · Aportar · Investigar · Yo, in that order', () => {
+    expect(ids(tabBarItems(guest, builders))).toEqual(['explore', 'learn', 'contribute', 'research', 'me'])
   })
 
   it('keeps its tabs on the gateway (cityPath falls back to the chosen city)', () => {
     const tabs = tabBarItems({ ...guest, hasCity: false }, builders)
-    expect(ids(tabs)).toEqual(['explore', 'learn', 'contribute', 'me'])
+    expect(ids(tabs)).toEqual(['explore', 'learn', 'contribute', 'research', 'me'])
     expect(tabs[0]?.to).toBe('/riobamba/explore')
   })
 
@@ -101,7 +102,8 @@ describe('navItems — account nav visibility', () => {
   })
 
   it('shows every management tool to staff', () => {
-    expect(manage(staff)).toEqual(['teach', 'moderation', 'ai-usage'])
+    expect(manage(staff)).toEqual(['teach', 'moderation', 'research-team', 'ai-usage'])
+    expect(manage({ ...user, isResearcher: true })).toEqual(['research-team'])
   })
 
   it('hub tabs are the three personal entries, at the hub paths', () => {

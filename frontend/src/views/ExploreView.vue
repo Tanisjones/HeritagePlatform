@@ -22,6 +22,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
 import { useI18n } from 'vue-i18n'
+import { trackCatalogueSearch } from '@/composables/useLearningTracker'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -235,6 +236,8 @@ const onSearchInput = () => {
   
   debounceTimeout = setTimeout(() => {
     syncQuery()
+    // Research: only recorded for consenting study participants (no-op otherwise).
+    trackCatalogueSearch(search.value)
   }, 300)
 };
 
