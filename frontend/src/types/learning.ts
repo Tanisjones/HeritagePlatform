@@ -36,6 +36,13 @@ export interface ActivityQuestion {
   points?: number
   /** Bank question this was copied from (read-only). */
   source_question?: string | null
+  /** V3 Fase 2 provenance (read-only): written by the AI unit designer. */
+  ai_generated?: boolean
+  /**
+   * Client-only: accepted from the quiz generator in this editing session
+   * (badged until saved; never sent — toQuestionPayload whitelists fields).
+   */
+  _aiGenerated?: boolean
 }
 
 /**

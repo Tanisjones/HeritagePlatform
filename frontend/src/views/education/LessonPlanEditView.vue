@@ -25,6 +25,7 @@ import AiActionButton from '@/components/common/AiActionButton.vue'
 import ActivityContentPicker from '@/components/education/ActivityContentPicker.vue'
 import ActivityQuestionEditor from '@/components/learning/ActivityQuestionEditor.vue'
 import PackageExportDialog from '@/components/learning/PackageExportDialog.vue'
+import AiBadge from '@/components/ai/AiBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,6 +43,8 @@ const uid = useId()
 
 const planId = computed(() => (route.params.id ? String(route.params.id) : null))
 const planCitySlug = ref<string | null>(null)
+/** V3 Fase 2 provenance: drafted by the AI unit designer. */
+const aiAssisted = ref(false)
 const isNew = computed(() => !planId.value)
 
 const ACTIVITY_TYPES: LessonActivityType[] = ['hook', 'explore', 'explain', 'practice', 'assess', 'reflect']
@@ -137,6 +140,7 @@ function hydrate(plan: LessonPlan) {
   // a Tarragona plan while their persisted city is Riobamba must still get
   // Tarragona links out of this page.
   planCitySlug.value = plan.city?.slug ?? null
+  aiAssisted.value = !!plan.ai_assisted
   form.title = plan.title
   form.summary = plan.summary || ''
   form.subject = plan.subject || ''
@@ -487,8 +491,9 @@ onMounted(load)
 <template>
   <div class="max-w-4xl mx-auto p-5 space-y-6">
     <div class="flex items-center justify-between gap-4 flex-wrap">
-      <h1 class="text-3xl font-display font-bold text-gray-900">
+      <h1 class="text-3xl font-display font-bold text-gray-900 flex flex-wrap items-center gap-2">
         {{ isNew ? t('lessonPlans.newTitle') : t('lessonPlans.editTitle') }}
+        <AiBadge v-if="aiAssisted" />
       </h1>
       <div class="flex gap-2 flex-wrap">
         <AppButton variant="ghost" @click="router.push({ name: 'lesson-plans' })">
@@ -497,6 +502,16 @@ onMounted(load)
         <AppButton :loading="saving" :disabled="!canSave" @click="save">{{ t('common.save') }}</AppButton>
       </div>
     </div>
+
+    <p
+      v-if="isNew && aiAvailable"
+      class="rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-sm text-violet-950 flex flex-wrap items-center gap-2"
+    >
+      {{ t('ai.designer.editorHint') }}
+      <router-link :to="{ name: 'unit-designer' }" class="inline-flex items-center min-h-11 font-semibold underline">
+        ✦ {{ t('ai.designer.cta') }}
+      </router-link>
+    </p>
 
     <ErrorBanner :message="error" @retry="load" />
     <ErrorBanner :message="saveError" :retryable="false" dense />
@@ -739,6 +754,8 @@ onMounted(load)
                 <ActivityQuestionEditor
                   :activity="activity"
                   :bank-binding-saved="bankBindingSaved(activity)"
+                  :plan-activities="form.activities"
+                  :city-slug="planCitySlug || cityStore.activeCity?.slug || null"
                   @request-save="save"
                 />
               </div>

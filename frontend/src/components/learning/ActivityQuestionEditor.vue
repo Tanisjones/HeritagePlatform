@@ -13,6 +13,11 @@
  * "Importar preguntas de la ficha" copies the bound bank in server-side
  * (POST import-bank/) — it uses the SAVED binding, so it is only offered once
  * the activity and its quiz binding are saved.
+ *
+ * V3 Fase 2: "Generar preguntas con IA" (QuizGeneratorPanel) appends the
+ * questions the teacher accepts to this same draft. They carry a client-only
+ * `_aiGenerated` mark ("Generada por IA") until saved; questions the unit
+ * designer created come back from the server with `ai_generated`.
  */
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,6 +26,11 @@ import { extractApiError } from '@/utils/apiError'
 import { toQuestionPayload, validateQuestions } from '@/utils/questionValidation'
 import { useToast } from '@/composables/useDialogs'
 import type { ActivityQuestion, QuestionDraftActivity, QuestionType } from '@/types/learning'
+import type { LessonActivity } from '@/types/heritage'
+import type { DesignerQuestion } from '@/types/ai'
+import { toDraftQuestion } from '@/utils/quizProposal'
+import AiBadge from '@/components/ai/AiBadge.vue'
+import QuizGeneratorPanel from '@/components/ai/QuizGeneratorPanel.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 
@@ -28,6 +38,10 @@ const props = defineProps<{
   activity: QuestionDraftActivity
   /** The bank binding (lom_general) is saved as shown — import-bank uses it. */
   bankBindingSaved: boolean
+  /** The plan's activities (default items for the AI quiz generator). */
+  planActivities?: LessonActivity[]
+  /** The plan's city (AI grounding). */
+  citySlug?: string | null
 }>()
 const emit = defineEmits<{ 'request-save': [] }>()
 
@@ -93,6 +107,12 @@ function addQuestion() {
     feedback: '',
     points: 1,
   })
+  touch()
+}
+
+/** Accepted AI questions join the draft (saved with the normal PUT). */
+function onAiAccept(list: DesignerQuestion[]) {
+  for (const q of list) questions.value.push(toDraftQuestion(q, newChoiceId))
   touch()
 }
 
@@ -232,6 +252,13 @@ async function importBank() {
 
     <ErrorBanner :message="serverError" :retryable="false" dense />
 
+    <QuizGeneratorPanel
+      :activity="activity"
+      :plan-activities="planActivities ?? []"
+      :city-slug="citySlug ?? null"
+      @accept="onAiAccept"
+    />
+
     <fieldset
       v-for="(q, index) in questions"
       :key="q.id || `new-${index}`"
@@ -241,6 +268,12 @@ async function importBank() {
       <legend class="sr-only">{{ t('learning.questions.questionN', { n: index + 1 }) }}</legend>
       <div class="flex items-end gap-2 flex-wrap">
         <span class="text-sm text-gray-400 pb-2" aria-hidden="true">#{{ index + 1 }}</span>
+        <AiBadge
+          v-if="q.ai_generated || q._aiGenerated"
+          size="xs"
+          class="mb-3"
+          :label="t('ai.quiz.badge')"
+        />
         <div>
           <label :for="`${uid}-type-${index}`" class="block text-xs font-medium text-gray-600 mb-0.5">
             {{ t('learning.questions.type') }}

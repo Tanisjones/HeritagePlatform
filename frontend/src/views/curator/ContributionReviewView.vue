@@ -21,6 +21,7 @@ import ReviewChecklistComponent from '@/components/moderation/ReviewChecklistCom
 import CuratorNotesEditor from '@/components/moderation/CuratorNotesEditor.vue'
 import VersionHistoryTimeline from '@/components/moderation/VersionHistoryTimeline.vue'
 import ReviewActions from '@/components/moderation/ReviewActions.vue'
+import TranscribePanel from '@/components/ai/TranscribePanel.vue'
 import FlagContributionModal from '@/components/moderation/FlagContributionModal.vue'
 
 const { t } = useI18n()
@@ -344,6 +345,13 @@ onMounted(() => {
                   <source :src="aud.file" />
                   {{ t('curatorReview.media.audioUnsupported') }}
                 </audio>
+                <!-- V3 Fase 2: transcription + summary for the reviewer -->
+                <TranscribePanel
+                  v-if="aud.id"
+                  class="mt-2"
+                  :media-id="String(aud.id)"
+                  :existing-text="typeof aud.text_content === 'string' ? aud.text_content : null"
+                />
               </div>
             </div>
           </div>
@@ -363,6 +371,12 @@ onMounted(() => {
                 <div class="p-2 text-xs text-gray-600 truncate" v-if="vid.caption || vid.file">
                   {{ vid.caption || vid.file.split('/').pop() }}
                 </div>
+                <TranscribePanel
+                  v-if="vid.id"
+                  class="p-2"
+                  :media-id="String(vid.id)"
+                  :existing-text="typeof vid.text_content === 'string' ? vid.text_content : null"
+                />
               </div>
             </div>
           </div>

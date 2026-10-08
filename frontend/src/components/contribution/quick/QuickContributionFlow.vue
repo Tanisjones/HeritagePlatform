@@ -26,7 +26,12 @@ import { useCityStore } from '@/stores/city';
 import { useAuthStore } from '@/stores/auth';
 import { postContribution, useOutboxStore } from '@/stores/outbox';
 import { useFileUpload } from '@/composables/useFileUpload';
-import { newClientUuid, sendContributionEntry, type SendProgress } from '@/services/contributionSender';
+import {
+  newClientUuid,
+  sendContributionEntry,
+  uploadDraftImages,
+  type SendProgress,
+} from '@/services/contributionSender';
 import { newOutboxId } from '@/services/contributionOutbox';
 import {
   QUICK_STEPS,
@@ -69,6 +74,7 @@ const emptyFields = (): QuickContributionFields => ({
   external_registry_url: '',
   tags: [],
   suggested_category: '',
+  ai_assisted: false,
 });
 const emptyWhere = (): WhereState => ({
   status: 'idle',
@@ -195,6 +201,14 @@ const progressText = computed(() => {
 function contributionCity(): string | null {
   const slug = cityStore.activeCitySlug;
   return slug && slug !== ALL_CITIES ? slug : null;
+}
+
+/**
+ * "Rellenar con IA a partir de la foto": upload the photos now (ids land on
+ * the draft's own media objects, so the send / outbox skips them later).
+ */
+function prepareImagesForAi(): Promise<string[]> {
+  return uploadDraftImages(media.value, (file, kind) => uploader.uploadFile(file, kind));
 }
 
 // Idempotency key for this draft: the same one for every attempt (live send,
@@ -408,6 +422,9 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           :categories="categories"
           :ai-available="aiAvailable"
           :invalid="invalidFields"
+          :media="media"
+          :prepare-images="prepareImagesForAi"
+          :city-slug="contributionCity()"
         />
         <ReviewStep
           v-else

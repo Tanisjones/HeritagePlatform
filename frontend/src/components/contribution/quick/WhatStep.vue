@@ -4,21 +4,29 @@
  * (historical period, external registry, tags, a category suggestion) folds
  * under "Más detalles". "Sugerir con IA" never overwrites: it produces a
  * proposal the contributor accepts or discards field by field.
+ *
+ * V3 Fase 2: "Rellenar con IA a partir de la foto" (when the draft has a
+ * photo) asks the parent to upload the photos NOW — the same media objects
+ * keep their server ids, so the send pipeline / outbox never uploads them
+ * twice — and proposes title, description, period and tags from them.
+ * Accepting any AI proposal marks the contribution `ai_assisted`.
  */
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { aiService } from '@/services/api';
+import { photoAssistService } from '@/services/aiAssistants';
 import { useAiError } from '@/composables/useAiError';
 import {
   MAX_TAGS,
   acceptProposal,
   buildProposals,
+  withEditedValue,
   withoutProposal,
   type FieldProposal,
   type ProposalField,
 } from '@/utils/aiProposal';
 import type { HeritageCategory, HeritageType } from '@/types/heritage';
-import type { QuickContributionFields } from '@/types/contribution';
+import type { CapturedMedia, QuickContributionFields } from '@/types/contribution';
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import AiProposalCard from './AiProposalCard.vue';
 
@@ -29,6 +37,12 @@ const props = defineProps<{
   aiAvailable: boolean;
   /** Field ids with a validation error (after a "Siguiente" attempt). */
   invalid?: string[];
+  /** The draft's captured media (enables "Rellenar con IA a partir de la foto"). */
+  media?: CapturedMedia[];
+  /** Uploads the draft's photos that have no server id yet; resolves their ids (≤4). */
+  prepareImages?: () => Promise<string[]>;
+  /** City the contribution is filed under (AI grounding). */
+  citySlug?: string | null;
 }>();
 
 const { t, locale } = useI18n();
@@ -103,13 +117,77 @@ async function suggestDetails() {
   }
 }
 
-type Which = 'text' | 'detail';
-const listFor = (which: Which) => (which === 'text' ? textProposals : detailProposals);
+// --- AI from the photo (V3 Fase 2) ---
+const photoProposals = ref<FieldProposal[]>([]);
+const photoLoading = ref(false);
+const photoPhase = ref<'upload' | 'ai'>('upload');
+const photoError = ref('');
+const photoNote = ref('');
+const imageCount = computed(() => (props.media ?? []).filter((m) => m.kind === 'image').length);
+const canUsePhoto = computed(() => imageCount.value > 0 && !!props.prepareImages);
 
-function accept(which: Which, field: ProposalField) {
+async function suggestFromPhoto() {
+  if (photoLoading.value || !props.prepareImages) return;
+  photoError.value = '';
+  photoNote.value = '';
+  photoLoading.value = true;
+  photoPhase.value = 'upload';
+  try {
+    let ids: string[];
+    try {
+      ids = await props.prepareImages();
+    } catch {
+      photoError.value = t('contribution.quick.ai.photo.uploadFailed');
+      return;
+    }
+    if (!ids.length) {
+      photoError.value = t('contribution.quick.ai.photo.uploadFailed');
+      return;
+    }
+    photoPhase.value = 'ai';
+    const res = await photoAssistService.propose(
+      {
+        media: ids,
+        // What the contributor already wrote is context, never overwritten.
+        notes: [props.fields.title, props.fields.description].filter((x) => x && x.trim()).join('\n'),
+        language: String(locale.value || 'es'),
+      },
+      props.citySlug ?? null,
+    );
+    photoProposals.value = buildProposals(
+      props.fields,
+      {
+        title: res.title,
+        description: res.description,
+        historical_period: res.historical_period,
+        keywords: res.keywords,
+      },
+      HISTORICAL_PERIODS,
+    );
+    photoNote.value = photoProposals.value.length
+      ? t('contribution.quick.ai.announce', photoProposals.value.length)
+      : t('contribution.quick.ai.nothing');
+  } catch (err) {
+    applyAIError(err, photoError);
+  } finally {
+    photoLoading.value = false;
+  }
+}
+
+type Which = 'text' | 'detail' | 'photo';
+const listFor = (which: Which) =>
+  which === 'text' ? textProposals : which === 'detail' ? detailProposals : photoProposals;
+
+/** Accepting any AI-written value is provenance: the item is AI-assisted. */
+function apply(p: FieldProposal) {
+  acceptProposal(props.fields, p);
+  props.fields.ai_assisted = true;
+}
+
+function accept(which: Which, field: ProposalField, value?: string) {
   const list = listFor(which);
   const p = list.value.find((x) => x.field === field);
-  if (p) acceptProposal(props.fields, p);
+  if (p) apply(value === undefined ? p : withEditedValue(p, value));
   list.value = withoutProposal(list.value, field);
 }
 function discard(which: Which, field: ProposalField) {
@@ -118,7 +196,7 @@ function discard(which: Which, field: ProposalField) {
 }
 function acceptAll(which: Which) {
   const list = listFor(which);
-  for (const p of list.value) acceptProposal(props.fields, p);
+  for (const p of list.value) apply(p);
   list.value = [];
 }
 
@@ -143,6 +221,32 @@ const inputClass = (id: string) => [
 
 <template>
   <div class="space-y-5">
+    <div v-if="canUsePhoto" class="space-y-1" data-test="photo-ai">
+      <AiActionButton
+        :label="t('contribution.quick.ai.photo.button')"
+        :loading-label="photoPhase === 'upload' ? t('contribution.quick.ai.photo.uploading') : t('contribution.quick.what.suggesting')"
+        :loading="photoLoading"
+        :available="aiAvailable"
+        :error="photoError"
+        @click="suggestFromPhoto"
+      />
+      <p class="text-xs text-gray-500 text-right">{{ t('contribution.quick.ai.photo.hint') }}</p>
+      <p class="sr-only" aria-live="polite">{{ photoNote }}</p>
+      <p v-if="photoNote && !photoProposals.length" class="text-sm text-gray-600 text-right">{{ photoNote }}</p>
+    </div>
+
+    <AiProposalCard
+      :proposals="photoProposals"
+      :format="formatProposal"
+      regenerable
+      :regenerating="photoLoading"
+      @accept="(f, v) => accept('photo', f, v)"
+      @discard="discard('photo', $event)"
+      @accept-all="acceptAll('photo')"
+      @discard-all="photoProposals = []"
+      @regenerate="suggestFromPhoto"
+    />
+
     <div class="space-y-1">
       <AiActionButton
         :label="t('contribution.quick.what.suggestText')"
@@ -159,7 +263,10 @@ const inputClass = (id: string) => [
 
     <AiProposalCard
       :proposals="textProposals"
-      @accept="accept('text', $event)"
+      regenerable
+      :regenerating="textLoading"
+      @regenerate="suggestText"
+      @accept="(f, v) => accept('text', f, v)"
       @discard="discard('text', $event)"
       @accept-all="acceptAll('text')"
       @discard-all="textProposals = []"
@@ -245,7 +352,10 @@ const inputClass = (id: string) => [
         <AiProposalCard
           :proposals="detailProposals"
           :format="formatProposal"
-          @accept="accept('detail', $event)"
+          regenerable
+          :regenerating="detailLoading"
+          @regenerate="suggestDetails"
+          @accept="(f, v) => accept('detail', f, v)"
           @discard="discard('detail', $event)"
           @accept-all="acceptAll('detail')"
           @discard-all="detailProposals = []"

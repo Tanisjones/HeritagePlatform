@@ -277,6 +277,13 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresTeacher: true },
     },
     {
+      // V3 Fase 2: AI unit designer (streaming chat → draft plan).
+      path: '/teach/disenar',
+      name: 'unit-designer',
+      component: () => import('../views/education/UnitDesignerView.vue'),
+      meta: { requiresAuth: true, requiresTeacher: true },
+    },
+    {
       path: '/teach/plans',
       name: 'lesson-plans',
       component: () => import('../views/education/LessonPlanListView.vue'),

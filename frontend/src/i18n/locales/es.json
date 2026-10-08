@@ -296,6 +296,181 @@
       "budgetExceeded": "Se alcanzó el límite mensual de uso de IA. Inténtelo de nuevo el próximo mes.",
       "timeout": "La IA tardó demasiado en responder. Inténtelo de nuevo.",
       "providerError": "El servicio de IA no pudo completar esta petición. Inténtelo de nuevo."
+    },
+    "badge": "Asistido por IA",
+    "panel": {
+      "close": "Cerrar"
+    },
+    "proposal": {
+      "current": "Ahora",
+      "suggested": "Propuesta",
+      "empty": "(vacío)",
+      "accept": "Aceptar",
+      "acceptEdited": "Aceptar con mis cambios",
+      "edit": "Editar",
+      "discard": "Descartar",
+      "regenerate": "Regenerar",
+      "regenerating": "Regenerando…"
+    },
+    "designer": {
+      "cta": "Diseñar con IA",
+      "back": "Volver a Enseñar",
+      "title": "Diseñar una unidad con IA",
+      "subtitle": "Cuéntale al asistente qué quieres enseñar. Propondrá una unidad con fichas y rutas publicadas de la ciudad; nada se guarda hasta que crees el borrador.",
+      "newConversation": "Nueva conversación",
+      "cityLabel": "Ciudad:",
+      "cityHint": "El asistente solo usa contenido publicado de esta ciudad.",
+      "unavailable": "El asistente de IA no está disponible en este momento.",
+      "manualPlan": "Crear un plan a mano",
+      "intro": {
+        "title": "¿Qué unidad quieres preparar?",
+        "text": "Indica el curso, la asignatura, la duración y qué quieres que aprenda tu grupo. Puedes empezar con un ejemplo:"
+      },
+      "examples": {
+        "one": "Una unidad de 3 sesiones de Historia para 8.º de básica sobre el patrimonio colonial de {city}.",
+        "two": "Una salida de campo de 2 horas por {city} con una ruta publicada y un cuestionario final.",
+        "three": "Una sesión de Lengua para bachillerato que use leyendas y tradiciones orales de {city}."
+      },
+      "conversation": "Conversación con el asistente",
+      "you": "Tú",
+      "assistant": "Asistente",
+      "toolsUsed": "Consultas del asistente",
+      "thinking": "El asistente está pensando…",
+      "stopped": "Respuesta detenida.",
+      "retry": "Reintentar",
+      "proposalReady": "Propuesta de unidad lista para revisar.",
+      "inputLabel": "Tu mensaje",
+      "changesLabel": "¿Qué quieres cambiar de la propuesta?",
+      "placeholder": "Describe la unidad que quieres preparar…",
+      "changesPlaceholder": "Por ejemplo: más corta, para 6.º de básica, con una actividad en la catedral…",
+      "inputHint": "Intro para enviar · Mayús+Intro para una línea nueva.",
+      "stop": "Detener",
+      "send": "Enviar",
+      "editorHint": "¿Prefieres que la IA te proponga una unidad completa?",
+      "created": "Borrador creado. Revísalo antes de publicarlo.",
+      "createdWithWarnings": "Borrador creado con {count} aviso(s). Revísalo antes de publicarlo.",
+      "errors": {
+        "create": "No se pudo crear el borrador.",
+        "incomplete": "La respuesta se cortó antes de terminar. Inténtalo de nuevo."
+      },
+      "status": {
+        "search_heritage": "Buscando fichas…",
+        "get_heritage": "Leyendo una ficha…",
+        "list_routes": "Consultando rutas…",
+        "search_curriculum": "Buscando en el currículo…",
+        "invalid_proposal": "La propuesta no era válida; el asistente la corrige…",
+        "max_rounds": "El asistente alcanzó el límite de consultas.",
+        "working": "Trabajando…"
+      },
+      "proposal": {
+        "label": "Propuesta de unidad",
+        "minutes": "{n} min",
+        "activityCount": "1 actividad | {count} actividades",
+        "questionCount": "1 pregunta | {count} preguntas",
+        "objectives": "Objetivos",
+        "activities": "Actividades",
+        "item": "Ficha",
+        "route": "Ruta",
+        "warnings": "Avisos de la revisión automática",
+        "requestChanges": "Pedir cambios",
+        "openDraft": "Abrir el borrador",
+        "create": "Crear borrador",
+        "creating": "Creando…",
+        "draftNote": "Se guardará como borrador privado marcado «Asistido por IA»; podrás editarlo todo."
+      }
+    },
+    "quiz": {
+      "open": "Generar preguntas con IA",
+      "title": "Generar preguntas con IA",
+      "generating": "Generando preguntas…",
+      "items": "Fichas en las que basarse (máx. {max})",
+      "noItems": "Esta actividad aún no tiene fichas vinculadas: busca alguna.",
+      "searchLabel": "Añadir otra ficha",
+      "searchPlaceholder": "Buscar fichas publicadas…",
+      "count": "Cuántas",
+      "types": "Tipos",
+      "generate": "Generar",
+      "proposals": "1 pregunta propuesta | {count} preguntas propuestas",
+      "acceptAll": "Añadir todas",
+      "accept": "Añadir al cuestionario",
+      "correct": "Correcta",
+      "answer": "Respuesta",
+      "announce": "La IA propone 1 pregunta. | La IA propone {count} preguntas.",
+      "nothing": "La IA no ha propuesto preguntas.",
+      "added": "Añadida 1 pregunta al borrador; guarda para conservarla. | Añadidas {count} preguntas al borrador; guarda para conservarlas.",
+      "badge": "Generada por IA"
+    },
+    "summaries": {
+      "title": "Leer a tu nivel",
+      "levelLabel": "Nivel de lectura",
+      "levels": {
+        "easy": "Fácil",
+        "general": "General",
+        "advanced": "Avanzado"
+      },
+      "reviewed": "Resumen revisado por el equipo curador.",
+      "fallback": "Aún no hay un resumen aprobado de este nivel en tu idioma; se muestra la descripción.",
+      "authorTitle": "Resúmenes (docentes y curadores)",
+      "generating": "Generando el resumen…",
+      "language": "Idioma",
+      "languages": {
+        "es": "Español",
+        "en": "Inglés"
+      },
+      "status": {
+        "draft": "Borrador — solo lo ven docentes y curadores",
+        "approved": "Aprobado — visible para todos"
+      },
+      "editLabel": "Texto del resumen",
+      "editNote": "Al guardar, el resumen vuelve a borrador y necesita aprobación.",
+      "none": "Todavía no hay resumen de este nivel e idioma.",
+      "generate": "Generar resumen",
+      "regenerate": "Regenerar",
+      "approve": "Aprobar",
+      "needsCurator": "Solo un curador de la ciudad de esta ficha puede aprobarlo.",
+      "regenerateTitle": "¿Regenerar el resumen?",
+      "regenerateMessage": "El texto actual (aunque esté aprobado o editado) se sustituirá por un nuevo borrador de la IA.",
+      "generated": "Borrador generado. Revísalo antes de aprobarlo.",
+      "saved": "Resumen guardado como borrador.",
+      "approved": "Resumen aprobado: ya es visible para todos.",
+      "errors": {
+        "approveForbidden": "Solo un curador de la ciudad de esta ficha puede aprobar resúmenes."
+      }
+    },
+    "transcribe": {
+      "button": "Transcribir",
+      "again": "Volver a transcribir",
+      "title": "Transcripción",
+      "recordings": "Grabaciones",
+      "saved": "Transcripción guardada",
+      "copyTranscript": "Copiar transcripción",
+      "copySummary": "Copiar resumen",
+      "copied": "Copiado al portapapeles.",
+      "copyFailed": "No se pudo copiar.",
+      "status": {
+        "starting": "Enviando…",
+        "queued": "En cola: la transcripción empezará en breve…",
+        "running": "Transcribiendo… puede tardar unos minutos."
+      },
+      "errors": {
+        "forbidden": "No puedes transcribir este archivo.",
+        "failed": "La transcripción falló.",
+        "poll": "Se perdió la conexión al consultar la transcripción. Recarga la página para ver el resultado.",
+        "notInstalled": "La transcripción no está disponible en este servidor."
+      },
+      "empty": "No se detectó voz en la grabación.",
+      "transcript": "Transcripción automática",
+      "reviewNote": "Transcripción automática: revísala antes de usarla.",
+      "summary": "Resumen",
+      "fields": {
+        "topics": "Temas",
+        "people": "Personas",
+        "places": "Lugares",
+        "dates": "Fechas",
+        "possible_errors": "Posibles errores de transcripción"
+      },
+      "summaryFailed": "No se pudo generar el resumen; la transcripción sí está disponible.",
+      "details": "Detalles técnicos"
     }
   },
   "myContributions": {
@@ -940,6 +1115,12 @@
           "historical_period": "Período histórico",
           "external_registry_url": "Registro externo",
           "tags": "Etiquetas (se añaden)"
+        },
+        "photo": {
+          "button": "Rellenar con IA a partir de la foto",
+          "uploading": "Subiendo las fotos…",
+          "hint": "La IA mira tus fotos y propone título, descripción, época y etiquetas. Tú decides qué aceptar.",
+          "uploadFailed": "No se pudieron subir las fotos. Comprueba la conexión e inténtalo de nuevo."
         }
       },
       "review": {
