@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from .ai_config import AIConfig
-from .availability import AIInvalidOutput, AIServiceUnavailable
-from .providers.base import TokenUsage
+from .availability import (
+    AIInvalidOutput,
+    AIProviderError,
+    AIServiceUnavailable,
+    AITimeout,
+    provider_http_error,
+)
+from .providers.base import TokenUsage, sum_usage
 
 
 @dataclass(frozen=True)
@@ -44,11 +51,16 @@ class OllamaClient:
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
         ]
 
-        content, usage = self._call_chat(messages)
+        # request_timeout_seconds is the TOTAL budget, retry included, so a call
+        # can't outlive the gunicorn worker timeout.
+        deadline = time.monotonic() + self._config.request_timeout_seconds
+        content, usage = self._call_chat(messages, deadline=deadline)
         parsed = _parse_json_lenient(content)
         if parsed is not None:
             return OllamaChatResult(raw_text=content, parsed_json=parsed, usage=usage)
 
+        if deadline - time.monotonic() < 10:
+            raise AIInvalidOutput(usage=usage)
         # Retry once with a stronger correction message.
         messages.append(
             {
@@ -56,14 +68,21 @@ class OllamaClient:
                 "content": "Your previous response was invalid. Return ONLY valid JSON for the requested schema.",
             }
         )
-        content, usage = self._call_chat(messages)
+        try:
+            content, retry_usage = self._call_chat(messages, deadline=deadline)
+        except AIServiceUnavailable as exc:
+            exc.usage = sum_usage(usage, exc.usage)
+            raise
+        usage = sum_usage(usage, retry_usage)
         parsed = _parse_json_lenient(content)
         if parsed is None:
-            raise AIInvalidOutput()
+            raise AIInvalidOutput(usage=usage)
 
         return OllamaChatResult(raw_text=content, parsed_json=parsed, usage=usage)
 
-    def _call_chat(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage | None]:
+    def _call_chat(
+        self, messages: list[dict[str, str]], *, deadline: float
+    ) -> tuple[str, TokenUsage | None]:
         options: dict[str, Any] = {
             "temperature": self._config.temperature,
             "num_predict": self._config.max_output_tokens,
@@ -76,17 +95,22 @@ class OllamaClient:
         }
 
         try:
-            resp = self._client.post("/api/chat", json=payload)
+            resp = self._client.post(
+                "/api/chat", json=payload,
+                timeout=httpx.Timeout(max(1.0, deadline - time.monotonic())),
+            )
+        except httpx.TimeoutException as exc:
+            raise AITimeout() from exc
         except httpx.RequestError as exc:
             raise AIServiceUnavailable(f"AI provider request failed: {exc}") from exc
 
         if resp.status_code >= 400:
-            raise AIServiceUnavailable(f"AI provider error: HTTP {resp.status_code}")
+            raise provider_http_error(resp.status_code)
 
         try:
             data = resp.json()
         except ValueError as exc:
-            raise AIServiceUnavailable("AI provider returned non-JSON response.") from exc
+            raise AIProviderError("AI provider returned non-JSON response.") from exc
 
         message = data.get("message") if isinstance(data, dict) else None
         content = message.get("content") if isinstance(message, dict) else None

@@ -362,9 +362,14 @@ def build_ieee_lom_xml(lom_data: Optional[dict]) -> str:
         # attribution) ahead of any free-text conditions, so an LMS/repository
         # importing the package can tell an open resource from a closed one.
         statement = rights_statement(rights.get("license") or "", rights.get("attribution") or "")
-        description = rights.get("description") or ""
-        if statement and statement not in description:
-            description = f"{statement}. {description}".strip() if description else statement
+        description = (rights.get("description") or "").strip()
+        if statement:
+            # Free text that merely repeats the licence name ("CC BY 4.0") adds
+            # nothing to the full statement — don't emit it twice.
+            if not description or description.lower() in statement.lower():
+                description = statement
+            else:
+                description = f"{statement}. {description}"
         _langstring(rnode, "description", description)
 
     # --- Learning objectives → a LOM 9.Classification (purpose "educational objective") ---

@@ -84,7 +84,8 @@ def get_ai_suggestions(heritage_item):
         logger.info("AI suggestions skipped (unavailable): %s", exc)
         if t0 is not None:
             record_ai_usage(
-                user_id=user_id, city=city, operation=operation, config=config, usage=None,
+                user_id=user_id, city=city, operation=operation, config=config,
+                usage=getattr(exc, "usage", None),
                 duration_ms=int((time.monotonic() - t0) * 1000),
                 status=AIUsageRecord.STATUS_ERROR, error_type=type(exc).__name__,
             )

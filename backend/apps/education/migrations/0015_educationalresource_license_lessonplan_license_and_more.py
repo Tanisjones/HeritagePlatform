@@ -11,27 +11,64 @@ LICENSE_CHOICES = [
     ('all-rights-reserved', 'All rights reserved'),
 ]
 
-# Free-text rights descriptions already carrying a CC licence (the seeders
-# wrote "CC BY 4.0") -> the structured SPDX value. Longest variants first.
-_CC_PATTERNS = [
-    (r'\bCC[\s-]*BY[\s-]*NC[\s-]*SA\b', 'CC-BY-NC-SA-4.0'),
-    (r'\bCC[\s-]*BY[\s-]*NC[\s-]*ND\b', 'CC-BY-NC-ND-4.0'),
-    (r'\bCC[\s-]*BY[\s-]*NC\b', 'CC-BY-NC-4.0'),
-    (r'\bCC[\s-]*BY[\s-]*SA\b', 'CC-BY-SA-4.0'),
-    (r'\bCC[\s-]*BY[\s-]*ND\b', 'CC-BY-ND-4.0'),
-    (r'\bCC[\s-]*BY\b', 'CC-BY-4.0'),
-    (r'\bCC0\b', 'CC0-1.0'),
-]
+# Free-text rights descriptions that state a CC licence (the seeders wrote
+# "CC BY 4.0") -> the structured SPDX value. Deliberately conservative: a wrong
+# value here is a false legal claim on someone's content, so only ONE
+# unambiguous 4.0 (or CC0) mention without negation is converted; anything else
+# (other versions, several licences, "no es CC BY", "excepto…") stays
+# unspecified for its author to choose.
+_CC4_RE = re.compile(
+    r'\bCC[\s-]?BY((?:[\s-]?(?:NC|SA|ND))*)[\s-]*(?:v|versi[oó]n\s*)?4\.0(?![\d.])',
+    re.IGNORECASE,
+)
+_CC0_RE = re.compile(r'\bCC[\s-]?0(?:[\s-]*(?:v|versi[oó]n\s*)?1\.0)?(?![\d.])', re.IGNORECASE)
+_ANY_CC_RE = re.compile(r'\bCC[\s-]?(?:BY|0)\b|creativecommons', re.IGNORECASE)
+_NEGATION_RE = re.compile(
+    r'\b(?:no|not|sin|ning[uú]n[ao]?|excepto|except|salvo|nunca|never)\b', re.IGNORECASE,
+)
+_CC4_BY_MODIFIERS = {
+    frozenset(): 'CC-BY-4.0',
+    frozenset({'SA'}): 'CC-BY-SA-4.0',
+    frozenset({'NC'}): 'CC-BY-NC-4.0',
+    frozenset({'NC', 'SA'}): 'CC-BY-NC-SA-4.0',
+    frozenset({'ND'}): 'CC-BY-ND-4.0',
+    frozenset({'NC', 'ND'}): 'CC-BY-NC-ND-4.0',
+}
+
+
+def parse_cc_license(text):
+    """SPDX id for an unambiguous single CC 4.0 / CC0 statement, else ''."""
+    if not text or _NEGATION_RE.search(text):
+        return ''
+    found = set()
+    for match in _CC4_RE.finditer(text):
+        modifiers = re.findall(r'NC|SA|ND', match.group(1).upper())
+        if len(modifiers) != len(set(modifiers)):
+            return ''
+        spdx = _CC4_BY_MODIFIERS.get(frozenset(modifiers))
+        if spdx is None:  # e.g. SA+ND: not a real licence
+            return ''
+        found.add(spdx)
+    if _CC0_RE.search(text):
+        found.add('CC0-1.0')
+    if len(found) != 1:
+        return ''
+    # Every CC mention must have been one of the recognised ones: "CC BY 4.0 y
+    # CC BY-SA 3.0" names two licences even though only one parsed.
+    mentions = len(_ANY_CC_RE.findall(text))
+    recognised = len(list(_CC4_RE.finditer(text))) + len(list(_CC0_RE.finditer(text)))
+    if mentions > recognised:
+        return ''
+    return found.pop()
 
 
 def license_from_rights_description(apps, schema_editor):
     LOMRights = apps.get_model('education', 'LOMRights')
     for rights in LOMRights.objects.exclude(description='').filter(license=''):
-        for pattern, spdx in _CC_PATTERNS:
-            if re.search(pattern, rights.description, re.IGNORECASE):
-                rights.license = spdx
-                rights.save(update_fields=['license'])
-                break
+        spdx = parse_cc_license(rights.description)
+        if spdx:
+            rights.license = spdx
+            rights.save(update_fields=['license'])
 
 
 def _license_field(default):

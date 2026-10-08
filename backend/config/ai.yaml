@@ -12,9 +12,9 @@ ai:
   # .env.prod — NEVER in this committed file. Without it AI reports unavailable.
   #
   # provider / model / base_url / api_key_env can be overridden per deployment
-  # with AI_PROVIDER / AI_MODEL / AI_BASE_URL / AI_API_KEY_ENV, e.g. a dev stack
-  # with local Ollama: AI_PROVIDER=ollama AI_MODEL=llama3.2:1b
-  # AI_BASE_URL=http://ollama:11434
+  # with AI_PROVIDER / AI_MODEL / AI_BASE_URL / AI_API_KEY_ENV. Switching
+  # AI_PROVIDER alone is enough: that provider's defaults replace the values
+  # below (the dev compose stack sets AI_PROVIDER=ollama).
   provider: openai_compatible
 
   # Z.ai's international endpoint. (A "GLM Coding Plan" subscription uses a
@@ -46,7 +46,9 @@ ai:
 
   # Defaults for every operation. For reasoning models the output budget also
   # pays for the hidden reasoning, so it must be far above the visible answer
-  # (the old 700 truncated lesson plans). Keep timeouts under gunicorn's 120s.
+  # (the old 700 truncated lesson plans). request_timeout_seconds is the TOTAL
+  # budget of a call, corrective JSON retry included — keep it under
+  # gunicorn's 120s worker timeout.
   request_timeout_seconds: 60
   temperature: 0.7
   max_output_tokens: 4096
@@ -58,7 +60,7 @@ ai:
     educational_metadata: { temperature: 0.3 }
     translate: { temperature: 0.3, max_output_tokens: 8192 }
     curator_review_assist: { temperature: 0.3, max_output_tokens: 8192, reasoning_effort: high }
-    lesson_plan_draft: { temperature: 1.0, max_output_tokens: 16384, request_timeout_seconds: 90, reasoning_effort: high }
+    lesson_plan_draft: { temperature: 1.0, max_output_tokens: 16384, request_timeout_seconds: 100, reasoning_effort: high }
 
   # Per-model price table for the AI-economy dashboard: USD per 1,000,000 tokens.
   # Look-up is by model id, falling back to the "*" entry. Local/Ollama models

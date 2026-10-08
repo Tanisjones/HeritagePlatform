@@ -25,11 +25,14 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       AI_CONFIG_PATH: ${AI_CONFIG_PATH:-/app/backend/config/ai.yaml}
-      # AI provider: ai.yaml defaults to GLM (openai_compatible); .env can point
-      # dev at the local Ollama profile via AI_PROVIDER/AI_MODEL/AI_BASE_URL.
-      AI_PROVIDER: ${AI_PROVIDER:-}
+      # AI provider. The dev stack defaults to the local Ollama profile
+      # (`--profile ai`), as it always has; set AI_PROVIDER=openai_compatible
+      # (+ ZAI_API_KEY) in .env to use the hosted GLM that ai.yaml targets.
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
       AI_MODEL: ${AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY_ENV: ${AI_API_KEY_ENV:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
       # API keys for hosted AI providers. Empty unless set in .env.
       ZAI_API_KEY: ${ZAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

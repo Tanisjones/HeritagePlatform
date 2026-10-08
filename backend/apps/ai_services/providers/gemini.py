@@ -6,7 +6,15 @@ from typing import Any
 import httpx
 
 from ..ai_config import AIConfig
-from ..availability import AIBlocked, AIInvalidOutput, AIOutputTruncated, AIServiceUnavailable
+from ..availability import (
+    AIBlocked,
+    AIInvalidOutput,
+    AIOutputTruncated,
+    AIProviderError,
+    AIServiceUnavailable,
+    AITimeout,
+    provider_http_error,
+)
 from ..ollama_client import _parse_json_lenient
 from .base import ChatProvider, ChatResult, ProviderHealth, TokenUsage
 
@@ -70,33 +78,38 @@ class GeminiProvider(ChatProvider):
                 json=body,
                 timeout=httpx.Timeout(self._config.request_timeout_seconds),
             )
+        except httpx.TimeoutException as exc:
+            raise AITimeout() from exc
         except httpx.RequestError as exc:
             raise AIServiceUnavailable(f"AI provider request failed: {exc}") from exc
 
         if resp.status_code >= 400:
-            raise AIServiceUnavailable(f"AI provider error: HTTP {resp.status_code}")
+            raise provider_http_error(resp.status_code)
 
         try:
             data = resp.json()
         except ValueError as exc:
-            raise AIServiceUnavailable("AI provider returned non-JSON response.") from exc
+            raise AIProviderError("AI provider returned non-JSON response.") from exc
+
+        # Read usage first: a truncated or blocked answer is still billed.
+        usage = _extract_usage(data)
 
         # A safety/recitation block returns HTTP 200 with no candidates and a
         # promptFeedback.blockReason — surface that distinctly, not as a generic
         # "missing content" outage.
         block_reason = _block_reason(data)
         if block_reason:
-            raise AIBlocked(f"AI request was blocked by the provider ({block_reason}).")
+            raise AIBlocked(f"AI request was blocked by the provider ({block_reason}).", usage=usage)
 
         finish_reason = _finish_reason(data)
         if finish_reason == "MAX_TOKENS":
-            raise AIOutputTruncated()
+            raise AIOutputTruncated(usage=usage)
         if finish_reason in ("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST"):
-            raise AIBlocked(f"AI answer was blocked by the provider ({finish_reason}).")
+            raise AIBlocked(f"AI answer was blocked by the provider ({finish_reason}).", usage=usage)
 
         text = _extract_text(data)
         if text is None:
-            raise AIServiceUnavailable("AI provider response missing content.")
+            raise AIProviderError("AI provider response missing content.", usage=usage)
 
         # JSON mode (responseMimeType=application/json) yields parseable JSON, so
         # parse it directly; fall back to lenient extraction only if that fails.
@@ -105,9 +118,9 @@ class GeminiProvider(ChatProvider):
         except ValueError:
             parsed = _parse_json_lenient(text)
         if parsed is None:
-            raise AIInvalidOutput()
+            raise AIInvalidOutput(usage=usage)
 
-        return ChatResult(raw_text=text, parsed_json=parsed, usage=_extract_usage(data))
+        return ChatResult(raw_text=text, parsed_json=parsed, usage=usage)
 
     def health(self) -> ProviderHealth:
         if not self._config.api_key:

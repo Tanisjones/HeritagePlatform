@@ -2053,9 +2053,11 @@ class Fase0LicensingTest(TestCase):
             'apps.education.migrations.0015_educationalresource_license_lessonplan_license_and_more'
         )
         from django.apps import apps as django_apps
+        # Conservative: only one unambiguous 4.0 / CC0 statement converts.
         cases = {
-            'CC BY 4.0': 'CC-BY-4.0', 'cc-by-nc-sa 4.0': 'CC-BY-NC-SA-4.0',
-            'Licencia CC BY-SA': 'CC-BY-SA-4.0', 'CC0': 'CC0-1.0', 'Todos los derechos': '',
+            'CC BY 4.0': 'CC-BY-4.0', 'cc-by-nc-sa 4.0': 'CC-BY-NC-SA-4.0', 'CC0': 'CC0-1.0',
+            'Licencia CC BY-SA': '', 'CC BY-SA 3.0 IGO': '', 'No es CC BY 4.0': '',
+            'CC BY 4.0 y CC BY-SA 3.0': '', 'Todos los derechos': '',
         }
         for text, expected in cases.items():
             self.rights.description, self.rights.license = text, ''
@@ -2063,3 +2065,132 @@ class Fase0LicensingTest(TestCase):
             migration.license_from_rights_description(django_apps, None)
             self.rights.refresh_from_db()
             self.assertEqual(self.rights.license, expected, text)
+
+
+
+class Fase0AdversarialFixesTest(TestCase):
+    """Regressions from the Fase 0 adversarial review: package exports and LOM
+    sub-resources must not leak unmoderated items; duplicating a plan respects
+    its licence; the LOM rights statement isn't duplicated."""
+
+    def setUp(self):
+        from apps.users.models import UserRole, UserProfile
+        from apps.cities.testing import make_city_curator
+        from apps.education.models import LessonPlan
+
+        self.LessonPlan = LessonPlan
+        self.city = make_city()
+        self.client = APIClient()
+        self.owner = User.objects.create_user(email='adv_owner@example.com', password='pw')
+        self.stranger = User.objects.create_user(email='adv_stranger@example.com', password='pw')
+        role, _ = UserRole.objects.get_or_create(slug='teacher', defaults={'name': 'Teacher'})
+        self.teacher = User.objects.create_user(email='adv_teacher@example.com', password='pw')
+        UserProfile.objects.create(user=self.teacher, role=role)
+        self.other_teacher = User.objects.create_user(email='adv_teacher2@example.com', password='pw')
+        UserProfile.objects.create(user=self.other_teacher, role=role)
+        # Duplicating is teacher-gated; this curator also teaches.
+        self.curator = User.objects.create_user(email='adv_curator@example.com', password='pw')
+        UserProfile.objects.create(user=self.curator, role=role)
+        make_city_curator(self.curator, self.city)
+
+        htype = HeritageType.objects.create(name='Tangible', slug='tangible')
+        category = HeritageCategory.objects.create(name='Arq', slug='arq')
+        parish = Parish.objects.create(city=self.city, name='P')
+        common = dict(city=self.city, description='d', heritage_type=htype, heritage_category=category,
+                      parish=parish, location='POINT(0 0)')
+        self.pending = HeritageItem.objects.create(title='Pending', status='pending', contributor=self.owner, **common)
+        self.pending_lom = LOMGeneral.objects.create(heritage_item=self.pending, title='P', language='es')
+        LOMRights.objects.create(lom_general=self.pending_lom)
+        LOMEducational.objects.create(lom_general=self.pending_lom)
+        AssessmentQuestion.objects.create(lom_general=self.pending_lom, order=1,
+                                          question_type='true_false', prompt='PendingQ?')
+
+    # 1 — package exports
+    def test_packages_do_not_export_unmoderated_items(self):
+        self.client.force_authenticate(user=self.stranger)
+        r = self.client.get(f'/api/v1/education/scorm-packages/{self.pending.id}/download/')
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+        r = self.client.get(f'/api/v1/education/collection-packages/download/?ids={self.pending.id}')
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        route = HeritageRoute.objects.create(
+            city=self.city, title='Draft route', description='d', creator=self.owner, status='draft',
+        )
+        RouteStop.objects.create(route=route, heritage_item=self.pending, order=1)
+        r = self.client.get(f'/api/v1/education/route-packages/{route.id}/download/')
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_contributor_can_still_export_own_pending_item(self):
+        self.client.force_authenticate(user=self.owner)
+        r = self.client.get(f'/api/v1/education/scorm-packages/{self.pending.id}/download/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+
+    def test_published_route_skips_unmoderated_stops(self):
+        published = HeritageItem.objects.create(
+            city=self.city, title='Pub', description='d', status='published',
+            heritage_type=self.pending.heritage_type, heritage_category=self.pending.heritage_category,
+            parish=self.pending.parish, location='POINT(0 0)',
+        )
+        route = HeritageRoute.objects.create(
+            city=self.city, title='Pub route', description='d', creator=self.owner, status='published',
+        )
+        RouteStop.objects.create(route=route, heritage_item=self.pending, order=1)
+        RouteStop.objects.create(route=route, heritage_item=published, order=2)
+        self.client.force_authenticate(user=self.stranger)
+        r = self.client.get(f'/api/v1/education/route-packages/{route.id}/download/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        with zipfile.ZipFile(io.BytesIO(b''.join(r.streaming_content))) as zf:
+            blob = ' '.join(zf.read(n).decode('utf-8', 'ignore') for n in zf.namelist()
+                            if n.endswith(('.html', '.xml', '.json')))
+        self.assertIn('Pub', blob)
+        self.assertNotIn('Pending', blob)
+
+    # 2 — LOM sub-resources
+    def test_lom_subresources_hide_unmoderated_items(self):
+        for url in ('/api/v1/lom-educational/', '/api/v1/lom-rights/', '/api/v1/lom-questions/',
+                    f'/api/v1/lom-questions/?lom_general={self.pending_lom.id}'):
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, status.HTTP_200_OK, url)
+            self.assertEqual(len(r.data.get('results', r.data)), 0, url)
+        self.client.force_authenticate(user=self.owner)
+        r = self.client.get('/api/v1/lom-rights/')
+        self.assertEqual(len(r.data.get('results', r.data)), 1)
+
+    # 3 — licences on duplicate
+    def _plan(self, license, author=None):
+        plan = self.LessonPlan.objects.create(
+            city=self.city, title='Plan', author=author or self.teacher, license=license,
+            status=self.LessonPlan.STATUS_PUBLISHED, visibility=self.LessonPlan.VISIBILITY_PUBLIC,
+        )
+        return plan
+
+    def test_duplicate_keeps_the_source_licence(self):
+        plan = self._plan('CC-BY-NC-4.0')
+        self.client.force_authenticate(user=self.other_teacher)
+        r = self.client.post(f'/api/v1/lesson-plans/{plan.id}/duplicate/', {}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
+        self.assertEqual(self.LessonPlan.objects.get(pk=r.data['id']).license, 'CC-BY-NC-4.0')
+
+    def test_closed_licences_are_not_adaptable_by_others(self):
+        for license in ('all-rights-reserved', 'CC-BY-ND-4.0', 'CC-BY-NC-ND-4.0', ''):
+            plan = self._plan(license)
+            self.client.force_authenticate(user=self.other_teacher)
+            r = self.client.post(f'/api/v1/lesson-plans/{plan.id}/duplicate/', {}, format='json')
+            self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN, license)
+            self.assertEqual(r.data['code'], 'license_forbids_derivatives')
+
+    def test_author_and_city_curator_may_duplicate_closed_plans(self):
+        plan = self._plan('all-rights-reserved')
+        for user in (self.teacher, self.curator):
+            self.client.force_authenticate(user=user)
+            r = self.client.post(f'/api/v1/lesson-plans/{plan.id}/duplicate/', {}, format='json')
+            self.assertEqual(r.status_code, status.HTTP_201_CREATED, user.email)
+            self.assertEqual(self.LessonPlan.objects.get(pk=r.data['id']).license, 'all-rights-reserved')
+
+    # plausible — rights statement emitted once
+    def test_lom_rights_statement_not_duplicated(self):
+        rights = self.pending_lom.rights
+        rights.license, rights.description = 'CC-BY-4.0', 'CC BY 4.0'
+        rights.save()
+        from apps.education.serializers import LOMGeneralSerializer
+        xml = build_ieee_lom_xml(LOMGeneralSerializer(self.pending_lom).data)
+        self.assertEqual(xml.count('CC BY 4.0'), 1)

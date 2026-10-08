@@ -10,8 +10,11 @@ import { useAIAvailability } from '@/services/aiAvailability'
  *   ai_input_too_large   413  the request exceeds the input cap
  *   ai_output_truncated  502  the model ran out of output budget
  *   ai_invalid_output    502  the model answered something unparseable
+ *   ai_provider_error    502  the provider failed this one request
+ *   ai_timeout           504  the provider took too long
  *   ai_blocked           422  the provider refused the content
  *   ai_rate_limited /
+ *   ai_provider_busy /
  *   ai_budget_exceeded   429  throttled / monthly budget reached
  *
  * Only a real outage (ai_unavailable / 503) marks the service down — which
@@ -44,11 +47,16 @@ export function resolveAiError(err: any, keys: AiErrorKeys = {}): AiErrorResolut
   const data = err?.response?.data
   const code = data && typeof data === 'object' ? data.code : undefined
 
-  if (code === 'ai_unavailable' || status === 503) return { key: k.unavailable, unavailable: true }
+  // A coded error other than ai_unavailable is per-request even if a proxy
+  // rewrote its status; an uncoded 503 (e.g. nginx with the backend down) is a
+  // real outage.
+  if (code === 'ai_unavailable' || (status === 503 && !code)) return { key: k.unavailable, unavailable: true }
   if (code === 'ai_input_too_large' || status === 413) return { key: 'ai.errors.inputTooLarge', unavailable: false }
   if (code === 'ai_output_truncated') return { key: 'ai.errors.outputTruncated', unavailable: false }
   if (code === 'ai_invalid_output') return { key: 'ai.errors.invalidOutput', unavailable: false }
   if (code === 'ai_blocked') return { key: 'ai.errors.blocked', unavailable: false }
+  if (code === 'ai_timeout' || status === 504) return { key: 'ai.errors.timeout', unavailable: false }
+  if (code === 'ai_provider_error') return { key: 'ai.errors.providerError', unavailable: false }
   if (code === 'ai_budget_exceeded') return { key: 'ai.errors.budgetExceeded', unavailable: false }
   if (status === 429) return { key: k.rateLimited, unavailable: false }
   return { key: k.generic, unavailable: false }

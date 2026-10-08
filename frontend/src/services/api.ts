@@ -359,6 +359,8 @@ export type AIAssistContributionMetadataResponse = {
 }
 
 export type AIAssistCuratorReviewRequest = {
+  /** The item under review — the server authorises against its city. */
+  heritage_item?: string
   language?: string
   item?: Record<string, unknown>
   text?: string

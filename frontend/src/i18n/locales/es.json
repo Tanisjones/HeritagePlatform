@@ -289,7 +289,9 @@
       "outputTruncated": "La respuesta de la IA quedó incompleta. Inténtelo de nuevo.",
       "invalidOutput": "La IA devolvió una respuesta que no se pudo interpretar. Inténtelo de nuevo.",
       "blocked": "La IA no puede procesar este contenido. Revíselo o continúe sin asistencia.",
-      "budgetExceeded": "Se alcanzó el límite mensual de uso de IA. Inténtelo de nuevo el próximo mes."
+      "budgetExceeded": "Se alcanzó el límite mensual de uso de IA. Inténtelo de nuevo el próximo mes.",
+      "timeout": "La IA tardó demasiado en responder. Inténtelo de nuevo.",
+      "providerError": "El servicio de IA no pudo completar esta petición. Inténtelo de nuevo."
     }
   },
   "myContributions": {
@@ -1448,7 +1450,8 @@
       "prev": "Anterior",
       "next": "Siguiente",
       "keysHint": "Usa las flechas ← → del teclado para navegar"
-    }
+    },
+    "licenseForbidsDuplicate": "Este plan tiene una licencia que no permite adaptaciones: solo su autor o un curador pueden duplicarlo."
   },
   "quiz": {
     "title": "Cuestionario",

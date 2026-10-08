@@ -16,6 +16,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 
 from django.db.models import Prefetch, Q
+from django.utils.translation import gettext_lazy as _
 
 from .models import (
     LOMGeneral, LOMLifeCycle, LOMContributor, LOMEducational,
@@ -45,6 +46,7 @@ from .scorm import (
     build_collection_scorm_zip,
 )
 from .qti import build_qti_21_zip
+from apps.heritage.licensing import allows_derivatives
 
 
 # Consolidated role helpers (city-aware since the multi-city refactor).
@@ -125,27 +127,60 @@ class IsEducationAuthor(permissions.BasePermission):
         return can_author_education(request.user)
 
 
-def visible_lom_queryset(user, queryset):
-    """Restrict LOM rows to those whose heritage item `user` may see.
+def visible_heritage_queryset(user, queryset, path=''):
+    """Restrict `queryset` to rows whose heritage item `user` may see; `path` is
+    the lookup from the queryset's model to HeritageItem ('' when it IS the
+    item, 'heritage_item__' from LOM, 'lom_general__heritage_item__' from a LOM
+    sub-resource…).
 
     Mirrors HeritageItemViewSet's visibility (published for everyone, plus the
     contributor's own drafts/pending, all for staff), adding the item city's
     curators so moderation can still read the educational layer of a pending
-    item. LOM is created for every contribution, so without this /learn and the
-    package endpoints listed unmoderated content.
+    item. One rule for /lom/, its sub-resources and every package export, so a
+    pending item can't leak through a side door.
     """
     from apps.cities.models import CityRole
 
     if user and user.is_authenticated and user.is_staff:
         return queryset
-    visible = Q(heritage_item__status='published')
+    visible = Q(**{f'{path}status': 'published'})
     if user and user.is_authenticated:
-        visible |= Q(heritage_item__contributor=user)
+        visible |= Q(**{f'{path}contributor': user})
         curator_city_ids = user_city_ids(user, CityRole.ROLE_CURATOR)
         if curator_city_ids:
-            visible |= Q(heritage_item__city_id__in=curator_city_ids)
+            visible |= Q(**{f'{path}city_id__in': curator_city_ids})
     return queryset.filter(visible)
 
+
+def visible_lom_queryset(user, queryset, path=''):
+    """visible_heritage_queryset for LOM rows (`path` leads to LOMGeneral)."""
+    return visible_heritage_queryset(user, queryset, f'{path}heritage_item__')
+
+
+def visible_routes_queryset(user, queryset):
+    """Same rule as RouteViewSet._visibility_filter: published, the creator's
+    own, every state in the user's curated cities, all for staff."""
+    from apps.cities.models import CityRole
+
+    if user and user.is_authenticated and user.is_staff:
+        return queryset
+    visible = Q(status='published')
+    if user and user.is_authenticated:
+        visible |= Q(creator=user)
+        curator_city_ids = user_city_ids(user, CityRole.ROLE_CURATOR)
+        if curator_city_ids:
+            visible |= Q(city_id__in=curator_city_ids)
+    return queryset.filter(visible)
+
+
+class LOMVisibilityMixin:
+    """LOM sub-resources (rights, educational, questions…) inherit the parent
+    item's visibility. `lom_path` is the lookup from the model to LOMGeneral."""
+
+    lom_path = 'lom_general__'
+
+    def get_queryset(self):
+        return visible_lom_queryset(self.request.user, super().get_queryset(), self.lom_path)
 
 class LOMGeneralViewSet(viewsets.ModelViewSet):
     """
@@ -224,7 +259,7 @@ class LOMGeneralViewSet(viewsets.ModelViewSet):
             )
 
 
-class LOMLifeCycleViewSet(viewsets.ModelViewSet):
+class LOMLifeCycleViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Life Cycle metadata."""
     queryset = LOMLifeCycle.objects.select_related('lom_general').prefetch_related('contributors')
     serializer_class = LOMLifeCycleSerializer
@@ -235,8 +270,9 @@ class LOMLifeCycleViewSet(viewsets.ModelViewSet):
     ordering = ['-updated_at']
 
 
-class LOMContributorViewSet(viewsets.ModelViewSet):
+class LOMContributorViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Contributors."""
+    lom_path = 'lifecycle__lom_general__'
     queryset = LOMContributor.objects.select_related('lifecycle__lom_general')
     serializer_class = LOMContributorSerializer
     permission_classes = [IsTeacherOrCuratorOrReadOnly]
@@ -247,7 +283,7 @@ class LOMContributorViewSet(viewsets.ModelViewSet):
     ordering = ['-date']
 
 
-class LOMEducationalViewSet(viewsets.ModelViewSet):
+class LOMEducationalViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Educational metadata."""
     queryset = LOMEducational.objects.select_related('lom_general')
     serializer_class = LOMEducationalSerializer
@@ -261,7 +297,7 @@ class LOMEducationalViewSet(viewsets.ModelViewSet):
     ordering = ['-updated_at']
 
 
-class LOMRightsViewSet(viewsets.ModelViewSet):
+class LOMRightsViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Rights metadata."""
     queryset = LOMRights.objects.select_related('lom_general')
     serializer_class = LOMRightsSerializer
@@ -272,7 +308,7 @@ class LOMRightsViewSet(viewsets.ModelViewSet):
     ordering = ['-updated_at']
 
 
-class LOMClassificationViewSet(viewsets.ModelViewSet):
+class LOMClassificationViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Classifications."""
     queryset = LOMClassification.objects.select_related('lom_general')
     serializer_class = LOMClassificationSerializer
@@ -284,7 +320,7 @@ class LOMClassificationViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
 
 
-class LOMRelationViewSet(viewsets.ModelViewSet):
+class LOMRelationViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Relations (LOM section 7)."""
 
     queryset = LOMRelation.objects.select_related(
@@ -474,7 +510,7 @@ class SCORMPackageViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
-        item = get_object_or_404(HeritageItem, pk=pk)
+        item = get_object_or_404(visible_heritage_queryset(request.user, HeritageItem.objects.all()), pk=pk)
 
         variant = request.query_params.get('variant', 'scorm12')
         builder = _SINGLE_ITEM_BUILDERS.get(variant)
@@ -496,7 +532,7 @@ class SCORMPackageViewSet(viewsets.ViewSet):
         return _zip_file_response(zip_file, filename)
 
 
-class AssessmentQuestionViewSet(viewsets.ModelViewSet):
+class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """CRUD for assessment/quiz questions attached to a learning object.
 
     Browsing is public (so quizzes render in the ``/learn`` catalogue) BUT only
@@ -580,7 +616,7 @@ class RoutePackageViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
-        route = get_object_or_404(HeritageRoute, pk=pk)
+        route = get_object_or_404(visible_routes_queryset(request.user, HeritageRoute.objects.all()), pk=pk)
 
         variant = request.query_params.get('variant', 'scorm12')
         if variant not in ('scorm12', 'scorm2004'):
@@ -593,10 +629,17 @@ class RoutePackageViewSet(viewsets.ViewSet):
             )
         package_format = variant
 
+        # A visible route can still reference stops the caller may not see
+        # (e.g. an item later unpublished) — those are left out of the package.
+        visible_item_ids = set(
+            visible_heritage_queryset(
+                request.user, HeritageItem.objects.filter(route_stops__route=route)
+            ).values_list('id', flat=True)
+        )
         entries = []
         for stop in route.stops.order_by('order').select_related('heritage_item'):
             item = stop.heritage_item
-            if item is None:
+            if item is None or item.id not in visible_item_ids:
                 continue
             entries.append({
                 'heritage_item': item,
@@ -658,7 +701,10 @@ class CollectionPackageViewSet(viewsets.ViewSet):
             )
 
         # Preserve the caller's ordering; skip ids that don't resolve.
-        items_by_id = {str(i.id): i for i in HeritageItem.objects.filter(id__in=ids)}
+        items_by_id = {
+            str(i.id): i
+            for i in visible_heritage_queryset(request.user, HeritageItem.objects.filter(id__in=ids))
+        }
         entries = []
         for item_id in ids:
             item = items_by_id.get(item_id)
@@ -806,6 +852,20 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
 
         source = self.get_object()
 
+        # Duplicating is adapting: the copy is an editable derivative. Content
+        # whose licence doesn't allow derivatives (ND, all rights reserved, or
+        # no licence chosen) may only be duplicated by its author or a curator
+        # of its city. The copy always keeps the source's licence — it is never
+        # silently relicensed.
+        if not allows_derivatives(source.license) and not (
+            source.author_id == request.user.id or is_city_curator(request.user, source.city_id)
+        ):
+            return Response(
+                {'detail': _('The licence of this lesson plan does not allow adaptations.'),
+                 'code': 'license_forbids_derivatives'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         target_city = None
         payload = request.data if isinstance(request.data, dict) else {}
         city_param = payload.get('city')
@@ -853,6 +913,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                 curriculum_alignment=source.curriculum_alignment,
                 pedagogical_approach=source.pedagogical_approach,
                 estimated_total_minutes=source.estimated_total_minutes,
+                license=source.license,
                 related_route=related_route,
                 status=LessonPlan.STATUS_DRAFT,
                 visibility=LessonPlan.VISIBILITY_PRIVATE,

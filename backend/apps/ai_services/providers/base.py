@@ -17,6 +17,21 @@ class TokenUsage:
     total_tokens: int | None = None
 
 
+def sum_usage(a: TokenUsage | None, b: TokenUsage | None) -> TokenUsage | None:
+    """Combine two calls' usage (a retried call is billed for both attempts)."""
+    if a is None or b is None:
+        return a or b
+
+    def _add(x: int | None, y: int | None) -> int | None:
+        return None if x is None and y is None else (x or 0) + (y or 0)
+
+    return TokenUsage(
+        input_tokens=_add(a.input_tokens, b.input_tokens),
+        output_tokens=_add(a.output_tokens, b.output_tokens),
+        total_tokens=_add(a.total_tokens, b.total_tokens),
+    )
+
+
 @dataclass(frozen=True)
 class ChatResult:
     """Provider-agnostic result of a JSON chat completion."""

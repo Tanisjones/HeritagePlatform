@@ -25,6 +25,32 @@ _OLLAMA_ENV = {
 }
 
 
+# The dev compose stack exports AI_PROVIDER=ollama (and maybe other AI_* /
+# key vars) into the container these tests run in. Strip them for the whole
+# module so each test chooses its provider explicitly.
+_AI_ENV_VARS = ("AI_PROVIDER", "AI_MODEL", "AI_BASE_URL", "AI_API_KEY_ENV",
+                "ZAI_API_KEY", "GEMINI_API_KEY", "OLLAMA_MODEL")
+_module_env_patch = None
+
+
+def setUpModule():
+    global _module_env_patch
+    from apps.ai_services.ai_config import reload_ai_config
+
+    _module_env_patch = patch.dict(os.environ, {})
+    _module_env_patch.start()
+    for name in _AI_ENV_VARS:
+        os.environ.pop(name, None)
+    reload_ai_config()
+
+
+def tearDownModule():
+    from apps.ai_services.ai_config import reload_ai_config
+
+    _module_env_patch.stop()
+    reload_ai_config()
+
+
 def use_ollama_provider(test_case):
     from apps.ai_services.ai_config import reload_ai_config
 
@@ -636,7 +662,8 @@ class AIUsageRecordingTest(TestCase):
             {"language": "es"},
             format="json",
         )
-        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.status_code, 502)
+        self.assertEqual(resp.data["code"], "ai_provider_error")
         rec = AIUsageRecord.objects.get()
         self.assertEqual(rec.status, AIUsageRecord.STATUS_ERROR)
         self.assertTrue(rec.error_type)
@@ -1399,3 +1426,143 @@ class AutoSuggestGovernanceTest(TestCase):
         self.assertEqual(record.user_id, self.contributor.id)
         self.assertEqual(record.city_id, self.city.id)
         self.assertEqual(record.operation, "contribution_metadata")
+
+
+
+class Fase0AdversarialAIFixesTest(TestCase):
+    """Regressions from the Fase 0 adversarial review (AI layer)."""
+
+    def setUp(self):
+        use_default_ai_yaml(self)
+        self.city = make_city()
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="adv", email="adv@example.com", password="pw")
+        self.client.force_authenticate(user=self.user)
+
+    def _draft(self):
+        return self.client.post(
+            "/api/v1/ai/assist/contribution-draft/",
+            {"language": "es", "title": "Iglesia", "description": "Antigua"}, format="json",
+        )
+
+    # 4 — failed calls still record what they consumed
+    @patch(_OPENAI_POST)
+    def test_truncated_call_records_its_tokens(self, post_mock):
+        post_mock.return_value = _chat_completion(
+            '{"title":"T', finish_reason="length",
+            usage={"prompt_tokens": 100, "completion_tokens": 4096, "total_tokens": 4196},
+        )
+        self.assertEqual(self._draft().status_code, 502)
+        record = AIUsageRecord.objects.get()
+        self.assertEqual(record.output_tokens, 4096)
+        self.assertIsNotNone(record.estimated_cost_usd)
+
+    @patch(_OPENAI_POST)
+    def test_twice_invalid_records_both_attempts(self, post_mock):
+        post_mock.side_effect = [
+            _chat_completion("nope", usage={"prompt_tokens": 10, "completion_tokens": 5}),
+            _chat_completion("still nope", usage={"prompt_tokens": 20, "completion_tokens": 7}),
+        ]
+        resp = self._draft()
+        self.assertEqual(resp.data["code"], "ai_invalid_output")
+        record = AIUsageRecord.objects.get()
+        self.assertEqual((record.input_tokens, record.output_tokens), (30, 12))
+
+    # 5 — the retry respects the operation's total time budget
+    @patch(_OPENAI_POST)
+    def test_retry_skipped_when_budget_is_spent(self, post_mock):
+        from dataclasses import replace
+        from apps.ai_services.ai_config import load_ai_config
+        from apps.ai_services.availability import AIInvalidOutput
+        from apps.ai_services.providers.openai_compat import OpenAICompatibleProvider
+
+        post_mock.return_value = _chat_completion("not json")
+        provider = OpenAICompatibleProvider(replace(load_ai_config(), request_timeout_seconds=5))
+        with self.assertRaises(AIInvalidOutput):
+            provider.chat_json(system_prompt="s", user_payload={})
+        self.assertEqual(post_mock.call_count, 1)
+        self.assertLessEqual(post_mock.call_args.kwargs["timeout"].read, 5)
+
+    # 7 — per-request provider failures are not outages
+    @patch(_OPENAI_POST)
+    def test_provider_failures_are_classified(self, post_mock):
+        import httpx
+        cases = [
+            (_MockHTTPXResponse(status_code=400, json_data={}), 502, "ai_provider_error"),
+            (_MockHTTPXResponse(status_code=500, json_data={}), 502, "ai_provider_error"),
+            (_MockHTTPXResponse(status_code=401, json_data={}), 503, "ai_unavailable"),
+        ]
+        for response, expected_status, expected_code in cases:
+            post_mock.reset_mock(side_effect=True)
+            post_mock.return_value = response
+            resp = self._draft()
+            self.assertEqual((resp.status_code, resp.data["code"]), (expected_status, expected_code))
+        post_mock.side_effect = httpx.ReadTimeout("slow")
+        resp = self._draft()
+        self.assertEqual((resp.status_code, resp.data["code"]), (504, "ai_timeout"))
+
+    # 6 / 8 — switching provider by env alone
+    def test_switching_provider_by_env_uses_its_defaults(self):
+        from apps.ai_services.ai_config import load_ai_config, reload_ai_config
+        with patch.dict(os.environ, {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "g"}):
+            reload_ai_config()
+            config = load_ai_config()
+            self.assertEqual((config.api_key_env, config.api_key, config.base_url),
+                             ("GEMINI_API_KEY", "g", ""))
+        with patch.dict(os.environ, {"AI_PROVIDER": "ollama", "OLLAMA_MODEL": "qwen3:4b"}):
+            reload_ai_config()
+            config = load_ai_config()
+            self.assertEqual((config.base_url, config.model), ("http://ollama:11434", "qwen3:4b"))
+        reload_ai_config()
+
+    # 11 — coded exceptions behave like normal DRF exceptions
+    def test_coded_exceptions_support_drf_helpers(self):
+        from apps.ai_services.availability import AIOutputTruncated
+        exc = AIOutputTruncated()
+        self.assertEqual(str(exc), "The AI answer was cut off before it finished.")
+        details = exc.get_full_details()
+        self.assertEqual(details["code"]["message"], "ai_output_truncated")
+
+
+class CuratorReviewItemCityTest(TestCase):
+    """10 — the review assist is gated on the reviewed item's city."""
+
+    def setUp(self):
+        use_default_ai_yaml(self)
+        self.client = APIClient()
+        self.city_a = make_city(slug="rev-a", name="A")
+        self.city_b = make_city(slug="rev-b", name="B")
+        htype = HeritageType.objects.create(name="Tangible", slug="tangible")
+        category = HeritageCategory.objects.create(name="Arq", slug="arq")
+        parish = Parish.objects.create(city=self.city_b, name="PB")
+        self.item_b = HeritageItem.objects.create(
+            city=self.city_b, title="B item", description="d", heritage_type=htype,
+            heritage_category=category, parish=parish, location="POINT(0 0)",
+        )
+        self.curator_b = User.objects.create_user(username="cb", email="cb@example.com", password="pw")
+        make_city_curator(self.curator_b, self.city_b)
+        self.curator_a = User.objects.create_user(username="ca2", email="ca2@example.com", password="pw")
+        make_city_curator(self.curator_a, self.city_a)
+
+    def _review(self, user, browsing_city):
+        self.client.force_authenticate(user=user)
+        return self.client.post(
+            "/api/v1/ai/assist/curator-review/",
+            {"language": "es", "heritage_item": str(self.item_b.id), "item": {"title": "B item"}},
+            format="json", HTTP_X_CITY=browsing_city.slug,
+        )
+
+    @patch(_OPENAI_POST)
+    def test_item_city_curator_allowed_whatever_the_browsing_city(self, post_mock):
+        post_mock.return_value = _chat_completion(
+            '{"missing_fields":[],"risk_flags":[],"curator_feedback_draft":""}'
+        )
+        resp = self._review(self.curator_b, self.city_a)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertIn("B", post_mock.call_args.kwargs["json"]["messages"][0]["content"])
+
+    @patch(_OPENAI_POST)
+    def test_other_city_curator_rejected(self, post_mock):
+        resp = self._review(self.curator_a, self.city_b)
+        self.assertEqual(resp.status_code, 403)
+        post_mock.assert_not_called()

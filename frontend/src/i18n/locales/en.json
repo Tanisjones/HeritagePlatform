@@ -289,7 +289,9 @@
       "outputTruncated": "The AI response was cut off. Please try again.",
       "invalidOutput": "The AI returned a response that could not be read. Please try again.",
       "blocked": "The AI cannot process this content. Review it or continue without assistance.",
-      "budgetExceeded": "The monthly AI usage limit has been reached. Please try again next month."
+      "budgetExceeded": "The monthly AI usage limit has been reached. Please try again next month.",
+      "timeout": "The AI took too long to answer. Please try again.",
+      "providerError": "The AI service could not complete this request. Please try again."
     }
   },
   "myContributions": {
@@ -1448,7 +1450,8 @@
       "prev": "Previous",
       "next": "Next",
       "keysHint": "Use the ← → arrow keys to navigate"
-    }
+    },
+    "licenseForbidsDuplicate": "This plan's licence does not allow adaptations: only its author or a curator can duplicate it."
   },
   "quiz": {
     "title": "Quiz",

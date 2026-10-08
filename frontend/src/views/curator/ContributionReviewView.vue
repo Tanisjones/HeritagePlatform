@@ -154,6 +154,8 @@ async function runAIReview() {
     aiLoading.value = true
     const res = await aiService.curatorReview({
       language: getCurrentLocale(),
+      // Lets the backend authorise against the item's own city.
+      heritage_item: detail.value.heritage_item?.id,
       item: aiReviewItemPayload(),
     })
     aiReview.value = res

@@ -22,6 +22,11 @@ describe('resolveAiError', () => {
     [422, 'ai_blocked', 'ai.errors.blocked'],
     [429, 'ai_budget_exceeded', 'ai.errors.budgetExceeded'],
     [429, 'ai_rate_limited', 'ai.rateLimited'],
+    [429, 'ai_provider_busy', 'ai.rateLimited'],
+    [502, 'ai_provider_error', 'ai.errors.providerError'],
+    [504, 'ai_timeout', 'ai.errors.timeout'],
+    // Coded per-request errors stay per-request even behind a status rewrite.
+    [503, 'ai_provider_error', 'ai.errors.providerError'],
   ])('%i %s → %s, AI stays enabled', (status, code, key) => {
     expect(resolveAiError(httpError(status, { detail: 'x', code }))).toEqual({ key, unavailable: false })
   })
@@ -45,7 +50,7 @@ describe('resolveAiError', () => {
   })
 
   it('every specific key exists in both locales', () => {
-    for (const name of ['inputTooLarge', 'outputTruncated', 'invalidOutput', 'blocked', 'budgetExceeded']) {
+    for (const name of ['inputTooLarge', 'outputTruncated', 'invalidOutput', 'blocked', 'budgetExceeded', 'timeout', 'providerError']) {
       expect((es as any).ai.errors[name]).toBeTruthy()
       expect((en as any).ai.errors[name]).toBeTruthy()
     }

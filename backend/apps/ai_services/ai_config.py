@@ -142,7 +142,7 @@ def _load_ai_config_cached(path_str: str) -> AIConfig:
 
     # Deployment-level overrides: one committed ai.yaml serves dev (local Ollama)
     # and prod (hosted provider) without editing the file per environment.
-    ai = {**ai, **_env_overrides()}
+    ai = _apply_env_overrides(ai)
 
     enabled = _require_bool(ai, "enabled")
     provider = _require_str(ai, "provider")
@@ -218,12 +218,39 @@ _ENV_OVERRIDES = {
 }
 
 
-def _env_overrides() -> dict[str, str]:
-    return {
+# Where a provider runs when AI_PROVIDER switches to it: ai.yaml's base_url /
+# model / api_key_env describe ITS provider and must not leak into another
+# (e.g. Ollama posting to Z.ai's URL, Gemini looking for ZAI_API_KEY).
+def _provider_defaults(provider: str) -> dict[str, Any]:
+    if provider == "ollama":
+        return {
+            "base_url": "http://ollama:11434",
+            "model": os.getenv("OLLAMA_MODEL") or "llama3.2:1b",
+            "api_key_env": None,
+        }
+    if provider == "gemini":
+        return {"base_url": "", "model": "gemini-2.0-flash", "api_key_env": "GEMINI_API_KEY"}
+    if provider == "openai_compatible":
+        return {
+            "base_url": "https://api.z.ai/api/paas/v4",
+            "model": "glm-5.3-flash",
+            "api_key_env": "ZAI_API_KEY",
+        }
+    return {}
+
+
+def _apply_env_overrides(ai: dict[str, Any]) -> dict[str, Any]:
+    env = {
         key: value.strip()
         for env_name, key in _ENV_OVERRIDES.items()
         if (value := os.getenv(env_name)) and value.strip()
     }
+    merged = dict(ai)
+    provider = env.get("provider")
+    if provider and provider != ai.get("provider"):
+        merged.update(_provider_defaults(provider))
+    merged.update(env)
+    return merged
 
 
 _REASONING_EFFORTS = ("low", "medium", "high", "max")

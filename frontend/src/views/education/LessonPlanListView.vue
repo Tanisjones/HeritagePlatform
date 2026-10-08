@@ -115,8 +115,11 @@ async function runDuplicate(plan: LessonPlan, citySlug: string | null) {
     }
     dupPlan.value = null
     router.push({ name: 'lesson-plan-edit', params: { id: res.data.id } })
-  } catch {
-    toast.error(t('common.errorGeneric'))
+  } catch (e: any) {
+    // The source's licence (ND, all rights reserved, or none chosen) may not
+    // allow adaptations by anyone but its author or a curator.
+    const forbidden = e?.response?.data?.code === 'license_forbids_derivatives'
+    toast.error(t(forbidden ? 'lessonPlans.licenseForbidsDuplicate' : 'common.errorGeneric'), forbidden ? 6000 : undefined)
   } finally {
     duplicating.value = false
   }

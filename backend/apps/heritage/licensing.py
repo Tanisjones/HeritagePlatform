@@ -51,6 +51,11 @@ LICENSE_URLS = {
 OPEN_LICENSES = frozenset(LICENSE_URLS)
 
 
+# Open licences that also allow derivatives (adaptations). ND and closed or
+# unspecified licences do not: only the rights holder may adapt such content.
+ADAPTABLE_LICENSES = OPEN_LICENSES - {LICENSE_CC_BY_ND, LICENSE_CC_BY_NC_ND}
+
+
 def license_label(value):
     return str(dict(LICENSE_CHOICES).get(value, '')) if value else ''
 
@@ -61,6 +66,10 @@ def license_url(value):
 
 def is_open_license(value):
     return value in OPEN_LICENSES
+
+
+def allows_derivatives(value):
+    return value in ADAPTABLE_LICENSES
 
 
 def rights_statement(value, attribution=''):

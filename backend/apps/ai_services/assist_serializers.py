@@ -39,6 +39,9 @@ class ContributionMetadataAssistResponseSerializer(StrictSerializer):
 
 class CuratorReviewAssistRequestSerializer(serializers.Serializer):
     language = serializers.CharField(required=False, default="es", max_length=10)
+    # The item under review: authorisation (curator of ITS city) and the
+    # prompt's city context come from it, not from the browsing city.
+    heritage_item = serializers.UUIDField(required=False)
     # Keep flexible in Phase 3: frontend can send either a structured object or a string.
     item = serializers.JSONField(required=False)
     text = serializers.CharField(required=False, allow_blank=True, max_length=10000)

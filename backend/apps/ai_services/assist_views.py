@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from rest_framework import permissions, status
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.serializers import Serializer
@@ -29,12 +30,21 @@ from .assist_serializers import (
 )
 from .providers import get_provider, is_supported_provider
 from .rate_limit import AIRateLimited, enforce_user_rate_limit
-from apps.moderation.permissions import IsCurator, IsTeacher
+from apps.moderation.permissions import IsTeacher
+from apps.users.permissions import is_city_curator, is_curator_anywhere
 from .budget import AIBudgetExceeded, enforce_budget
 from .models import AIUsageRecord
 from apps.cities.request import get_request_city
 
 from .usage import record_ai_usage
+
+
+class IsCuratorAnywhere(permissions.BasePermission):
+    """Curator of at least one city (or staff); per-city checks happen against
+    the target object in the view."""
+
+    def has_permission(self, request, view) -> bool:  # noqa: ANN001
+        return is_curator_anywhere(request.user)
 
 
 # Bounds the JSON the client sends (not the prompt). The models in use take far
@@ -110,6 +120,11 @@ class BaseAssistView(APIView):
             return {"city": "Riobamba", "country": "Ecuador"}
         return {"city": city.name, "country": city.country_name}
 
+    def prepare(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Hook after request validation: authorise against the validated data
+        and return the payload sent to the model. Default: unchanged."""
+        return data
+
     def prompt_variables(self, data: dict[str, Any]) -> dict[str, Any]:
         """Variables substituted into the prompt template. Override as needed."""
         return {"language": data.get("language", "es"), **self.city_prompt_variables()}
@@ -121,7 +136,7 @@ class BaseAssistView(APIView):
 
         serializer = self.request_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
+        data = self.prepare(serializer.validated_data)
         _enforce_input_size(data)
 
         # The operation's model/tokens/reasoning overrides apply from here on —
@@ -164,8 +179,10 @@ class BaseAssistView(APIView):
         try:
             result = client.chat_json(system_prompt=prompt, user_payload=data)
         except AIServiceUnavailable as exc:
+            # A failed call can still be billed (truncation bills the full
+            # output budget): record what it consumed so budgets see it.
             record_ai_usage(
-                user_id=user_id, city=city, operation=self.operation, config=config, usage=None,
+                user_id=user_id, city=city, operation=self.operation, config=config, usage=exc.usage,
                 duration_ms=int((time.monotonic() - t0) * 1000),
                 status=AIUsageRecord.STATUS_ERROR, error_type=type(exc).__name__,
             )
@@ -202,8 +219,31 @@ class CuratorReviewAssistView(BaseAssistView):
     response_serializer = CuratorReviewAssistResponseSerializer
     rate_limit_per_minute = 20
     # Same gate as the review screen it serves (route meta requiresCurator):
-    # city curators, not only staff. City-aware via the request city.
-    permission_classes = [IsCurator]
+    # curators, not only staff. Which city is checked in prepare(): the
+    # reviewed item's own — the browsing city says nothing about which item
+    # is open (cf. IsCurator's targeted-action rule).
+    permission_classes = [IsCuratorAnywhere]
+
+    def prepare(self, data: dict[str, Any]) -> dict[str, Any]:
+        from apps.heritage.models import HeritageItem
+
+        data = dict(data)
+        item_id = data.pop("heritage_item", None)
+        self.item_city = None
+        if item_id is not None:
+            item = HeritageItem.objects.select_related("city").filter(pk=item_id).first()
+            if item is None:
+                raise NotFound()
+            if not is_city_curator(self.request.user, item.city_id):
+                raise PermissionDenied()
+            self.item_city = item.city
+        return data
+
+    def city_prompt_variables(self) -> dict[str, Any]:
+        city = getattr(self, "item_city", None)
+        if city is not None:
+            return {"city": city.name, "country": city.country_name}
+        return super().city_prompt_variables()
 
 
 class EducationalMetadataAssistView(BaseAssistView):

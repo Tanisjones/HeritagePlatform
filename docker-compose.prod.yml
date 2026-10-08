@@ -52,6 +52,7 @@ services:
       AI_PROVIDER: ${AI_PROVIDER:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY_ENV: ${AI_API_KEY_ENV:-}
       ZAI_API_KEY: ${ZAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # --- Postgres / PostGIS ---
