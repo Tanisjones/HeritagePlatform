@@ -1,6 +1,7 @@
 from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from django.conf import settings
 from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.gis.geos import Point
@@ -285,6 +286,23 @@ class HeritageItemViewSet(viewsets.ModelViewSet):
             city = get_request_city(self.request)
             if city is not None:
                 queryset = queryset.filter(city=city)
+
+        # Year-range filter over the structured dating: items whose span
+        # [date_start, date_end or date_start] overlaps [year_from, year_to].
+        for param, lookup in (('year_from', 'gte'), ('year_to', 'lte')):
+            raw = self.request.query_params.get(param)
+            if raw in (None, ''):
+                continue
+            try:
+                year = int(raw)
+            except ValueError:
+                raise ValidationError({param: _('A year (integer) is expected.')})
+            if lookup == 'gte':
+                queryset = queryset.filter(
+                    Q(date_end__gte=year) | Q(date_end__isnull=True, date_start__gte=year)
+                )
+            else:
+                queryset = queryset.filter(date_start__lte=year)
 
         # Free-form tag filter (B1): accepts the slug (what the chips send) or
         # the display name. distinct() guards the M2M join.

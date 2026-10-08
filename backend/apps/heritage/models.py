@@ -320,6 +320,21 @@ class HeritageItem(models.Model):
         blank=True
     )
 
+    # Structured dating (timelines, temporal research questions). Years, with
+    # negative values for BCE; a single date sets only date_start. The period
+    # above stays as the coarse, country-specific label.
+    DATE_PRECISION_CHOICES = [
+        ('year', _('Exact year')),
+        ('decade', _('Decade')),
+        ('century', _('Century')),
+        ('approximate', _('Approximate')),
+    ]
+    date_start = models.IntegerField(_('start year'), null=True, blank=True)
+    date_end = models.IntegerField(_('end year'), null=True, blank=True)
+    date_precision = models.CharField(
+        _('date precision'), max_length=20, choices=DATE_PRECISION_CHOICES, blank=True,
+    )
+
     # Media attachments
     main_image = models.ForeignKey(
         MediaFile,

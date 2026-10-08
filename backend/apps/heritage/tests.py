@@ -508,3 +508,52 @@ class ImportItemsCommandTest(TestCase):
         self.assertEqual(item.status, 'published')
         self.assertAlmostEqual(item.location.x, -78.65)
         self.assertEqual(item.heritage_type, self.type)
+
+
+class StructuredDatingTest(TestCase):
+    """V3 Fase 1A (E3): year-range dating + overlap filter for timelines."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from apps.cities.testing import make_city
+        self.client = APIClient()
+        city = make_city()
+        htype = HeritageType.objects.create(name='T', slug='t-dating')
+        cat = HeritageCategory.objects.create(name='C', slug='c-dating')
+        parish = Parish.objects.create(city=city, name='P')
+        common = dict(city=city, description='d', status='published', heritage_type=htype,
+                      heritage_category=cat, parish=parish, location='POINT(0 0)')
+        self.colonial = HeritageItem.objects.create(title='Catedral', date_start=1750, date_end=1835, **common)
+        self.single = HeritageItem.objects.create(title='Terremoto', date_start=1797, **common)
+        self.modern = HeritageItem.objects.create(title='Estación', date_start=1905, **common)
+        HeritageItem.objects.create(title='Sin fecha', **common)
+
+    def _titles(self, query):
+        r = self.client.get(f'/api/v1/heritage-items/?{query}')
+        self.assertEqual(r.status_code, 200, r.data)
+        return {row['title'] for row in r.data['results']}
+
+    def test_overlap_filter(self):
+        self.assertEqual(self._titles('year_from=1800&year_to=1850'), {'Catedral'})
+        self.assertEqual(self._titles('year_from=1790&year_to=1800'), {'Catedral', 'Terremoto'})
+        self.assertEqual(self._titles('year_from=1900'), {'Estación'})
+
+    def test_bad_year_is_400(self):
+        r = self.client.get('/api/v1/heritage-items/?year_from=siglo')
+        self.assertEqual(r.status_code, 400)
+
+    def test_list_exposes_dating(self):
+        r = self.client.get('/api/v1/heritage-items/?year_from=1905')
+        self.assertEqual(r.data['results'][0]['date_start'], 1905)
+
+    def test_serializer_rejects_inverted_range(self):
+        from apps.heritage.serializers import DatingValidationMixin
+        from rest_framework import serializers
+
+        class S(DatingValidationMixin, serializers.Serializer):
+            date_start = serializers.IntegerField(required=False, allow_null=True)
+            date_end = serializers.IntegerField(required=False, allow_null=True)
+
+        self.assertFalse(S(data={'date_start': 1900, 'date_end': 1800}).is_valid())
+        self.assertFalse(S(data={'date_end': 1800}).is_valid())
+        self.assertTrue(S(data={'date_start': -200, 'date_end': 100}).is_valid())

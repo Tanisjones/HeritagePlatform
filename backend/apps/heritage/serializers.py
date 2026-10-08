@@ -1,3 +1,4 @@
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer, GeometryField
 from .models import HeritageItem, HeritageCategory, HeritageType, Parish, MediaFile, HeritageRelation, Annotation, Tag
@@ -104,7 +105,7 @@ class HeritageItemListSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'location', 'address',
             'status', 'heritage_type', 'heritage_category',
             'parish', 'city', 'images', 'main_image', 'primary_image', 'created_at',
-            'lom_metadata', 'tags'
+            'lom_metadata', 'tags', 'historical_period', 'date_start', 'date_end', 'date_precision',
         ]
 
     def get_primary_image(self, obj):
@@ -191,7 +192,25 @@ class ParishCityCoherenceMixin:
         return attrs
 
 
-class HeritageItemCreateUpdateSerializer(ParishCityCoherenceMixin, serializers.ModelSerializer):
+class DatingValidationMixin:
+    """date_end can't precede date_start, and an end needs a start."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        start = attrs.get('date_start', getattr(self.instance, 'date_start', None))
+        end = attrs.get('date_end', getattr(self.instance, 'date_end', None))
+        if end is not None and start is None:
+            raise serializers.ValidationError({'date_start': _('Give a start year for a date range.')})
+        if start is not None and end is not None and end < start:
+            raise serializers.ValidationError({'date_end': _('The end year cannot precede the start year.')})
+        for field in ('date_start', 'date_end'):
+            value = attrs.get(field)
+            if value is not None and not -10000 <= value <= 2100:
+                raise serializers.ValidationError({field: _('Year out of range.')})
+        return attrs
+
+
+class HeritageItemCreateUpdateSerializer(DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer for creating and updating heritage items.
     Handles GeoJSON geometry fields.
@@ -215,7 +234,7 @@ class HeritageItemCreateUpdateSerializer(ParishCityCoherenceMixin, serializers.M
         ]
 
 
-class HeritageItemContributionSerializer(ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemContributionSerializer(DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer used by the contribution wizard.
     Simplifies the creation process for end-users.
