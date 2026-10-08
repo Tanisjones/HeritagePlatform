@@ -29,7 +29,7 @@ from .models import (
     LRSCredential, Study, StudyMember, XAPIStatement,
 )
 from .permissions import ALL_ROLES, DATA_ROLES, IsResearcher, has_study_role
-from .pseudonyms import user_pseudonym
+from .pseudonyms import actor_pseudonym, user_pseudonym
 from .serializers import (
     CampaignPublicSerializer, CampaignSerializer, ConsentFormSerializer, FieldEvidenceSerializer,
     FieldEvidenceSubmitSerializer, InstrumentPublicSerializer, InstrumentSerializer,
@@ -472,6 +472,40 @@ class XAPIAboutView(_XAPIView):
 
     def get(self, request):
         return Response({'version': [xapi_profile.XAPI_VERSION]})
+
+
+class XAPIConsentView(_XAPIView):
+    """POST /xapi/consent — the consent screen inside an exported "LMS +
+    study" package. LRS credential only; the LMS actor is pseudonymised like
+    in statements. {actor, version, adult_confirmed: true} records consent to
+    that version; {actor, revoke: true} withdraws it (and its data stays out
+    of every export)."""
+
+    def post(self, request):
+        credential = request.auth
+        if not isinstance(credential, LRSCredential):
+            return Response({'detail': 'LRS credential required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        study = credential.study
+        pseudonym = actor_pseudonym(study, request.data.get('actor'))
+        if pseudonym is None:
+            raise ValidationError({'actor': 'An identifiable xAPI agent is required.'})
+        if request.data.get('revoke') is True:
+            ConsentRecord.objects.filter(study=study, pseudonym=pseudonym, revoked_at__isnull=True).update(
+                revoked_at=timezone.now())
+            return Response({'revoked': True})
+        if not study.is_collecting:
+            raise ValidationError('The study is not collecting data.')
+        if request.data.get('adult_confirmed') is not True:
+            raise ValidationError({'adult_confirmed': 'Only adults can take part in studies.'})
+        form = study.consent_forms.filter(version=request.data.get('version')).first()
+        if form is None:
+            raise ValidationError({'version': 'Unknown consent version.'})
+        ConsentRecord.objects.update_or_create(
+            consent_form=form, pseudonym=pseudonym,
+            defaults={'study': study, 'user': None, 'adult_confirmed': True,
+                      'source': ConsentRecord.SOURCE_PACKAGE, 'accepted_at': timezone.now(), 'revoked_at': None},
+        )
+        return Response({'accepted': True, 'version': form.version}, status=status.HTTP_201_CREATED)
 
 
 class XAPIStatementsView(_XAPIView):

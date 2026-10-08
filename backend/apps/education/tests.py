@@ -1258,7 +1258,7 @@ class LessonPlanExportStateTest(TestCase):
 
     def test_export_rejects_bad_variant(self):
         self.client.force_authenticate(user=self.teacher)
-        resp = self.client.get(f'/api/v1/lesson-plans/{self.plan.id}/export-scorm/?variant=cmi5')
+        resp = self.client.get(f'/api/v1/lesson-plans/{self.plan.id}/export-scorm/?variant=aicc')
         self.assertEqual(resp.status_code, 400)
 
     def test_export_empty_plan_400(self):

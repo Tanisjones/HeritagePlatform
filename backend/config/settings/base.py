@@ -75,6 +75,8 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Before django-cors-headers: the LRS answers packages from any LMS origin.
+    'apps.research.middleware.XAPICorsMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS middleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware',  # i18n middleware
@@ -218,6 +220,15 @@ CORS_ALLOW_HEADERS = (*default_headers, 'x-city')
 # NEVER stored in the YAML. We read GEMINI_API_KEY here so django-environ loads
 # it from .env into the process environment where the loader can see it.
 AI_CONFIG_PATH = env("AI_CONFIG_PATH", default=str(BASE_DIR / "config" / "ai.yaml"))
+
+# Public origin of the deployment (e.g. https://heritageplatform.ddns.net).
+# Exported "LMS + study" packages embed the LRS URL built from it; behind the
+# TLS-terminating edge proxy the request scheme is not reliable. Empty = use
+# the request's own host (fine for local dev).
+PUBLIC_BASE_URL = env('PUBLIC_BASE_URL', default='').rstrip('/')
+
+# IRI base of the platform's xAPI profile (verbs, activities, extensions).
+XAPI_IRI_BASE = env('XAPI_IRI_BASE', default='https://heritageplatform.ddns.net/xapi')
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
 
 # Route geometry / walking-directions provider. OFF by default: with

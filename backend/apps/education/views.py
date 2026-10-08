@@ -2,6 +2,7 @@
 Views for education app (IEEE LOM metadata API endpoints).
 """
 
+import datetime
 import json
 import uuid
 
@@ -9,7 +10,9 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
+from django.conf import settings
 from django.http import HttpResponse
+from django.utils import timezone
 from django.http import FileResponse
 from django.utils.http import content_disposition_header
 from django.shortcuts import get_object_or_404
@@ -1059,46 +1062,83 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='export-scorm')
     def export_scorm(self, request, pk=None):
-        """Bundle the heritage items referenced by this plan's activities into ONE
-        SCORM collection package titled after the plan.
+        """The plan as a playable package on the shared hp-player runtime.
 
-        ``?variant=scorm12|scorm2004`` (default scorm12). Only activities that link
-        a heritage_item contribute content; the activity ORDER is preserved. A plan
-        with no linked items → 400 (nothing to package).
+        ``?variant=scorm12|scorm2004|cmi5`` (default scorm12). Every block,
+        question and bound item travels in the package; completion, score and
+        per-question interactions are reported to the LMS as they happen.
+
+        ``?study=<id>`` builds an "LMS + study" package: it embeds the study's
+        consent text and a fresh write-only LRS credential, and reports xAPI
+        to the platform only for learners who consent inside the package.
+        Requires a data role in that study. ``?mastery=0.5`` sets the pass
+        mark (otherwise only completion is reported).
+
+        Packages contain the answer key (they grade inside the LMS), so they
+        are for education authors (teachers/curators/staff) and plan editors.
         """
+        from apps.research.authentication import issue_credential
+        from apps.research.models import Study
+        from apps.research.permissions import DATA_ROLES, has_study_role
+        from apps.research import xapi_profile
+        from .player import VARIANTS, build_unit_package
+
         plan = self.get_object()
+        if not (can_author_education(request.user) or can_edit_plan(request.user, plan)):
+            raise PermissionDenied('Packages include the answer key: for teachers and the plan\'s editors.')
 
         variant = request.query_params.get('variant', 'scorm12')
-        if variant not in ('scorm12', 'scorm2004'):
+        if variant not in VARIANTS:
             return Response(
-                {'error': f"Unknown variant '{variant}'. Use one of: scorm12, scorm2004."},
+                {'error': f"Unknown variant '{variant}'. Use one of: {', '.join(VARIANTS)}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not plan.activities.exists():
+            return Response({'error': 'This lesson plan has no activities to package.'},
+                            status=status.HTTP_400_BAD_REQUEST)
 
-        entries = []
-        seen_item_ids = set()
-        for activity in plan.activities.order_by('order').select_related('heritage_item'):
-            item = activity.heritage_item
-            if item is None or item.id in seen_item_ids:
-                continue
-            seen_item_ids.add(item.id)
-            entries.append({
-                'heritage_item': item,
-                'lom_data': _lom_data_for_item(item),
-                'media_files': _gather_item_media(item),
-            })
+        mastery = request.query_params.get('mastery')
+        if mastery is not None:
+            try:
+                mastery = float(mastery)
+            except ValueError:
+                mastery = -1
+            if not 0 <= mastery <= 1:
+                return Response({'error': 'mastery must be between 0 and 1.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not entries:
-            return Response(
-                {'error': 'This lesson plan has no activities linked to heritage items to package.'},
-                status=status.HTTP_400_BAD_REQUEST,
+        base_url = settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+        study_config = None
+        study_id = request.query_params.get('study')
+        if study_id:
+            study = Study.objects.filter(pk=study_id).first()
+            if study is None or not has_study_role(request.user, study, DATA_ROLES):
+                raise PermissionDenied('You need a researcher role in that study.')
+            form = study.current_consent_form()
+            if not study.is_collecting or form is None:
+                return Response({'error': 'The study must be active and have a consent form.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            expires = None
+            if study.ends_at:
+                expires = timezone.make_aware(
+                    datetime.datetime.combine(study.ends_at, datetime.time.max))
+            credential, secret = issue_credential(
+                study, f'Paquete {variant} · {plan.title}'[:200], request.user, expires_at=expires,
             )
+            study_config = {
+                'study': {
+                    'id': str(study.pk), 'title': study.title, 'consent_version': form.version,
+                    'consent_title': form.title, 'consent_body': form.body, 'data_uses': form.data_uses,
+                },
+                'lrs': {
+                    'endpoint': f'{base_url}/api/v1/xapi', 'key': credential.key, 'secret': secret,
+                    'iri_base': xapi_profile.BASE,
+                    'verbs': {k: iri for k, (iri, _m) in xapi_profile.VERBS.items()},
+                },
+            }
 
-        zip_file, filename = build_collection_scorm_zip(
-            title=plan.title,
-            description=plan.summary or '',
-            entries=entries,
-            package_format=variant,
+        zip_file, filename = build_unit_package(
+            plan, variant=variant, study_config=study_config, mastery_score=mastery,
+            platform_base_url=base_url,
         )
         return _zip_file_response(zip_file, filename)
 

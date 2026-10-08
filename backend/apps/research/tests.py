@@ -360,3 +360,102 @@ class ExportAndRevocationTest(ResearchTestBase):
         zf = self._zip(self._export(self.researcher))
         self.assertEqual(len(zf.read('statements.jsonl').decode().strip().splitlines()), 1)
         self.assertEqual(XAPIStatement.objects.count(), 2)  # kept, just not exported
+
+
+class PackageExportAndConsentTest(ResearchTestBase):
+    """V3 Fase 1B — runtime packages, "LMS + study" mode, package consent."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.education.models import ActivityQuestion, LessonActivity, LessonPlan
+        role, _ = UserRole.objects.get_or_create(slug='teacher', defaults={'name': 'Teacher'})
+        UserProfile.objects.filter(user=self.researcher).update(role=role)  # researcher who also teaches
+        self.researcher.refresh_from_db()
+        self.plan = LessonPlan.objects.create(city=self.city, title='Unidad', author=self.researcher,
+                                              license='CC-BY-SA-4.0')
+        quiz = LessonActivity.objects.create(lesson=self.plan, order=0, title='Quiz', kind='quiz')
+        ActivityQuestion.objects.create(activity=quiz, question_type='true_false', prompt='¿Sí?',
+                                        correct_response='true')
+        self.url = f'/api/v1/lesson-plans/{self.plan.id}/export-scorm/'
+
+    def _unit_js(self, response):
+        zf = zipfile.ZipFile(io.BytesIO(b''.join(response.streaming_content)))
+        return zf, zf.read('unit.js').decode('utf-8')
+
+    def test_lms_only_package_has_runtime_and_no_lrs(self):
+        self.client.force_authenticate(user=self.researcher)
+        r = self.client.get(self.url + '?variant=scorm2004&mastery=0.6')
+        self.assertEqual(r.status_code, 200)
+        zf, unit = self._unit_js(r)
+        self.assertTrue({'index.html', 'hp-player.js', 'hp-player.css', 'imsmanifest.xml',
+                         'metadata/lom.xml'} <= set(zf.namelist()))
+        self.assertIn('"correct_response": "true"', unit)
+        self.assertIn('"mastery_score": 0.6', unit)
+        self.assertNotIn('"lrs"', unit)
+
+    def test_cmi5_package(self):
+        self.client.force_authenticate(user=self.researcher)
+        r = self.client.get(self.url + '?variant=cmi5&mastery=0.5')
+        zf, _ = self._unit_js(r)
+        xml = zf.read('cmi5.xml').decode('utf-8')
+        self.assertIn('masteryScore="0.5"', xml)
+        self.assertIn('moveOn="CompletedOrPassed"', xml)
+
+    def test_study_package_embeds_consent_and_a_fresh_credential(self):
+        self.client.force_authenticate(user=self.researcher)
+        r = self.client.get(self.url + f'?study={self.study.id}')
+        self.assertEqual(r.status_code, 200)
+        _, unit = self._unit_js(r)
+        config = json.loads(unit.split('window.HP_CONFIG = ', 1)[1].rstrip(';\n'))
+        self.assertEqual(config['study']['consent_version'], 1)
+        self.assertTrue(config['lrs']['endpoint'].endswith('/api/v1/xapi'))
+        self.assertTrue(self.study.lrs_credentials.filter(key=config['lrs']['key']).exists())
+
+    def test_study_package_needs_a_data_role(self):
+        # A teacher who can export the (public) plan but is only an assistant
+        # in the study: no study credential for them.
+        self.plan.status, self.plan.visibility = 'published', 'public'
+        self.plan.save()
+        teacher = UserRole.objects.get(slug='teacher')
+        UserProfile.objects.create(user=self.assistant, role=teacher)
+        self.client.force_authenticate(user=self.assistant)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        r = self.client.get(self.url + f'?study={self.study.id}')
+        self.assertEqual(r.status_code, 403)
+
+    def test_learners_cannot_export_packages_with_answer_keys(self):
+        self.plan.status, self.plan.visibility = 'published', 'public'
+        self.plan.save()
+        self.client.force_authenticate(user=self.participant)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def _basic(self, credential, secret):
+        return {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{credential.key}:{secret}'.encode()).decode()}
+
+    def test_package_consent_then_statements_then_revoke(self):
+        credential, secret = issue_credential(self.study, 'pkg', self.researcher)
+        auth = self._basic(credential, secret)
+        actor = {'account': {'homePage': 'https://moodle.example.org', 'name': '7'}}
+        client = APIClient()
+        r = client.post('/api/v1/xapi/consent', {'actor': actor, 'version': 1}, format='json', **auth)
+        self.assertEqual(r.status_code, 400)  # adult confirmation required
+        r = client.post('/api/v1/xapi/consent', {'actor': actor, 'version': 1, 'adult_confirmed': True},
+                        format='json', **auth)
+        self.assertEqual(r.status_code, 201)
+        r = client.post(XAPI, _statement(actor=actor), format='json', **auth)
+        self.assertEqual(len(r.data), 1)
+        client.post('/api/v1/xapi/consent', {'actor': actor, 'revoke': True}, format='json', **auth)
+        r = client.post(XAPI, _statement(actor=actor), format='json', **auth)
+        self.assertEqual(r['X-HP-Discarded'], '1')
+        self.assertFalse(ConsentRecord.objects.filter(revoked_at__isnull=True).exists())
+
+    def test_xapi_cors_allows_any_origin_without_credentials(self):
+        r = self.client.options(XAPI, HTTP_ORIGIN='https://moodle.example.org',
+                                HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST')
+        self.assertEqual(r.status_code, 204)
+        self.assertEqual(r['Access-Control-Allow-Origin'], '*')
+        self.assertIn('Authorization', r['Access-Control-Allow-Headers'])
+        self.assertNotIn('Access-Control-Allow-Credentials', r)
+        other = self.client.options('/api/v1/research/studies/', HTTP_ORIGIN='https://moodle.example.org',
+                                    HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST')
+        self.assertNotEqual(other.get('Access-Control-Allow-Origin'), '*')

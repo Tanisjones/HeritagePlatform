@@ -546,7 +546,14 @@ def _build_scorm_js() -> str:
 
   window.addEventListener('load', function () {
     init();
-    setCompleted();
+    // Completion is reported when the learner says they're done — never on
+    // page load (a package that "completes" by opening tells the LMS nothing).
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      setCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 
   window.addEventListener('beforeunload', function () {
@@ -632,21 +639,7 @@ def _build_index_html(
 
   {sections_html}
 
-  <div class=\"box\">
-    <h2>LOM metadata (JSON)</h2>
-    <pre id=\"lom\"></pre>
-  </div>
-
-  <script type=\"application/json\" id=\"lom-json\">{html.escape(lom_json)}</script>
-  <script>
-    try {{
-            var raw = document.getElementById('lom-json').textContent || '{{}}';
-      var obj = JSON.parse(raw);
-      document.getElementById('lom').textContent = JSON.stringify(obj, null, 2);
-    }} catch (e) {{
-      document.getElementById('lom').textContent = 'Failed to load LOM metadata.';
-    }}
-  </script>
+  <p><button id=\"hp-done\" type=\"button\" data-done-label=\"Hecho \u2713\" style=\"min-height:44px;padding:10px 18px;font:inherit\">He terminado</button></p>
 </body>
 </html>
 """
@@ -764,7 +757,7 @@ def _build_scorm_2004_js() -> str:
     if (!initialized || !api) return;
     try {
       api.SetValue('cmi.completion_status', 'completed');
-      api.SetValue('cmi.success_status', 'passed');
+      // No assessment in this package: success stays "unknown".
       api.Commit('');
     } catch (e) {
       // ignore
@@ -783,7 +776,14 @@ def _build_scorm_2004_js() -> str:
 
   window.addEventListener('load', function () {
     init();
-    setCompleted();
+    // Completion is reported when the learner says they're done — never on
+    // page load (a package that "completes" by opening tells the LMS nothing).
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      setCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 
   window.addEventListener('beforeunload', function () {
@@ -852,8 +852,12 @@ def _build_cmi5_js() -> str:
   }
 
   window.addEventListener('load', function () {
-    // Give the page a beat to render before reporting completion.
-    setTimeout(sendCompleted, 500);
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      sendCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 })();
 """
@@ -1151,6 +1155,7 @@ def _build_collection_index_html(title: str, description: str, sections: list[tu
   {toc_items}
   </ul></nav>
   {sections_html}
+  <p><button id=\"hp-done\" type=\"button\" data-done-label=\"Hecho \u2713\" style=\"min-height:44px;padding:10px 18px;font:inherit\">He terminado</button></p>
 </body>
 </html>
 """
