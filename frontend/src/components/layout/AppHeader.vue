@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCityStore } from '@/stores/city'
@@ -99,13 +99,17 @@ const accountNav = computed<NavLink[]>(() => [
 const visiblePrimaryNav = computed(() => primaryNav.value.filter((l) => !l.visible || l.visible()))
 const visibleAccountNav = computed(() => accountNav.value.filter((l) => !l.visible || l.visible()))
 
-const LOCALE_STORAGE_KEY = 'hp_locale'
+// Persisting the locale and syncing <html lang> live in src/i18n/index.ts.
 
-watch(locale, (newLocale) => {
-  if (typeof newLocale === 'string') {
-    localStorage.setItem(LOCALE_STORAGE_KEY, newLocale)
-  }
-})
+// One NotificationBell instance (not one per breakpoint), so the unread-count
+// poll runs once: it renders in the desktop bar or next to the hamburger.
+const desktopQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(min-width: 768px)')
+  : null
+const isDesktop = ref(desktopQuery?.matches ?? true)
+const onBreakpointChange = (e: MediaQueryListEvent) => {
+  isDesktop.value = e.matches
+}
 
 const logout = () => {
   authStore.logout()
@@ -126,10 +130,12 @@ const closeUserDropdown = (event: MouseEvent) => {
 
 onMounted(() => {
   document.addEventListener('click', closeUserDropdown)
+  desktopQuery?.addEventListener('change', onBreakpointChange)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', closeUserDropdown)
+  desktopQuery?.removeEventListener('change', onBreakpointChange)
 })
 </script>
 
@@ -185,6 +191,7 @@ onUnmounted(() => {
           <div class="flex items-center border-r border-gray-300 pr-3 mr-2">
             <select
               v-model="locale"
+              :aria-label="t('common.language')"
               class="bg-transparent border-none text-gray-700 font-medium focus:ring-0 cursor-pointer py-1"
             >
               <option value="es">ES</option>
@@ -193,8 +200,8 @@ onUnmounted(() => {
           </div>
 
           <template v-if="authStore.isAuthenticated">
-            <NotificationBell />
-            
+            <NotificationBell v-if="isDesktop" />
+
             <!-- User Dropdown -->
             <div class="relative">
               <button
@@ -303,9 +310,16 @@ onUnmounted(() => {
           </template>
         </div>
 
+        <!-- Mobile: notifications stay reachable outside the collapsed menu -->
+        <div class="md:hidden flex items-center gap-1">
+        <NotificationBell v-if="!isDesktop && authStore.isAuthenticated" />
         <!-- Mobile Menu Button -->
         <button
-          class="md:hidden p-2 rounded-lg hover:bg-gray-100"
+          type="button"
+          class="p-2 rounded-lg hover:bg-gray-100"
+          :aria-label="mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')"
+          :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
+          aria-controls="mobile-menu"
           @click="mobileMenuOpen = !mobileMenuOpen"
         >
           <svg
@@ -330,10 +344,11 @@ onUnmounted(() => {
             />
           </svg>
         </button>
+        </div>
       </div>
 
       <!-- Mobile Menu -->
-      <div v-if="mobileMenuOpen" class="md:hidden mt-4 pb-4 space-y-3">
+      <div v-if="mobileMenuOpen" id="mobile-menu" class="md:hidden mt-4 pb-4 space-y-3">
         <div
           v-if="!noCityContext && cityStore.hasMultipleCities"
           class="px-2 pb-2 mb-2 border-b border-gray-100 flex items-center space-x-3"

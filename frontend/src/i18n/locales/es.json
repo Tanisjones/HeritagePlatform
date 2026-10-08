@@ -41,7 +41,8 @@
     "error": "Error",
     "errorGeneric": "Algo salió mal. Inténtelo de nuevo.",
     "back": "Volver",
-    "allCities": "Todas las ciudades"
+    "allCities": "Todas las ciudades",
+    "language": "Idioma"
   },
   "nav": {
     "home": "Inicio",
@@ -62,7 +63,9 @@
     "notifications": "Notificaciones",
     "myAccount": "Mi cuenta",
     "teach": "Enseñar",
-    "aiUsage": "Uso de IA"
+    "aiUsage": "Uso de IA",
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú"
   },
   "footer": {
     "description": "Preservando y compartiendo el patrimonio cultural a través de innovación digital colaborativa.",
@@ -155,13 +158,20 @@
   },
   "routes": {
     "title": "Rutas Patrimoniales",
-    "noRoutes": "No se encontraron rutas."
+    "noRoutes": "No se encontraron rutas.",
+    "empty": {
+      "title": "Aún no hay rutas",
+      "hint": "Crea la primera ruta patrimonial para esta ciudad."
+    },
+    "actions": {
+      "create": "Crear ruta"
+    }
   },
   "learn": {
     "header": {
       "subtitle": "Aprender",
-      "title": "Recursos de aprendizaje por nivel",
-      "description": "Filtre materiales educativos usando metadatos LOM (tipo de recurso, contexto, dificultad, idioma) para encontrar la mejor opción para el nivel del estudiante."
+      "title": "Aprende sobre el patrimonio",
+      "description": "Recursos educativos sobre el patrimonio de la ciudad. Busca por tema y filtra por tipo de actividad, nivel, edad o idioma para encontrar el que mejor se adapta a tu clase o a ti."
     },
     "filters": {
       "search": "Buscar",
@@ -196,7 +206,11 @@
       "downloading": "Descargando...",
       "downloadError": "Error en la descarga.",
       "loadError": "No se pueden cargar los recursos de aprendizaje en este momento.",
-      "objectives": "Objetivos"
+      "objectives": "Objetivos",
+      "viewItem": "Ver el elemento patrimonial",
+      "loginToDownload": "Inicia sesión para descargar el paquete SCORM",
+      "loadMore": "Cargar más",
+      "loadingMore": "Cargando…"
     },
     "resourceTypes": {
       "exercise": "Ejercicio",
@@ -269,7 +283,14 @@
     "genericError": "Falló la solicitud de IA.",
     "educationalButton": "Generar metadatos educativos con IA",
     "educationalGenerating": "Generando metadatos educativos…",
-    "educationalApplied": "Se aplicaron los metadatos educativos sugeridos. Revísalos y edítalos."
+    "educationalApplied": "Se aplicaron los metadatos educativos sugeridos. Revísalos y edítalos.",
+    "errors": {
+      "inputTooLarge": "El contenido es demasiado largo para la IA. Acórtelo e inténtelo de nuevo.",
+      "outputTruncated": "La respuesta de la IA quedó incompleta. Inténtelo de nuevo.",
+      "invalidOutput": "La IA devolvió una respuesta que no se pudo interpretar. Inténtelo de nuevo.",
+      "blocked": "La IA no puede procesar este contenido. Revíselo o continúe sin asistencia.",
+      "budgetExceeded": "Se alcanzó el límite mensual de uso de IA. Inténtelo de nuevo el próximo mes."
+    }
   },
   "myContributions": {
     "title": "Mis contribuciones",
@@ -333,9 +354,6 @@
       "na": "N/A",
       "general": "General",
       "rightsUsage": "Derechos y Uso",
-      "copyright": "Derechos de Autor",
-      "restricted": "Restringido",
-      "openAccess": "Acceso Abierto",
       "cost": "Costo",
       "paid": "Pago",
       "free": "Gratis",
@@ -347,9 +365,7 @@
       "exploreLocation": "Explorar Ubicación",
       "getDirections": "Obtener Direcciones",
       "quickFacts": "Datos Rápidos",
-      "idReference": "Referencia ID",
       "created": "Creado",
-      "bookmark": "Guardar Elemento",
       "relationsTitle": "Relaciones",
       "relationsNone": "Aún no hay relaciones.",
       "relationsAdd": "Agregar relación",
@@ -386,7 +402,18 @@
       "downloadScormError": "No se pudo descargar el paquete SCORM.",
       "backToExplore": "Volver a Explorar",
       "editEducational": "Editar metadatos educativos",
-      "noEducationalYet": "Aún no hay metadatos educativos. Usa «Editar» para añadirlos."
+      "noEducationalYet": "Aún no hay metadatos educativos. Usa «Editar» para añadirlos.",
+      "noMedia": "Este elemento aún no tiene archivos multimedia.",
+      "relationsSaveError": "No se pudo guardar la relación. Inténtelo de nuevo.",
+      "mediaTitles": {
+        "mainImage": "Imagen principal",
+        "image": "Imagen",
+        "video": "Vídeo",
+        "audio": "Audio",
+        "document": "Documento",
+        "text": "Texto",
+        "cover": "Imagen de portada"
+      }
     },
     "annotations": {
       "title": "Anotaciones de la Comunidad",
@@ -1093,7 +1120,16 @@
       "copy": "Copiar",
       "unavailable": "IA no disponible en esta instalación.",
       "tooManyRequests": "Demasiadas solicitudes de IA. Inténtelo de nuevo en breve.",
-      "requestFailed": "Falló la solicitud de IA."
+      "requestFailed": "Falló la solicitud de IA.",
+      "suggestedEdits": "Ediciones sugeridas",
+      "suggestedEditsHint": "Sugerencias de la IA para revisar. No se aplican automáticamente: copie lo que quiera usar.",
+      "currentValue": "Valor actual",
+      "suggestedValue": "Sugerencia",
+      "fields": {
+        "title": "Título",
+        "description": "Descripción",
+        "historical_period": "Período histórico"
+      }
     },
     "qualityScore": {
       "title": "Puntuación de Calidad",
@@ -1527,5 +1563,15 @@
   },
   "cityShell": {
     "catalogError": "No se ha podido cargar el listado de ciudades, así que no podemos confirmar qué ciudad estás viendo. Inténtalo de nuevo."
+  },
+  "licenses": {
+    "label": "Licencia",
+    "unspecified": "Licencia no especificada",
+    "openResource": "Recurso abierto",
+    "attribution": "Atribución",
+    "attributionPlaceholder": "p. ej. Foto: Ana Pérez",
+    "publicDomain": "Dominio público",
+    "allRightsReserved": "Todos los derechos reservados",
+    "lessonHelp": "Con una licencia Creative Commons otros docentes podrán reutilizar y adaptar el plan."
   }
 }

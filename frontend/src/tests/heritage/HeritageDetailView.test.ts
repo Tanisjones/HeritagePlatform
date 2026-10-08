@@ -7,8 +7,10 @@ vi.mock('@/components/map/LocationPickerMap.vue', () => ({
   default: { name: 'LocationPickerMap', template: '<div />' },
 }))
 
-// Mock i18n to keep rendering simple/stable.
-vi.mock('vue-i18n', () => ({
+// Mock useI18n to keep rendering simple/stable; keep the real createI18n for
+// modules that build the app i18n instance (e.g. utils/apiError).
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-i18n')>()),
   useI18n: () => ({
     t: (key: string) => key,
     te: () => false,
@@ -31,6 +33,8 @@ vi.mock('@/services/api', () => ({
   // educationService is imported by the LOM editor (stubbed below) but keep it defined.
   educationService: {},
   aiService: {},
+  // SCORM download goes through the shared useScormDownload composable.
+  teacherService: {},
 }))
 
 // The detail view now reads the auth store to gate LOM editing; stub a
@@ -104,8 +108,16 @@ describe('HeritageDetailView media viewers', () => {
 
     await flushPromises()
 
-    // Default active media is the first entry: video.
+    // Default active media is the first entry: video (never autoplayed).
     expect(wrapper.find('video').exists()).toBe(true)
+    expect(wrapper.find('video').attributes('autoplay')).toBeUndefined()
+
+    // Directions open the maps app at the item's [lat, lng].
+    const directions = wrapper.find('a[href^="https://www.google.com/maps/dir/"]')
+    expect(directions.attributes('href')).toContain('destination=-1.67,-78.65')
+    // Public visitors get neither the raw-UUID relation form nor the item UUID.
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('item-1')
 
     const playlistButtons = wrapper.findAll('button')
     // There are many buttons in the page; filter down to the media playlist.

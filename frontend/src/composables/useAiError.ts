@@ -4,8 +4,19 @@ import { useAIAvailability } from '@/services/aiAvailability'
 /**
  * Shared mapping of an AI-request error to a localized message, used by every
  * component that calls an aiService.* endpoint (contribution wizard, LOM editor,
- * curator review). 503 → service unavailable (also marks the service down so the
- * UI hides AI actions), 429 → rate-limited, anything else → generic error.
+ * curator review). The backend returns typed errors `{ detail, code }`:
+ *
+ *   ai_unavailable       503  real outage / disabled / misconfigured
+ *   ai_input_too_large   413  the request exceeds the input cap
+ *   ai_output_truncated  502  the model ran out of output budget
+ *   ai_invalid_output    502  the model answered something unparseable
+ *   ai_blocked           422  the provider refused the content
+ *   ai_rate_limited /
+ *   ai_budget_exceeded   429  throttled / monthly budget reached
+ *
+ * Only a real outage (ai_unavailable / 503) marks the service down — which
+ * hides AI actions app-wide. Every other failure is per-request: show a
+ * specific message and keep AI enabled so the user can retry or adjust input.
  *
  * Usage:
  *   const { applyAIError } = useAiError()
@@ -19,6 +30,30 @@ const DEFAULT_KEYS: Required<AiErrorKeys> = {
   generic: 'ai.genericError',
 }
 
+export interface AiErrorResolution {
+  /** i18n key of the message to show. */
+  key: string
+  /** True only for a real outage — the caller should mark AI unavailable. */
+  unavailable: boolean
+}
+
+/** Pure mapping (exported for tests): error → message key + outage flag. */
+export function resolveAiError(err: any, keys: AiErrorKeys = {}): AiErrorResolution {
+  const k = { ...DEFAULT_KEYS, ...keys }
+  const status = err?.response?.status
+  const data = err?.response?.data
+  const code = data && typeof data === 'object' ? data.code : undefined
+
+  if (code === 'ai_unavailable' || status === 503) return { key: k.unavailable, unavailable: true }
+  if (code === 'ai_input_too_large' || status === 413) return { key: 'ai.errors.inputTooLarge', unavailable: false }
+  if (code === 'ai_output_truncated') return { key: 'ai.errors.outputTruncated', unavailable: false }
+  if (code === 'ai_invalid_output') return { key: 'ai.errors.invalidOutput', unavailable: false }
+  if (code === 'ai_blocked') return { key: 'ai.errors.blocked', unavailable: false }
+  if (code === 'ai_budget_exceeded') return { key: 'ai.errors.budgetExceeded', unavailable: false }
+  if (status === 429) return { key: k.rateLimited, unavailable: false }
+  return { key: k.generic, unavailable: false }
+}
+
 export function useAiError() {
   const { t } = useI18n()
   const { markUnavailable } = useAIAvailability()
@@ -28,16 +63,9 @@ export function useAiError() {
    *   message namespace (e.g. the curator review uses curatorReview.aiReview.*).
    */
   function applyAIError(err: any, target: { value: string }, keys: AiErrorKeys = {}) {
-    const k = { ...DEFAULT_KEYS, ...keys }
-    const status = err?.response?.status
-    if (status === 503) {
-      target.value = t(k.unavailable)
-      markUnavailable()
-    } else if (status === 429) {
-      target.value = t(k.rateLimited)
-    } else {
-      target.value = t(k.generic)
-    }
+    const { key, unavailable } = resolveAiError(err, keys)
+    target.value = t(key)
+    if (unavailable) markUnavailable()
   }
 
   return { applyAIError }

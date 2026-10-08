@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import LicenseBadge from '@/components/common/LicenseBadge.vue';
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useCityPath } from '@/composables/useCityPath';
 import api from '@/services/api';
-import { apiBaseUrl, resolveMediaUrl } from '@/utils/apiUrl';
+import { resolveMediaUrl } from '@/utils/apiUrl';
+import { extractApiError } from '@/utils/apiError';
+import { parsePoint } from '@/utils/geo';
+import { useScormDownload } from '@/composables/useScormDownload';
 import type { HeritageItem } from '@/types/heritage';
 import AnnotationList from '@/components/annotations/AnnotationList.vue';
 import LomEditor from '@/components/education/LomEditor.vue';
@@ -53,8 +57,8 @@ const relationDescription = ref<string>('');
 const relationSaving = ref(false);
 const relationError = ref<string | null>(null);
 
-const scormDownloading = ref(false);
-const scormError = ref<string | null>(null);
+const { downloadingId: scormDownloadingId, error: scormError, downloadScorm: fetchScorm } = useScormDownload();
+const scormDownloading = computed(() => scormDownloadingId.value !== null);
 
 // Media Viewer State
 const activeMedia = ref<ViewableResource | null>(null);
@@ -100,17 +104,17 @@ const allMedia = computed<ViewableResource[]>(() => {
     const media: ViewableResource[] = [];
 
      if (item.value.main_image) {
-      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || 'Main Image', mimeType: item.value.main_image.mime_type });
+      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || t('heritage.detail.mediaTitles.mainImage'), mimeType: item.value.main_image.mime_type });
     }
     
     if (item.value.video) {
-      item.value.video.forEach(v => media.push({ type: 'video', url: v.file, id: v.id, title: 'Video', mimeType: v.mime_type }));
+      item.value.video.forEach(v => media.push({ type: 'video', url: v.file, id: v.id, title: t('heritage.detail.mediaTitles.video'), mimeType: v.mime_type }));
     }
     if (item.value.audio) {
-      item.value.audio.forEach(a => media.push({ type: 'audio', url: a.file, id: a.id, title: 'Audio', mimeType: a.mime_type }));
+      item.value.audio.forEach(a => media.push({ type: 'audio', url: a.file, id: a.id, title: t('heritage.detail.mediaTitles.audio'), mimeType: a.mime_type }));
     }
     if (item.value.images) {
-      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || 'Image', mimeType: i.mime_type }));
+      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || t('heritage.detail.mediaTitles.image'), mimeType: i.mime_type }));
     }
     if (item.value.documents) {
       item.value.documents.forEach(d => {
@@ -119,7 +123,7 @@ const allMedia = computed<ViewableResource[]>(() => {
         type: 'document',
         url: d.file,
         id: d.id,
-        title: isText ? 'Text' : 'Document',
+        title: isText ? t('heritage.detail.mediaTitles.text') : t('heritage.detail.mediaTitles.document'),
         mimeType: d.mime_type,
         text_content: d.text_content,
         });
@@ -128,7 +132,7 @@ const allMedia = computed<ViewableResource[]>(() => {
     
     // Add primary image if no images in list but primary exists (edge case)
     if (media.filter(m => m.type === 'image').length === 0 && item.value.primary_image) {
-      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: 'Cover Image' });
+      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: t('heritage.detail.mediaTitles.cover') });
     }
 
     // Reorder based on Learning Resource Type
@@ -216,36 +220,24 @@ const createLomRelation = async () => {
     relationTargetUrl.value = '';
     relationDescription.value = '';
     await fetchHeritageItem();
-  } catch (e: any) {
-    const msg = e?.response?.data ? JSON.stringify(e.response.data) : String(e);
-    relationError.value = msg;
+  } catch (e) {
+    relationError.value = extractApiError(e, t('heritage.detail.relationsSaveError'));
   } finally {
     relationSaving.value = false;
   }
 };
 
-const downloadScorm = async () => {
-  if (!item.value?.id) return;
-  scormError.value = null;
-  try {
-    scormDownloading.value = true;
-    const baseUrl = apiBaseUrl();
-    const downloadUrl = `${baseUrl.replace(/\/$/, '')}/education/scorm-packages/${String(item.value.id)}/download/`;
-
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  } catch (e: any) {
-    console.error('SCORM download failed', e);
-    scormError.value = t('heritage.detail.downloadScormError');
-  } finally {
-    scormDownloading.value = false;
-  }
+const downloadScorm = () => {
+  if (item.value?.id) fetchScorm(String(item.value.id), item.value.title);
 };
+
+// Directions in the user's maps app (parsePoint accepts GeoJSON or WKT → [lat, lng]).
+const directionsUrl = computed(() => {
+  const point = parsePoint(item.value?.location);
+  if (!point) return null;
+  const [lat, lng] = point;
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+});
 
 const selectMedia = (media: ViewableResource) => {
     activeMedia.value = media;
@@ -338,7 +330,7 @@ onMounted(fetchHeritageItem);
               <div v-if="activeMedia" class="w-full aspect-video md:aspect-[21/9] lg:aspect-[16/9] max-h-[70vh] bg-black rounded-xl overflow-hidden shadow-2xl relative flex items-center justify-center border border-neutral-800">
                   
                   <!-- Video Render -->
-                  <video v-if="activeMedia.type === 'video'" :src="resolveUrl(activeMedia.url)" controls class="w-full h-full object-contain" autoplay></video>
+                  <video v-if="activeMedia.type === 'video'" :src="resolveUrl(activeMedia.url)" controls class="w-full h-full object-contain"></video>
                   
                   <!-- Audio Render -->
                   <div v-else-if="activeMedia.type === 'audio'" class="w-full h-full flex flex-col items-center justify-center p-8 bg-gradient-to-br from-neutral-800 to-neutral-900 relative">
@@ -438,8 +430,8 @@ onMounted(fetchHeritageItem);
               </span>
               {{ t('heritage.detail.about') }}
             </h2>
-            <div class="prose prose-lg text-gray-600 leading-relaxed max-w-none">
-              {{ item.description }}
+            <!-- whitespace-pre-line keeps the contributor's paragraph breaks (plain text, never v-html). -->
+            <div class="prose prose-lg text-gray-600 leading-relaxed max-w-none whitespace-pre-line">{{ item.description }}
             </div>
           </div>
 
@@ -506,9 +498,7 @@ onMounted(fetchHeritageItem);
           <div v-if="rightsMetadata" class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="bg-white rounded-2xl p-6 shadow-lg border-l-4 border-primary-500">
                <h3 class="text-lg font-bold text-gray-900 mb-2">{{ t('heritage.detail.rightsUsage') }}</h3>
-               <p class="text-gray-600 text-sm mb-1">
-                 {{ t('heritage.detail.copyright') }}: <span class="font-medium text-gray-900">{{ rightsMetadata.copyright_and_other_restrictions ? t('heritage.detail.restricted') : t('heritage.detail.openAccess') }}</span>
-               </p>
+               <LicenseBadge class="mb-1" :license="rightsMetadata.license" :attribution="rightsMetadata.attribution" />
                <p class="text-gray-600 text-sm">
                  {{ t('heritage.detail.cost') }}: <span class="font-medium text-gray-900">{{ rightsMetadata.cost ? t('heritage.detail.paid') : t('heritage.detail.free') }}</span>
                </p>
@@ -546,9 +536,15 @@ onMounted(fetchHeritageItem);
                   <svg class="w-4 h-4 mr-1 text-primary-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
                   {{ item.address }}
                </p>
-               <button class="w-full mt-4 bg-gray-900 text-white py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors">
+               <a
+                 v-if="directionsUrl"
+                 :href="directionsUrl"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 class="block text-center w-full mt-4 bg-gray-900 text-white py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors"
+               >
                  {{ t('heritage.detail.getDirections') }}
-               </button>
+               </a>
              </div>
           </div>
 
@@ -557,34 +553,33 @@ onMounted(fetchHeritageItem);
             <h3 class="font-display text-lg font-bold text-secondary-900 mb-4">{{ t('heritage.detail.quickFacts') }}</h3>
             <ul class="space-y-4">
               <li class="flex items-center justify-between text-sm">
-                <span class="text-secondary-600">{{ t('heritage.detail.idReference') }}</span>
-                <span class="font-mono text-secondary-800 font-medium">{{ item.id }}</span>
-              </li>
-              <li class="flex items-center justify-between text-sm">
                  <span class="text-secondary-600">{{ t('heritage.detail.created') }}</span>
                  <span class="text-secondary-800 font-medium">{{ createdAtLabel }}</span>
               </li>
+              <!-- SCORM export needs a session (JWT); anonymous visitors get a sign-in hint. -->
               <li class="pt-4 border-t border-secondary-200">
-                <button class="w-full bg-secondary-600 text-white py-2.5 rounded-lg font-medium hover:bg-secondary-700 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
-                  {{ t('heritage.detail.bookmark') }}
-                </button>
-              </li>
-
-              <li>
                 <button
+                  v-if="authStore.isAuthenticated"
                   class="w-full bg-primary-600 text-white py-2.5 rounded-lg font-medium hover:bg-primary-700 transition-colors disabled:opacity-60"
                   :disabled="scormDownloading"
                   @click="downloadScorm"
                 >
                   {{ scormDownloading ? t('heritage.detail.downloadingScorm') : t('heritage.detail.downloadScorm') }}
                 </button>
+                <router-link
+                  v-else
+                  :to="{ path: '/login', query: { redirect: route.fullPath } }"
+                  class="block text-center text-sm text-secondary-700 hover:underline"
+                >
+                  {{ t('learn.labels.loginToDownload') }}
+                </router-link>
                 <div v-if="scormError" class="text-sm text-red-600 mt-2">{{ scormError }}</div>
               </li>
             </ul>
           </div>
 
-          <!-- Relations (LOM) -->
-          <div class="bg-white rounded-2xl p-6 shadow-xl border border-neutral-100">
+          <!-- Relations (LOM) — public only when there is something to show -->
+          <div v-if="canEditLom || existingLomRelations.length" class="bg-white rounded-2xl p-6 shadow-xl border border-neutral-100">
             <h3 class="font-display text-lg font-bold text-gray-900 mb-4">{{ t('heritage.detail.relationsTitle') }}</h3>
 
             <div v-if="existingLomRelations.length === 0" class="text-sm text-gray-500">
@@ -613,7 +608,8 @@ onMounted(fetchHeritageItem);
               </li>
             </ul>
 
-            <div class="mt-6 pt-6 border-t border-neutral-200">
+            <!-- Authoring form (raw ids) — education authors only, like the LOM editor. -->
+            <div v-if="canEditLom" class="mt-6 pt-6 border-t border-neutral-200">
               <h4 class="font-semibold text-gray-900 mb-3">{{ t('heritage.detail.relationsAdd') }}</h4>
 
               <div class="flex items-center gap-4 text-sm mb-4">

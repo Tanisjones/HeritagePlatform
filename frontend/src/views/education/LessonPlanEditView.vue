@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LICENSE_OPTIONS } from '@/utils/licenses'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -49,6 +50,7 @@ const form = reactive<{
   audience: string
   curriculum_alignment: string
   pedagogical_approach: string
+  license: string
   status: LessonPlan['status']
   visibility: LessonPlan['visibility']
   objectivesText: string
@@ -63,6 +65,7 @@ const form = reactive<{
   audience: '',
   curriculum_alignment: '',
   pedagogical_approach: '',
+  license: 'CC-BY-SA-4.0',
   status: 'draft',
   visibility: 'private',
   objectivesText: '',
@@ -134,6 +137,7 @@ function hydrate(plan: LessonPlan) {
   form.audience = plan.audience || ''
   form.curriculum_alignment = plan.curriculum_alignment || ''
   form.pedagogical_approach = plan.pedagogical_approach || ''
+  form.license = plan.license ?? ''
   form.status = plan.status
   form.visibility = plan.visibility
   form.objectivesText = (plan.objectives || []).join('\n')
@@ -275,6 +279,7 @@ function buildPayload(): LessonPlanWriteData {
     audience: form.audience,
     curriculum_alignment: form.curriculum_alignment,
     pedagogical_approach: form.pedagogical_approach,
+    license: form.license,
     // `status` is read-only on the write serializer — it changes only via the
     // submit/publish/archive actions, so we don't send it here.
     visibility: form.visibility,
@@ -481,6 +486,16 @@ onMounted(load)
               <option v-for="a in APPROACHES" :key="a" :value="a">{{ t(`lessonPlans.approaches.${a}`) }}</option>
             </select>
           </div>
+        </div>
+        <div>
+          <label for="lesson-license" class="block text-sm font-medium text-gray-700 mb-1">{{ t('licenses.label') }}</label>
+          <select id="lesson-license" v-model="form.license" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+            <option value="">{{ t('licenses.unspecified') }}</option>
+            <option v-for="option in LICENSE_OPTIONS" :key="option.value" :value="option.value">
+              {{ 'label' in option ? option.label : t(option.labelKey) }}
+            </option>
+          </select>
+          <p class="mt-1 text-xs text-gray-500">{{ t('licenses.lessonHelp') }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.objectives') }}</label>

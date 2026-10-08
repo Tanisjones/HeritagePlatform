@@ -41,7 +41,8 @@
     "error": "Error",
     "errorGeneric": "Something went wrong. Please try again.",
     "back": "Back",
-    "allCities": "All cities"
+    "allCities": "All cities",
+    "language": "Language"
   },
   "nav": {
     "home": "Home",
@@ -62,7 +63,9 @@
     "notifications": "Notifications",
     "myAccount": "My account",
     "teach": "Teach",
-    "aiUsage": "AI usage"
+    "aiUsage": "AI usage",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "footer": {
     "description": "Preserving and sharing cultural heritage through collaborative digital innovation.",
@@ -155,13 +158,20 @@
   },
   "routes": {
     "title": "Heritage Routes",
-    "noRoutes": "No routes found."
+    "noRoutes": "No routes found.",
+    "empty": {
+      "title": "No routes yet",
+      "hint": "Create the first heritage route for this city."
+    },
+    "actions": {
+      "create": "Create route"
+    }
   },
   "learn": {
     "header": {
       "subtitle": "Learn",
-      "title": "Learning resources by level",
-      "description": "Filter educational materials using LOM metadata (resource type, context, difficulty, language) to find the best match for a learner’s level."
+      "title": "Learn about heritage",
+      "description": "Educational resources about the city’s heritage. Search by topic and filter by activity type, level, age or language to find the right one for your class or for yourself."
     },
     "filters": {
       "search": "Search",
@@ -196,7 +206,11 @@
       "downloading": "Downloading...",
       "downloadError": "Download failed.",
       "loadError": "Unable to load learning resources right now.",
-      "objectives": "Objectives"
+      "objectives": "Objectives",
+      "viewItem": "View the heritage item",
+      "loginToDownload": "Sign in to download the SCORM package",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…"
     },
     "resourceTypes": {
       "exercise": "Exercise",
@@ -269,7 +283,14 @@
     "genericError": "AI request failed.",
     "educationalButton": "Generate educational metadata with AI",
     "educationalGenerating": "Generating educational metadata…",
-    "educationalApplied": "Suggested educational metadata applied. Review and edit it."
+    "educationalApplied": "Suggested educational metadata applied. Review and edit it.",
+    "errors": {
+      "inputTooLarge": "The content is too long for the AI. Shorten it and try again.",
+      "outputTruncated": "The AI response was cut off. Please try again.",
+      "invalidOutput": "The AI returned a response that could not be read. Please try again.",
+      "blocked": "The AI cannot process this content. Review it or continue without assistance.",
+      "budgetExceeded": "The monthly AI usage limit has been reached. Please try again next month."
+    }
   },
   "myContributions": {
     "title": "My Contributions",
@@ -333,9 +354,6 @@
       "na": "N/A",
       "general": "General",
       "rightsUsage": "Rights & Usage",
-      "copyright": "Copyright",
-      "restricted": "Restricted",
-      "openAccess": "Open Access",
       "cost": "Cost",
       "paid": "Paid",
       "free": "Free",
@@ -347,9 +365,7 @@
       "exploreLocation": "Explore Location",
       "getDirections": "Get Directions",
       "quickFacts": "Quick Facts",
-      "idReference": "ID Reference",
       "created": "Created",
-      "bookmark": "Bookmark Item",
       "relationsTitle": "Relations",
       "relationsNone": "No relations yet.",
       "relationsAdd": "Add relation",
@@ -386,7 +402,18 @@
       "downloadScormError": "Could not download SCORM package.",
       "backToExplore": "Back to Explore",
       "editEducational": "Edit educational metadata",
-      "noEducationalYet": "No educational metadata yet. Use “Edit” to add it."
+      "noEducationalYet": "No educational metadata yet. Use “Edit” to add it.",
+      "noMedia": "This item has no media yet.",
+      "relationsSaveError": "The relation could not be saved. Please try again.",
+      "mediaTitles": {
+        "mainImage": "Main image",
+        "image": "Image",
+        "video": "Video",
+        "audio": "Audio",
+        "document": "Document",
+        "text": "Text",
+        "cover": "Cover image"
+      }
     },
     "annotations": {
       "title": "Community Annotations",
@@ -1093,7 +1120,16 @@
       "copy": "Copy",
       "unavailable": "AI is not available in this installation.",
       "tooManyRequests": "Too many AI requests. Please try again shortly.",
-      "requestFailed": "AI request failed."
+      "requestFailed": "AI request failed.",
+      "suggestedEdits": "Suggested edits",
+      "suggestedEditsHint": "AI suggestions to review. Nothing is applied automatically: copy what you want to use.",
+      "currentValue": "Current value",
+      "suggestedValue": "Suggestion",
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "historical_period": "Historical period"
+      }
     },
     "qualityScore": {
       "title": "Quality Score",
@@ -1527,5 +1563,15 @@
   },
   "cityShell": {
     "catalogError": "The city list could not be loaded, so we cannot confirm which city you are viewing. Please try again."
+  },
+  "licenses": {
+    "label": "Licence",
+    "unspecified": "Licence not specified",
+    "openResource": "Open resource",
+    "attribution": "Attribution",
+    "attributionPlaceholder": "e.g. Photo: Ana Pérez",
+    "publicDomain": "Public domain",
+    "allRightsReserved": "All rights reserved",
+    "lessonHelp": "With a Creative Commons licence other teachers can reuse and adapt the plan."
   }
 }

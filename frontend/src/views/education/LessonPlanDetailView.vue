@@ -8,6 +8,7 @@
  * published-public plan; the backend get_queryset enforces visibility, so a private
  * plan 404s here for non-owners. Closes the F2.b.5 "pedagogical sheet" gap.
  */
+import LicenseBadge from '@/components/common/LicenseBadge.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -98,6 +99,7 @@ onMounted(load)
           <span v-if="plan.audience" class="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700">{{ plan.audience }}</span>
           <span v-if="totalMinutes != null" class="px-2 py-0.5 rounded-full bg-primary-100 text-primary-800">{{ totalMinutes }} {{ t('lessonPlans.fields.minutes') }}</span>
         </div>
+        <LicenseBadge class="mt-3" :license="plan.license" />
       </header>
 
       <!-- objectives + curriculum + standards -->

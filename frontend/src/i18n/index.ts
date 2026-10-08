@@ -1,3 +1,4 @@
+import { watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from './locales/en.json'
 import es from './locales/es.json'
@@ -55,16 +56,20 @@ const i18n = createI18n({
     }
 })
 
-// Persist the active locale whenever it changes.
-if (i18n.global && 'locale' in i18n.global) {
-    // vue-i18n v9 uses a Ref for locale when legacy: false
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const localeRef = (i18n.global as any).locale
-    if (localeRef && typeof localeRef === 'object' && 'value' in localeRef) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const current = normalizeLocale((localeRef as any).value)
-        if (current) safeStoreLocale(current)
-    }
+// Keep the persisted locale and <html lang> (index.html ships a static
+// default) in sync with the active locale — at startup and on every switch.
+const applyLocale = (rawLocale: unknown): void => {
+    const current = normalizeLocale(typeof rawLocale === 'string' ? rawLocale : null)
+    if (!current) return
+    safeStoreLocale(current)
+    if (typeof document !== 'undefined') document.documentElement.lang = current
+}
+
+// vue-i18n v9+ exposes the locale as a Ref when legacy: false.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const localeRef = (i18n.global as any).locale
+if (localeRef && typeof localeRef === 'object' && 'value' in localeRef) {
+    watch(localeRef, applyLocale, { immediate: true })
 }
 
 export default i18n

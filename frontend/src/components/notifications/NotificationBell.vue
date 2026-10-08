@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
@@ -97,11 +97,28 @@ const getNotificationIcon = (type: string) => {
   }
 };
 
-onMounted(() => {
-  fetchUnreadCount();
-  // Poll for new notifications every 60 seconds
-  setInterval(fetchUnreadCount, 60000);
-});
+// Poll the unread count every 60 s while signed in. The timer follows the
+// auth state (stops on logout, restarts on login) and dies with the component.
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+const stopPolling = () => {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
+};
+watch(
+  () => authStore.isAuthenticated,
+  (authed) => {
+    stopPolling();
+    if (authed) {
+      fetchUnreadCount();
+      pollTimer = setInterval(fetchUnreadCount, 60000);
+    } else {
+      unreadCount.value = 0;
+      notifications.value = [];
+      showDropdown.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 // Close dropdown when clicking outside
 const handleClickOutside = (event: MouseEvent) => {
@@ -114,11 +131,19 @@ const handleClickOutside = (event: MouseEvent) => {
 onMounted(() => {
   document.addEventListener('click', handleClickOutside);
 });
+
+onBeforeUnmount(() => {
+  stopPolling();
+  document.removeEventListener('click', handleClickOutside);
+});
 </script>
 
 <template>
   <div v-if="authStore.isAuthenticated" class="relative notification-bell">
     <button
+      type="button"
+      :aria-label="t('nav.notifications')"
+      :aria-expanded="showDropdown ? 'true' : 'false'"
       @click="toggleDropdown"
       class="relative p-2 text-gray-600 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded-lg"
     >

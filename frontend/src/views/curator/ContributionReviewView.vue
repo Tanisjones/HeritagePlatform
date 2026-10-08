@@ -68,11 +68,55 @@ function getCurrentLocale() {
   return localStorage.getItem('hp_locale') || 'es'
 }
 
-async function copyAIFeedback() {
-  const text = aiReview.value?.curator_feedback_draft || ''
+async function copyText(text: string) {
   const clipboard = (globalThis as any).navigator?.clipboard
   if (!clipboard || typeof clipboard.writeText !== 'function') return
   await clipboard.writeText(text)
+}
+
+const copyAIFeedback = () => copyText(aiReview.value?.curator_feedback_draft || '')
+
+// The AI's suggested edits, shown side by side with the current value for the
+// curator to copy by hand — never auto-applied to the item.
+const SUGGESTABLE_FIELDS = ['title', 'description', 'historical_period'] as const
+const suggestedEdits = computed(() => {
+  const edits = aiReview.value?.suggested_edits
+  const item = detail.value?.heritage_item
+  if (!edits || typeof edits !== 'object') return []
+  return SUGGESTABLE_FIELDS.flatMap((field) => {
+    const suggested = edits[field]
+    if (typeof suggested !== 'string' || !suggested.trim()) return []
+    const current = typeof item?.[field] === 'string' ? (item[field] as string) : ''
+    if (suggested.trim() === current.trim()) return []
+    return [{ field, current, suggested }]
+  })
+})
+
+/**
+ * Only the fields the review prompt needs. Sending the whole detail payload
+ * (versions, nested media objects, LOM…) blew through the backend's AI input cap.
+ */
+function aiReviewItemPayload(): Record<string, unknown> {
+  const item = detail.value?.heritage_item
+  if (!item) return {}
+  const count = (list: unknown) => (Array.isArray(list) ? list.length : 0)
+  return {
+    title: item.title ?? '',
+    description: item.description ?? '',
+    address: item.address ?? '',
+    historical_period: item.historical_period ?? '',
+    heritage_type: item.heritage_type?.name ?? '',
+    heritage_category: item.heritage_category?.name ?? '',
+    parish: item.parish?.name ?? '',
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    external_registry_url: typeof item.external_registry_url === 'string' ? item.external_registry_url : '',
+    media_counts: {
+      images: count(item.images),
+      audio: count(item.audio),
+      video: count(item.video),
+      documents: count(item.documents),
+    },
+  }
 }
 
 async function load() {
@@ -110,7 +154,7 @@ async function runAIReview() {
     aiLoading.value = true
     const res = await aiService.curatorReview({
       language: getCurrentLocale(),
-      item: detail.value.heritage_item ?? detail.value,
+      item: aiReviewItemPayload(),
     })
     aiReview.value = res
 
@@ -405,6 +449,38 @@ onMounted(() => {
               >
                 {{ t('curatorReview.aiReview.copy') }}
               </button>
+            </div>
+
+            <div v-if="suggestedEdits.length">
+              <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('curatorReview.aiReview.suggestedEdits') }}</div>
+              <p class="text-xs text-gray-500 mb-2">{{ t('curatorReview.aiReview.suggestedEditsHint') }}</p>
+              <ul class="space-y-3">
+                <li
+                  v-for="edit in suggestedEdits"
+                  :key="edit.field"
+                  class="border border-gray-200 rounded-lg p-3 text-sm"
+                >
+                  <div class="font-medium text-gray-900 mb-2">{{ t(`curatorReview.aiReview.fields.${edit.field}`) }}</div>
+                  <div class="grid grid-cols-1 gap-2">
+                    <div>
+                      <div class="text-xs uppercase tracking-wide text-gray-500">{{ t('curatorReview.aiReview.currentValue') }}</div>
+                      <p class="text-gray-700 whitespace-pre-line">{{ edit.current || '—' }}</p>
+                    </div>
+                    <div>
+                      <div class="text-xs uppercase tracking-wide text-gray-500">{{ t('curatorReview.aiReview.suggestedValue') }}</div>
+                      <p class="text-gray-900 whitespace-pre-line bg-primary-50 rounded px-2 py-1">{{ edit.suggested }}</p>
+                    </div>
+                  </div>
+                  <button
+                    v-if="canCopy"
+                    type="button"
+                    class="mt-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50"
+                    @click="copyText(edit.suggested)"
+                  >
+                    {{ t('curatorReview.aiReview.copy') }}
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
         </section>

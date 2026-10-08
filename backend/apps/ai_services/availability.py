@@ -6,20 +6,25 @@ from rest_framework.exceptions import APIException
 from .ai_config import AIConfig, AIConfigError, load_ai_config
 
 
-class AIServiceUnavailable(APIException):
-    """Base AI error. As-is it means a real outage/misconfiguration (503): the
-    SPA reacts by disabling AI affordances app-wide. The subclasses below are
-    per-request failures that must NOT do that, so they carry their own status
-    and a machine-readable ``code`` in the body ({detail, code})."""
-
-    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    default_code = "ai_unavailable"
-    default_detail = "AI is unavailable."
+class CodedAPIException(APIException):
+    """An APIException whose body is ``{detail, code}``: the SPA branches on the
+    machine-readable code (DRF's default body carries only ``detail``)."""
 
     def __init__(self, detail=None, code=None):
         super().__init__(detail=detail, code=code)
         message = self.detail
         self.detail = {"detail": message, "code": code or self.default_code}
+
+
+class AIServiceUnavailable(CodedAPIException):
+    """Base AI error. As-is it means a real outage/misconfiguration (503): the
+    SPA reacts by disabling AI affordances app-wide. The subclasses below are
+    per-request failures that must NOT do that, so they carry their own status
+    and code."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = "ai_unavailable"
+    default_detail = "AI is unavailable."
 
 
 class AIInputTooLarge(AIServiceUnavailable):

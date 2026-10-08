@@ -49,7 +49,8 @@ export interface LOMGeneral {
   title?: string;
   language?: string;
   description?: string;
-  keywords: string[];
+  /** Comma-separated on the wire (LOMGeneral.keywords is a TextField) — read via splitKeywords(). */
+  keywords: string;
   coverage: string;
   structure?: string;
   aggregation_level?: number;
@@ -83,6 +84,9 @@ export interface LOMRights {
   cost?: boolean;
   copyright_and_other_restrictions?: boolean;
   description?: string;
+  /** SPDX/CC licence id ('' = not specified) — see utils/licenses.ts. */
+  license?: string;
+  attribution?: string;
 }
 
 export interface LOMLifeCycle {
@@ -126,7 +130,8 @@ export interface LOMResource {
   title: string;
   description: string;
   language?: string;
-  keywords?: string[];
+  /** Comma-separated on the wire (LOMGeneral.keywords is a TextField) — read via splitKeywords(). */
+  keywords?: string;
   coverage?: string;
   educational?: LOMEducational;
 }
@@ -428,6 +433,8 @@ export interface LessonPlan {
   curriculum_alignment?: string;
   pedagogical_approach?: string;
   estimated_total_minutes?: number | null;
+  /** SPDX/CC licence id ('' = not specified); new plans default to CC-BY-SA-4.0. */
+  license?: string;
   status: LessonPlanStatus;
   visibility: LessonPlanVisibility;
   related_route?: string | null;

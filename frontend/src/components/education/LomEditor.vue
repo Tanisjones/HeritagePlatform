@@ -10,6 +10,7 @@
  *
  * Intended for curators / teachers (the parent view gates visibility).
  */
+import { LICENSE_OPTIONS } from '@/utils/licenses';
 import { reactive, ref, watch } from 'vue';
 import type { LOMMetadata, LOMEducational, LOMClassification } from '@/types/heritage';
 import { educationService, aiService } from '@/services/api';
@@ -77,6 +78,8 @@ const rights = reactive({
   cost: false,
   copyright_and_other_restrictions: true,
   description: '',
+  license: '',
+  attribution: '',
 });
 const lifecycle = reactive({
   version: '',
@@ -124,6 +127,8 @@ const hydrate = () => {
     rights.cost = !!m.rights.cost;
     rights.copyright_and_other_restrictions = m.rights.copyright_and_other_restrictions !== false;
     rights.description = m.rights.description ?? '';
+    rights.license = m.rights.license ?? '';
+    rights.attribution = m.rights.attribution ?? '';
   }
   if (m?.lifecycle) {
     lifecycle.version = m.lifecycle.version ?? '';
@@ -353,6 +358,21 @@ const save = async () => {
         <label class="inline-flex items-center gap-2">
           <input v-model="rights.copyright_and_other_restrictions" type="checkbox" class="rounded border-gray-300" />
           <span class="text-sm text-gray-700">{{ t('lomEditor.fields.copyright') }}</span>
+        </label>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <label class="block">
+          <span class="text-sm font-medium text-gray-700">{{ t('licenses.label') }}</span>
+          <select v-model="rights.license" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg">
+            <option value="">{{ t('licenses.unspecified') }}</option>
+            <option v-for="option in LICENSE_OPTIONS" :key="option.value" :value="option.value">
+              {{ 'label' in option ? option.label : t(option.labelKey) }}
+            </option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-sm font-medium text-gray-700">{{ t('licenses.attribution') }}</span>
+          <input v-model="rights.attribution" type="text" maxlength="300" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" :placeholder="t('licenses.attributionPlaceholder')" />
         </label>
       </div>
       <label class="block">
