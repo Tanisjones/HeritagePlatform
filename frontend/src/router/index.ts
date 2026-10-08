@@ -11,6 +11,8 @@ import {
   swapCitySegment,
 } from './cityContext'
 import { scrollBehavior } from './scroll'
+// V3 Fase 1B learning routes (player, groups, assignments) — see learningRoutes.ts.
+import { learningCityChildren, learningRoutes } from './learningRoutes'
 
 /**
  * Public city content: everything here is scoped to the `/:citySlug` shell
@@ -124,6 +126,8 @@ const cityChildren: RouteRecordRaw[] = [
     component: () => import('../views/education/LessonPlanClassView.vue'),
     meta: { cityScope: 'entity' },
   },
+  // ── V3 Fase 1B learning (city-scoped) ──
+  ...learningCityChildren,
 ]
 
 const router = createRouter({
@@ -266,6 +270,8 @@ const router = createRouter({
       component: () => import('../views/education/LessonPlanEditView.vue'),
       meta: { requiresAuth: true, requiresTeacher: true },
     },
+    // ── V3 Fase 1B learning (unprefixed: /grupos/unirse, /mis-tareas, /teach/grupos, /teach/tareas/:id/resultados) ──
+    ...learningRoutes,
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',

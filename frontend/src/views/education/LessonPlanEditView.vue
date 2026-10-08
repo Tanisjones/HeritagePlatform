@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { LICENSE_OPTIONS } from '@/utils/licenses'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
 import { useCityPath } from '@/composables/useCityPath'
-import { lessonPlanService, aiService, educationService, curriculumService, routeService } from '@/services/api'
+import { lessonPlanService, aiService, curriculumService, routeService } from '@/services/api'
+import { activityQuestionService, learningLookupService } from '@/services/learning'
+import { toQuestionPayload, validateQuestions } from '@/utils/questionValidation'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { useToast, useConfirm } from '@/composables/useDialogs'
 import { useAiError } from '@/composables/useAiError'
@@ -14,13 +16,15 @@ import { extractApiError } from '@/utils/apiError'
 import { saveBlob, readBlobError, slugifyFilename } from '@/utils/download'
 import { unwrapResults } from '@/utils/pagination'
 import type { LessonActivity, LessonActivityType, LessonPlan, LessonPlanWriteData, CurriculumStandard } from '@/types/heritage'
+import type { ActivityKind, ActivityQuestion, OpenCampaign, QuestionDraftActivity } from '@/types/learning'
 import AppButton from '@/components/common/AppButton.vue'
 import AppInput from '@/components/common/AppInput.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import AiActionButton from '@/components/common/AiActionButton.vue'
 import ActivityContentPicker from '@/components/education/ActivityContentPicker.vue'
-import QuizEditor from '@/components/education/QuizEditor.vue'
+import ActivityQuestionEditor from '@/components/learning/ActivityQuestionEditor.vue'
+import PackageExportDialog from '@/components/learning/PackageExportDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,12 +38,15 @@ const { isAvailable: aiAvailable, refresh: refreshAi } = useAIAvailability()
 const { loading, error, run } = useAsyncAction()
 const saving = ref(false)
 const saveError = ref<string | null>(null)
+const uid = useId()
 
 const planId = computed(() => (route.params.id ? String(route.params.id) : null))
 const planCitySlug = ref<string | null>(null)
 const isNew = computed(() => !planId.value)
 
 const ACTIVITY_TYPES: LessonActivityType[] = ['hook', 'explore', 'explain', 'practice', 'assess', 'reflect']
+// V3 Fase 1B: what the learner DOES (the player renders each kind).
+const ACTIVITY_KINDS: ActivityKind[] = ['content', 'quiz', 'field_task', 'discussion']
 const APPROACHES = ['expository', 'inquiry', 'constructivist', 'project_based', 'collaborative', 'gamified']
 
 const form = reactive<{
@@ -54,7 +61,7 @@ const form = reactive<{
   status: LessonPlan['status']
   visibility: LessonPlan['visibility']
   objectivesText: string
-  activities: LessonActivity[]
+  activities: QuestionDraftActivity[]
   standards: string[]
   related_route: string | null
 }>({
@@ -148,7 +155,56 @@ function hydrate(plan: LessonPlan) {
   form.activities = (plan.activities || [])
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((a) => ({ ...a }))
+    .map((a) => ({ ...a, kind: a.kind ?? 'content', campaign: a.campaign ?? null }))
+  savedBankBinding.value = Object.fromEntries(
+    form.activities.filter((a) => a.id).map((a) => [a.id as string, a.lom_general ?? null]),
+  )
+}
+
+// --- V3 Fase 1B: activity kinds, own quizzes, field-task campaigns ---------
+/** lom_general per saved activity id, as the server has it: import-bank uses
+ * the SAVED binding, so the editor only offers it when they match. */
+const savedBankBinding = ref<Record<string, string | null>>({})
+function bankBindingSaved(a: LessonActivity): boolean {
+  return !!a.id && (savedBankBinding.value[a.id] ?? null) === (a.lom_general ?? null)
+}
+/** Own-question editor: quiz activities, plus any activity that still has
+ * questions (the player shows them and the score counts them). */
+function showsQuestionEditor(a: LessonActivity): boolean {
+  return a.kind === 'quiz' || (a.questions?.length ?? 0) > 0
+}
+
+// Open observation campaigns of the plan's city, for field tasks (read-only).
+const campaigns = ref<OpenCampaign[]>([])
+const campaignsLoaded = ref(false)
+const campaignsError = ref(false)
+async function loadCampaigns() {
+  if (campaignsLoaded.value) return
+  campaignsLoaded.value = true
+  campaignsError.value = false
+  try {
+    campaigns.value = await learningLookupService.openCampaigns(planCitySlug.value || cityStore.activeCity?.slug)
+  } catch {
+    campaignsError.value = true
+    campaignsLoaded.value = false
+  }
+}
+watch(
+  () => form.activities.some((a) => a.kind === 'field_task'),
+  (needed) => {
+    if (needed) void loadCampaigns()
+  },
+)
+function campaignOptions(a: LessonActivity): Array<{ id: string; title: string }> {
+  const options = campaigns.value.map((c) => ({ id: c.id, title: c.study_title ? `${c.title} — ${c.study_title}` : c.title }))
+  // Keep a bound campaign that is no longer open selectable (and visible).
+  if (a.campaign && !options.some((o) => o.id === a.campaign)) {
+    options.unshift({ id: a.campaign, title: a.campaign_title || a.campaign })
+  }
+  return options
+}
+function onCampaignChange(a: LessonActivity) {
+  a.campaign_title = campaigns.value.find((c) => c.id === a.campaign)?.title ?? null
 }
 
 async function loadStandards() {
@@ -184,6 +240,8 @@ function addActivity() {
     order: form.activities.length,
     title: '',
     activity_type: 'explore',
+    kind: 'content',
+    campaign: null,
     instructions: '',
     duration_minutes: null,
     heritage_item: null,
@@ -221,10 +279,6 @@ function onBindingChange(
   a.route_title = payload.route ? title : null
   a.educational_resource_title = payload.educational_resource != null ? title : null
   a.lom_general_title = payload.lom_general ? title : null
-  // A resolved quiz belongs to the OLD heritage item's LOM — reset it so it must be
-  // re-resolved for the new binding (don't edit the wrong item's answer key).
-  a._quizLomId = null
-  a._quizError = ''
 }
 
 // --- native HTML5 drag-and-drop reorder (same approach as the route builder) ---
@@ -241,27 +295,6 @@ function onDrop(index: number) {
 }
 function reindex() {
   form.activities.forEach((a, i) => (a.order = i))
-}
-
-// --- quiz authoring for `assess` activities ---------------------------------
-// A quiz lives on the LOMGeneral of the activity's bound heritage item. We resolve
-// that id on demand and stash it ON THE ACTIVITY object (transient `_quiz*` fields)
-// so the resolved editor travels with the activity through reorder/delete — keying
-// by array index would bind the QuizEditor to the wrong activity after a splice.
-async function openQuiz(activity: LessonActivity) {
-  if (!activity.heritage_item) return
-  activity._quizError = ''
-  activity._quizResolving = true
-  try {
-    const res = await educationService.getByHeritageItem(activity.heritage_item)
-    const lomId = res.data?.id
-    if (lomId) activity._quizLomId = String(lomId)
-    else activity._quizError = t('quiz.noLom')
-  } catch {
-    activity._quizError = t('quiz.noLom')
-  } finally {
-    activity._quizResolving = false
-  }
 }
 
 const canSave = computed(() => form.title.trim().length > 0)
@@ -291,6 +324,7 @@ function buildPayload(): LessonPlanWriteData {
       order: i,
       title: a.title,
       activity_type: a.activity_type,
+      kind: a.kind ?? 'content',
       instructions: a.instructions || '',
       duration_minutes: a.duration_minutes ?? null,
       materials: a.materials || '',
@@ -298,23 +332,64 @@ function buildPayload(): LessonPlanWriteData {
       route: a.route ?? null,
       educational_resource: a.educational_resource ?? null,
       lom_general: a.lom_general ?? null,
+      // Only field tasks feed a campaign; `questions` is read-only here.
+      campaign: a.kind === 'field_task' ? (a.campaign ?? null) : null,
     })),
   }
 }
 
 async function save(): Promise<LessonPlan | null> {
   if (!canSave.value) return null
+  // Question drafts are saved with the plan: block on invalid ones up front
+  // (the PUT would 400 the whole list after the plan already saved).
+  const invalid = form.activities.filter(
+    (a) => a._questionsDirty && !validateQuestions(a._questions ?? []).valid,
+  )
+  if (invalid.length) {
+    invalid.forEach((a) => (a._questionsShowErrors = true))
+    saveError.value = t('learning.questions.fixBeforeSave')
+    return null
+  }
   saving.value = true
   saveError.value = null
   try {
     const payload = buildPayload()
+    // Payload order = form order = the server's `order`, which is how a new
+    // activity's draft finds the id it was just given.
+    const drafts: Array<ActivityQuestion[] | null> = form.activities.map((a) =>
+      a._questionsDirty ? (a._questions ?? []) : null,
+    )
     const res = isNew.value
       ? await lessonPlanService.create(payload)
       : await lessonPlanService.update(planId.value as string, payload)
-    toast.success(t('common.saved'))
     const plan = res.data as LessonPlan
+    const savedActivities = (plan.activities || []).slice().sort((a, b) => a.order - b.order)
+    const failed: number[] = []
+    let questionError = ''
+    await Promise.all(
+      drafts.map(async (draft, i) => {
+        const target = savedActivities[i]
+        if (!draft || !target?.id) return
+        try {
+          target.questions = (await activityQuestionService.replace(target.id, toQuestionPayload(draft))).data
+        } catch (e) {
+          failed.push(i)
+          questionError = extractApiError(e, t('common.errorSaving'))
+        }
+      }),
+    )
     if (isNew.value) router.replace({ name: 'lesson-plan-edit', params: { id: plan.id } })
     hydrate(plan)
+    // Keep drafts that did not make it, still marked unsaved.
+    for (const i of failed) {
+      const a = form.activities[i]
+      if (a) {
+        a._questions = drafts[i] ?? []
+        a._questionsDirty = true
+      }
+    }
+    if (failed.length) saveError.value = `${t('learning.questions.saveFailed')} ${questionError}`.trim()
+    else toast.success(t('common.saved'))
     return plan
   } catch (e: unknown) {
     saveError.value = extractApiError(e, t('common.errorSaving'))
@@ -352,6 +427,7 @@ async function generateWithAI() {
       order: i,
       title: a.title,
       activity_type: a.activity_type,
+      kind: 'content' as ActivityKind,
       instructions: a.instructions || '',
       duration_minutes: a.duration_minutes ?? null,
       heritage_item: null,
@@ -388,19 +464,8 @@ async function transition(kind: 'submit' | 'publish' | 'archive') {
   }
 }
 
-const exporting = ref(false)
-async function exportScorm() {
-  if (isNew.value) return
-  exporting.value = true
-  try {
-    const res = await lessonPlanService.exportScorm(planId.value as string, 'scorm12')
-    saveBlob(res.data as Blob, `${slugifyFilename(form.title || 'lesson-plan')}-scorm12.zip`)
-  } catch (e: any) {
-    saveError.value = await readBlobError(e, t('common.errorGeneric'))
-  } finally {
-    exporting.value = false
-  }
-}
+// V3 Fase 1B: standard (SCORM 2004/1.2/cmi5) + mode (LMS / LMS + study) dialog.
+const exportOpen = ref(false)
 
 const exportingPdf = ref(false)
 async function exportPdf() {
@@ -602,7 +667,7 @@ onMounted(load)
             {{ t('lessonPlans.classMode.open') }}
           </AppButton>
           <AppButton size="sm" variant="ghost" :loading="exportingPdf" @click="exportPdf">{{ t('lessonPlans.actions.exportPdf') }}</AppButton>
-          <AppButton size="sm" variant="ghost" :loading="exporting" @click="exportScorm">{{ t('lessonPlans.actions.exportScorm') }}</AppButton>
+          <AppButton size="sm" variant="ghost" @click="exportOpen = true">{{ t('lessonPlans.actions.exportScorm') }}</AppButton>
         </div>
       </section>
 
@@ -626,13 +691,32 @@ onMounted(load)
           <div class="flex items-start gap-3">
             <div class="mt-2 cursor-move text-gray-400 select-none" :title="t('lessonPlans.dragToReorder')">⠿</div>
             <div class="flex-grow space-y-3">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div class="md:col-span-2">
-                  <AppInput v-model="activity.title" :placeholder="t('lessonPlans.fields.activityTitle')" />
+              <AppInput v-model="activity.title" :placeholder="t('lessonPlans.fields.activityTitle')" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label :for="`${uid}-kind-${index}`" class="block text-xs font-medium text-gray-600 mb-0.5">
+                    {{ t('learning.editor.kind') }}
+                  </label>
+                  <select
+                    :id="`${uid}-kind-${index}`"
+                    v-model="activity.kind"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg min-h-[44px]"
+                  >
+                    <option v-for="kind in ACTIVITY_KINDS" :key="kind" :value="kind">{{ t(`learning.kinds.${kind}`) }}</option>
+                  </select>
                 </div>
-                <select v-model="activity.activity_type" class="px-3 py-2 border border-gray-300 rounded-lg">
-                  <option v-for="type in ACTIVITY_TYPES" :key="type" :value="type">{{ t(`lessonPlans.activityTypes.${type}`) }}</option>
-                </select>
+                <div>
+                  <label :for="`${uid}-phase-${index}`" class="block text-xs font-medium text-gray-600 mb-0.5">
+                    {{ t('learning.editor.phase') }}
+                  </label>
+                  <select
+                    :id="`${uid}-phase-${index}`"
+                    v-model="activity.activity_type"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg min-h-[44px]"
+                  >
+                    <option v-for="type in ACTIVITY_TYPES" :key="type" :value="type">{{ t(`lessonPlans.activityTypes.${type}`) }}</option>
+                  </select>
+                </div>
               </div>
               <textarea v-model="activity.instructions" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" :placeholder="t('lessonPlans.fields.instructions')"></textarea>
 
@@ -649,30 +733,46 @@ onMounted(load)
                 @change="(p) => onBindingChange(index, p)"
               />
 
-              <!-- quiz authoring for assess activities: edit the bound quiz (A.5)
-                   directly, or resolve it from the bound heritage item -->
-              <div v-if="activity.activity_type === 'assess'" class="border-t border-gray-100 pt-3">
-                <template v-if="activity.lom_general">
-                  <QuizEditor :lom-general-id="String(activity.lom_general)" />
-                </template>
-                <template v-else-if="!activity.heritage_item">
-                  <p class="text-xs text-gray-500">{{ t('quiz.needHeritage') }}</p>
-                </template>
-                <template v-else-if="activity._quizLomId">
-                  <QuizEditor :lom-general-id="activity._quizLomId" />
-                </template>
-                <template v-else>
-                  <button
-                    type="button"
-                    class="text-sm text-primary-600 hover:underline disabled:opacity-50"
-                    :disabled="activity._quizResolving"
-                    @click="openQuiz(activity)"
-                  >
-                    {{ activity._quizResolving ? t('common.loading') : t('quiz.editQuiz') }}
-                  </button>
-                  <span v-if="activity._quizError && !activity._quizResolving" class="ml-2 text-xs text-red-600">{{ activity._quizError }}</span>
-                </template>
+              <!-- V3 Fase 1B: the activity's OWN quiz (copied from a bound bank
+                   on demand, so editing it never rewrites the shared answer key) -->
+              <div v-if="showsQuestionEditor(activity)" class="border-t border-gray-100 pt-3">
+                <ActivityQuestionEditor
+                  :activity="activity"
+                  :bank-binding-saved="bankBindingSaved(activity)"
+                  @request-save="save"
+                />
               </div>
+              <p
+                v-else-if="activity.lom_general && activity.quiz_question_count"
+                class="text-xs text-gray-500 border-t border-gray-100 pt-3"
+              >
+                {{ t('learning.editor.bankHint') }}
+              </p>
+
+              <!-- field task: optionally feed an open observation campaign -->
+              <div v-if="activity.kind === 'field_task'" class="border-t border-gray-100 pt-3">
+                <label :for="`${uid}-campaign-${index}`" class="block text-sm font-medium text-gray-700 mb-1">
+                  {{ t('learning.editor.campaign') }}
+                </label>
+                <select
+                  :id="`${uid}-campaign-${index}`"
+                  v-model="activity.campaign"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg min-h-[44px]"
+                  :aria-describedby="`${uid}-campaign-help-${index}`"
+                  @change="onCampaignChange(activity)"
+                >
+                  <option :value="null">{{ t('learning.editor.noCampaign') }}</option>
+                  <option v-for="c in campaignOptions(activity)" :key="c.id" :value="c.id">{{ c.title }}</option>
+                </select>
+                <p :id="`${uid}-campaign-help-${index}`" class="mt-1 text-xs text-gray-500">
+                  <template v-if="campaignsError">{{ t('learning.editor.campaignsError') }}</template>
+                  <template v-else-if="campaignsLoaded && !campaigns.length">{{ t('learning.editor.noOpenCampaigns') }}</template>
+                  <template v-else>{{ t('learning.editor.campaignHelp') }}</template>
+                </p>
+              </div>
+              <p v-else-if="activity.kind === 'discussion'" class="text-xs text-gray-500">
+                {{ t('learning.editor.discussionHint') }}
+              </p>
 
               <div class="flex items-center gap-3">
                 <input v-model.number="activity.duration_minutes" type="number" min="0" class="w-28 px-3 py-1.5 border border-gray-300 rounded-lg" :placeholder="t('lessonPlans.fields.minutes')" />
@@ -690,5 +790,13 @@ onMounted(load)
         </div>
       </section>
     </template>
+
+    <PackageExportDialog
+      v-if="planId"
+      :open="exportOpen"
+      :plan-id="planId"
+      :plan-title="form.title"
+      @close="exportOpen = false"
+    />
   </div>
 </template>
