@@ -296,6 +296,181 @@
       "budgetExceeded": "The monthly AI usage limit has been reached. Please try again next month.",
       "timeout": "The AI took too long to answer. Please try again.",
       "providerError": "The AI service could not complete this request. Please try again."
+    },
+    "badge": "AI-assisted",
+    "panel": {
+      "close": "Close"
+    },
+    "proposal": {
+      "current": "Now",
+      "suggested": "Proposal",
+      "empty": "(empty)",
+      "accept": "Accept",
+      "acceptEdited": "Accept with my edits",
+      "edit": "Edit",
+      "discard": "Discard",
+      "regenerate": "Regenerate",
+      "regenerating": "Regenerating…"
+    },
+    "designer": {
+      "cta": "Design with AI",
+      "back": "Back to Teach",
+      "title": "Design a unit with AI",
+      "subtitle": "Tell the assistant what you want to teach. It proposes a unit built on the city's published items and routes; nothing is saved until you create the draft.",
+      "newConversation": "New conversation",
+      "cityLabel": "City:",
+      "cityHint": "The assistant only uses this city's published content.",
+      "unavailable": "The AI assistant is not available right now.",
+      "manualPlan": "Create a plan by hand",
+      "intro": {
+        "title": "Which unit do you want to prepare?",
+        "text": "Say the grade, subject, length and what your group should learn. You can start from an example:"
+      },
+      "examples": {
+        "one": "A 3-session History unit for 8th grade about the colonial heritage of {city}.",
+        "two": "A 2-hour field trip around {city} with a published route and a final quiz.",
+        "three": "A Language session for high school using legends and oral traditions of {city}."
+      },
+      "conversation": "Conversation with the assistant",
+      "you": "You",
+      "assistant": "Assistant",
+      "toolsUsed": "Assistant's lookups",
+      "thinking": "The assistant is thinking…",
+      "stopped": "Answer stopped.",
+      "retry": "Retry",
+      "proposalReady": "Unit proposal ready to review.",
+      "inputLabel": "Your message",
+      "changesLabel": "What should change in the proposal?",
+      "placeholder": "Describe the unit you want to prepare…",
+      "changesPlaceholder": "For example: shorter, for 6th grade, with an activity at the cathedral…",
+      "inputHint": "Enter to send · Shift+Enter for a new line.",
+      "stop": "Stop",
+      "send": "Send",
+      "editorHint": "Would you rather have the AI propose a complete unit?",
+      "created": "Draft created. Review it before publishing.",
+      "createdWithWarnings": "Draft created with {count} warning(s). Review it before publishing.",
+      "errors": {
+        "create": "The draft could not be created.",
+        "incomplete": "The answer was cut off before it finished. Please try again."
+      },
+      "status": {
+        "search_heritage": "Searching items…",
+        "get_heritage": "Reading an item…",
+        "list_routes": "Checking routes…",
+        "search_curriculum": "Searching the curriculum…",
+        "invalid_proposal": "The proposal was not valid; the assistant is fixing it…",
+        "max_rounds": "The assistant reached its lookup limit.",
+        "working": "Working…"
+      },
+      "proposal": {
+        "label": "Unit proposal",
+        "minutes": "{n} min",
+        "activityCount": "1 activity | {count} activities",
+        "questionCount": "1 question | {count} questions",
+        "objectives": "Objectives",
+        "activities": "Activities",
+        "item": "Item",
+        "route": "Route",
+        "warnings": "Automatic review notes",
+        "requestChanges": "Ask for changes",
+        "openDraft": "Open the draft",
+        "create": "Create draft",
+        "creating": "Creating…",
+        "draftNote": "It is saved as a private draft marked \"AI-assisted\"; you can edit everything."
+      }
+    },
+    "quiz": {
+      "open": "Generate questions with AI",
+      "title": "Generate questions with AI",
+      "generating": "Generating questions…",
+      "items": "Items to base them on (max. {max})",
+      "noItems": "This activity has no linked items yet: search for one.",
+      "searchLabel": "Add another item",
+      "searchPlaceholder": "Search published items…",
+      "count": "How many",
+      "types": "Types",
+      "generate": "Generate",
+      "proposals": "1 proposed question | {count} proposed questions",
+      "acceptAll": "Add all",
+      "accept": "Add to the quiz",
+      "correct": "Correct",
+      "answer": "Answer",
+      "announce": "The AI proposes 1 question. | The AI proposes {count} questions.",
+      "nothing": "The AI proposed no questions.",
+      "added": "Added 1 question to the draft; save to keep it. | Added {count} questions to the draft; save to keep them.",
+      "badge": "AI-generated"
+    },
+    "summaries": {
+      "title": "Read at your level",
+      "levelLabel": "Reading level",
+      "levels": {
+        "easy": "Easy",
+        "general": "General",
+        "advanced": "Advanced"
+      },
+      "reviewed": "Summary reviewed by the curator team.",
+      "fallback": "There is no approved summary for this level in your language yet; showing the description.",
+      "authorTitle": "Summaries (teachers and curators)",
+      "generating": "Generating the summary…",
+      "language": "Language",
+      "languages": {
+        "es": "Spanish",
+        "en": "English"
+      },
+      "status": {
+        "draft": "Draft — only teachers and curators see it",
+        "approved": "Approved — visible to everyone"
+      },
+      "editLabel": "Summary text",
+      "editNote": "Saving sends the summary back to draft; it needs approval again.",
+      "none": "There is no summary for this level and language yet.",
+      "generate": "Generate summary",
+      "regenerate": "Regenerate",
+      "approve": "Approve",
+      "needsCurator": "Only a curator of this item's city can approve it.",
+      "regenerateTitle": "Regenerate the summary?",
+      "regenerateMessage": "The current text (even if approved or edited) will be replaced by a new AI draft.",
+      "generated": "Draft generated. Review it before approving.",
+      "saved": "Summary saved as a draft.",
+      "approved": "Summary approved: it is now visible to everyone.",
+      "errors": {
+        "approveForbidden": "Only a curator of this item's city can approve summaries."
+      }
+    },
+    "transcribe": {
+      "button": "Transcribe",
+      "again": "Transcribe again",
+      "title": "Transcription",
+      "recordings": "Recordings",
+      "saved": "Saved transcript",
+      "copyTranscript": "Copy transcript",
+      "copySummary": "Copy summary",
+      "copied": "Copied to the clipboard.",
+      "copyFailed": "Could not copy.",
+      "status": {
+        "starting": "Sending…",
+        "queued": "Queued: the transcription will start shortly…",
+        "running": "Transcribing… this can take a few minutes."
+      },
+      "errors": {
+        "forbidden": "You cannot transcribe this file.",
+        "failed": "The transcription failed.",
+        "poll": "The connection was lost while checking the transcription. Reload the page to see the result.",
+        "notInstalled": "Transcription is not available on this server."
+      },
+      "empty": "No speech was detected in the recording.",
+      "transcript": "Automatic transcript",
+      "reviewNote": "Automatic transcript: review it before using it.",
+      "summary": "Summary",
+      "fields": {
+        "topics": "Topics",
+        "people": "People",
+        "places": "Places",
+        "dates": "Dates",
+        "possible_errors": "Possible transcription errors"
+      },
+      "summaryFailed": "The summary could not be generated; the transcript is available.",
+      "details": "Technical details"
     }
   },
   "myContributions": {
@@ -940,6 +1115,12 @@
           "historical_period": "Historical period",
           "external_registry_url": "External registry",
           "tags": "Tags (added)"
+        },
+        "photo": {
+          "button": "Fill in with AI from the photo",
+          "uploading": "Uploading the photos…",
+          "hint": "The AI looks at your photos and proposes a title, description, period and tags. You decide what to accept.",
+          "uploadFailed": "The photos could not be uploaded. Check the connection and try again."
         }
       },
       "review": {

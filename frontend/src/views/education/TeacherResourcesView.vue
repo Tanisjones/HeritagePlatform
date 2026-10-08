@@ -20,6 +20,7 @@ import { useLomLabels } from '@/composables/useLomLabels';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import ErrorBanner from '@/components/common/ErrorBanner.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import AiBadge from '@/components/ai/AiBadge.vue';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
@@ -121,7 +122,15 @@ onMounted(() => {
       <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mt-2">{{ t('teach.title') }}</h1>
       <p class="text-gray-600 mt-3 max-w-3xl">{{ t('teach.description') }}</p>
       <div class="mt-4 flex flex-wrap items-center gap-4">
-        <RouterLink :to="{ name: 'lesson-plan-new' }" class="inline-flex items-center px-4 py-2 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700">
+        <!-- V3 Fase 2: the AI unit designer, next to the manual "new plan" -->
+        <RouterLink
+          :to="{ name: 'unit-designer' }"
+          class="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-violet-700 text-white font-semibold hover:bg-violet-800"
+          data-testid="teach-designer-link"
+        >
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
+        <RouterLink :to="{ name: 'lesson-plan-new' }" class="inline-flex items-center min-h-11 px-4 py-2 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700">
           + {{ t('teach.newPlan') }}
         </RouterLink>
         <RouterLink to="/teach/plans" class="text-primary-700 font-medium hover:underline">
@@ -150,6 +159,9 @@ onMounted(() => {
         <BaseSpinner class="h-6 w-6 text-primary-600" />
       </div>
       <EmptyState v-else-if="myPlans.length === 0" :title="t('teach.noPlans')" compact>
+        <RouterLink :to="{ name: 'unit-designer' }" class="inline-flex items-center px-4 py-2 mr-2 rounded-lg bg-violet-700 text-white text-sm font-medium hover:bg-violet-800">
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
         <RouterLink :to="{ name: 'lesson-plan-new' }" class="inline-flex items-center px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700">
           + {{ t('teach.newPlan') }}
         </RouterLink>
@@ -167,6 +179,7 @@ onMounted(() => {
               {{ t(`lessonPlans.status.${plan.status}`) }}
             </span>
           </div>
+          <AiBadge v-if="plan.ai_assisted" size="xs" class="mt-1" />
           <div class="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
             <span v-if="plan.subject">{{ plan.subject }}</span>
             <span v-if="plan.grade_level">· {{ plan.grade_level }}</span>

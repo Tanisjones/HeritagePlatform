@@ -1,4 +1,4 @@
-import type { CaptureKind, MediaIdLists, OutboxEntry } from '@/types/contribution';
+import type { CaptureKind, CapturedMedia, MediaIdLists, OutboxEntry } from '@/types/contribution';
 
 /**
  * The one send pipeline for a contribution draft (Fase 1), used both by the
@@ -105,6 +105,8 @@ export function buildContributionPayload(entry: OutboxEntry): Record<string, unk
   Object.assign(payload, lists);
   if (entry.clientUuid) payload.client_uuid = entry.clientUuid;
   if (Array.isArray(payload.tags) && !payload.tags.length) delete payload.tags;
+  // Provenance travels only when the contributor accepted AI-written text.
+  if (payload.ai_assisted !== true) delete payload.ai_assisted;
   if (typeof payload.suggested_category === 'string' && !payload.suggested_category.trim()) {
     delete payload.suggested_category;
   }
@@ -172,4 +174,28 @@ export function isTokenUsable(token: string | null | undefined, nowMs = Date.now
   } catch {
     return true;
   }
+}
+
+/** The photo assist accepts at most this many images. */
+export const MAX_AI_IMAGES = 4;
+
+/**
+ * Upload the draft's photos early (V3 Fase 2 "Rellenar con IA a partir de la
+ * foto" needs server ids before the contribution exists). Each id is written
+ * onto the SAME media object the draft holds, so the later send — live or an
+ * outbox replay — sees `mediaId` and skips it: nothing is uploaded twice.
+ * Resolves the ids of the first MAX_AI_IMAGES photos.
+ */
+export async function uploadDraftImages(
+  media: CapturedMedia[],
+  upload: SenderDeps['upload'],
+  max = MAX_AI_IMAGES,
+): Promise<string[]> {
+  const images = media.filter((m) => m.kind === 'image').slice(0, max);
+  for (const m of images) {
+    if (m.mediaId) continue;
+    const file = m.blob instanceof File ? m.blob : new File([m.blob], m.name, { type: m.mimeType || m.blob.type });
+    m.mediaId = await upload(file, 'image');
+  }
+  return images.map((m) => m.mediaId).filter((id): id is string => !!id);
 }

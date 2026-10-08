@@ -166,6 +166,8 @@ export interface HeritageItem {
   lom_metadata?: LOMMetadata;
   /** B1 — free-form topic tags (plain names on the wire). */
   tags?: string[];
+  /** V3 Fase 2 provenance: the contributor accepted AI-written text. */
+  ai_assisted?: boolean;
 }
 
 /** B1 — one entry of the /heritage-items/tags/ chips catalog. */
@@ -447,6 +449,8 @@ export interface LessonPlan {
   estimated_total_minutes?: number | null;
   /** SPDX/CC licence id ('' = not specified); new plans default to CC-BY-SA-4.0. */
   license?: string;
+  /** V3 Fase 2 provenance: drafted by the AI unit designer (read-only). */
+  ai_assisted?: boolean;
   status: LessonPlanStatus;
   visibility: LessonPlanVisibility;
   related_route?: string | null;
@@ -458,7 +462,7 @@ export interface LessonPlan {
 }
 
 /** Write shape for creating/updating a lesson plan (nested activities reconciled by id). */
-export type LessonPlanWriteData = Partial<Omit<LessonPlan, 'id' | 'author' | 'author_name' | 'created_at' | 'updated_at'>>;
+export type LessonPlanWriteData = Partial<Omit<LessonPlan, 'id' | 'author' | 'author_name' | 'ai_assisted' | 'created_at' | 'updated_at'>>;
 
 /** A.7 — re-link report returned by duplicate-and-adapt into another city. */
 export interface LessonPlanAdaptation {

@@ -17,6 +17,9 @@ import { useAIAvailability } from '@/services/aiAvailability'
  *   ai_provider_busy /
  *   ai_budget_exceeded   429  throttled / monthly budget reached
  *
+ * The unit-designer stream reports the same `{ detail, code }` as an SSE
+ * `error` event (no HTTP status): use resolveAiStreamError / applyAIStreamError.
+ *
  * Only a real outage (ai_unavailable / 503) marks the service down — which
  * hides AI actions app-wide. Every other failure is per-request: show a
  * specific message and keep AI enabled so the user can retry or adjust input.
@@ -58,8 +61,21 @@ export function resolveAiError(err: any, keys: AiErrorKeys = {}): AiErrorResolut
   if (code === 'ai_timeout' || status === 504) return { key: 'ai.errors.timeout', unavailable: false }
   if (code === 'ai_provider_error') return { key: 'ai.errors.providerError', unavailable: false }
   if (code === 'ai_budget_exceeded') return { key: 'ai.errors.budgetExceeded', unavailable: false }
-  if (status === 429) return { key: k.rateLimited, unavailable: false }
+  // SSE `error` events carry no HTTP status: map the throttling codes by name.
+  if (status === 429 || code === 'ai_rate_limited' || code === 'ai_provider_busy') {
+    return { key: k.rateLimited, unavailable: false }
+  }
   return { key: k.generic, unavailable: false }
+}
+
+/**
+ * The streaming chat reports failures mid-stream as an SSE `error` event whose
+ * data is the same `{ detail, code }` body the JSON assists answer with —
+ * wrap it so it resolves through the same table.
+ */
+export function resolveAiStreamError(payload: unknown, keys: AiErrorKeys = {}): AiErrorResolution {
+  const data = payload && typeof payload === 'object' ? payload : {}
+  return resolveAiError({ response: { status: undefined, data } }, keys)
 }
 
 export function useAiError() {
@@ -76,5 +92,19 @@ export function useAiError() {
     if (unavailable) markUnavailable()
   }
 
-  return { applyAIError }
+  /** Same as applyAIError, for an SSE `error` event payload. */
+  function applyAIStreamError(payload: unknown, target: { value: string }, keys: AiErrorKeys = {}) {
+    const { key, unavailable } = resolveAiStreamError(payload, keys)
+    target.value = t(key)
+    if (unavailable) markUnavailable()
+  }
+
+  /** Message only (no ref), for callers that keep errors in reactive objects. */
+  function aiErrorMessage(err: any, keys: AiErrorKeys = {}): string {
+    const { key, unavailable } = resolveAiError(err, keys)
+    if (unavailable) markUnavailable()
+    return t(key)
+  }
+
+  return { applyAIError, applyAIStreamError, aiErrorMessage }
 }

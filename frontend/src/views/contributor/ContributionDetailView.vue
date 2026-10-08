@@ -5,6 +5,11 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useContributionsStore } from '@/stores/contributions'
 import ContributionFeedbackCard from '@/components/contributor/ContributionFeedbackCard.vue'
+import TranscribePanel from '@/components/ai/TranscribePanel.vue'
+import AiBadge from '@/components/ai/AiBadge.vue'
+import { useAIAvailability } from '@/services/aiAvailability'
+import { resolveMediaUrl } from '@/utils/apiUrl'
+import type { MediaFile } from '@/types/heritage'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,9 +18,17 @@ const id = computed(() => route.params.id as string)
 
 const authStore = useAuthStore()
 const contributionsStore = useContributionsStore()
+const { refresh: refreshAi } = useAIAvailability()
+
+// V3 Fase 2: the contributor's own recordings, each with "Transcribir".
+const recordings = computed<MediaFile[]>(() => {
+  const c = contributionsStore.currentContribution as { audio?: MediaFile[]; video?: MediaFile[] } | null
+  return [...(c?.audio ?? []), ...(c?.video ?? [])]
+})
 
 onMounted(async () => {
   if (!authStore.isAuthenticated) return
+  void refreshAi()
   await Promise.all([contributionsStore.fetchContribution(id.value), contributionsStore.fetchFeedback(id.value)])
 })
 </script>
@@ -52,6 +65,16 @@ onMounted(async () => {
         </h2>
         <div class="text-sm text-gray-700 whitespace-pre-wrap">
           {{ (contributionsStore.currentContribution as any).description }}
+        </div>
+        <AiBadge v-if="(contributionsStore.currentContribution as any).ai_assisted" class="mt-3" />
+      </section>
+
+      <section v-if="recordings.length" class="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        <h2 class="text-lg font-semibold text-gray-900">{{ t('ai.transcribe.recordings') }}</h2>
+        <div v-for="m in recordings" :key="m.id" class="rounded-lg border border-gray-200 p-3 space-y-2">
+          <audio v-if="m.file_type === 'audio'" controls class="w-full" :src="resolveMediaUrl(m.file)"></audio>
+          <video v-else controls class="w-full max-h-64 bg-black rounded" :src="resolveMediaUrl(m.file)"></video>
+          <TranscribePanel :media-id="m.id" :existing-text="m.text_content || null" />
         </div>
       </section>
     </template>

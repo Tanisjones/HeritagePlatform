@@ -16,6 +16,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
+import AiBadge from '@/components/ai/AiBadge.vue'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -159,7 +160,17 @@ onMounted(() => {
         <h1 class="text-3xl font-display font-bold text-gray-900">{{ t('lessonPlans.title') }}</h1>
         <p class="mt-1 text-gray-600">{{ t('lessonPlans.subtitle') }}</p>
       </div>
-      <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      <div class="flex flex-wrap gap-2 justify-end">
+        <!-- V3 Fase 2: start from the AI unit designer -->
+        <RouterLink
+          :to="{ name: 'unit-designer' }"
+          class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
+          data-testid="plans-designer-link"
+        >
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
+        <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      </div>
     </div>
 
     <!-- A.6/A.3: filters -->
@@ -197,7 +208,15 @@ onMounted(() => {
       :title="t('lessonPlans.empty.title')"
       :description="t('lessonPlans.empty.description')"
     >
-      <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      <div class="flex flex-wrap justify-center gap-2">
+        <RouterLink
+          :to="{ name: 'unit-designer' }"
+          class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
+        >
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
+        <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      </div>
     </EmptyState>
 
     <p v-else-if="plans.length === 0" class="text-center text-gray-500 py-10">
@@ -212,6 +231,7 @@ onMounted(() => {
             {{ t(`lessonPlans.status.${plan.status}`) }}
           </span>
         </div>
+        <AiBadge v-if="plan.ai_assisted" size="xs" class="mt-1" />
         <p v-if="plan.summary" class="mt-2 text-sm text-gray-600 line-clamp-2">{{ plan.summary }}</p>
         <div class="mt-3 flex flex-wrap gap-2 text-xs text-gray-500">
           <span v-if="plan.subject">{{ plan.subject }}</span>

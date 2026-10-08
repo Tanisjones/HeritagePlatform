@@ -21,6 +21,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import TableScroller from '@/components/common/TableScroller.vue'
 import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
+import AiBadge from '@/components/ai/AiBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -91,7 +92,10 @@ onMounted(load)
           ← {{ t('common.back') }}
         </button>
         <div class="flex items-start justify-between gap-3 flex-wrap">
-          <h1 class="text-3xl font-display font-bold text-gray-900">{{ plan.title }}</h1>
+          <h1 class="text-3xl font-display font-bold text-gray-900 flex flex-wrap items-center gap-2">
+            {{ plan.title }}
+            <AiBadge v-if="plan.ai_assisted" />
+          </h1>
           <div class="flex flex-wrap gap-2">
             <!-- V3 Fase 1B: in-platform player -->
             <RouterLink

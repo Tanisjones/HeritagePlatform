@@ -42,6 +42,11 @@ export interface QuickContributionFields {
   external_registry_url: string;
   tags: string[];
   suggested_category: string;
+  /**
+   * V3 Fase 2 provenance (HeritageItem.ai_assisted): set once the contributor
+   * accepts any AI-proposed value. Sent only when true.
+   */
+  ai_assisted?: boolean;
 }
 
 /** Already-uploaded media ids (the full wizard uploads before submitting). */

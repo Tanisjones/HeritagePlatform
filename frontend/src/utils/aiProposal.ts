@@ -106,3 +106,19 @@ export function acceptProposal<T extends ProposalTarget>(target: T, proposal: Fi
 export function withoutProposal(list: FieldProposal[], field: ProposalField): FieldProposal[] {
   return list.filter((p) => p.field !== field);
 }
+
+/**
+ * The proposal as the user edited it before accepting ("Editar"): free text
+ * replaces the suggestion; for `tags` the edited comma list becomes the tags
+ * to add (empty entries dropped).
+ */
+export function withEditedValue(proposal: FieldProposal, value: string): FieldProposal {
+  if (proposal.field === 'tags') {
+    const addTags = value
+      .split(',')
+      .map((tag) => tag.trim().replace(/\s+/g, ' ').slice(0, 50))
+      .filter(Boolean);
+    return { ...proposal, suggested: addTags.join(', '), addTags };
+  }
+  return { ...proposal, suggested: value.trim() };
+}

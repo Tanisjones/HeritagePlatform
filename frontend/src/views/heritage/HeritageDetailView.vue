@@ -17,6 +17,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useCityStore } from '@/stores/city';
 import { useLomLabels } from '@/composables/useLomLabels';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
+import ItemSummaries from '@/components/ai/ItemSummaries.vue';
+import AiBadge from '@/components/ai/AiBadge.vue';
 import { useI18n } from 'vue-i18n';
 import { trackHeritageItemViewed } from '@/composables/useLearningTracker';
 
@@ -443,7 +445,16 @@ onMounted(fetchHeritageItem);
             <!-- whitespace-pre-line keeps the contributor's paragraph breaks (plain text, never v-html). -->
             <div class="prose prose-lg text-gray-600 leading-relaxed max-w-none whitespace-pre-line">{{ item.description }}
             </div>
+            <p v-if="item.ai_assisted" class="relative mt-4"><AiBadge /></p>
           </div>
+
+          <!-- V3 Fase 2: the item explained per level (approved summaries; authors draft them) -->
+          <ItemSummaries
+            v-if="item.status === 'published'"
+            :item-id="String(item.id)"
+            :city-slug="item.city?.slug ?? null"
+            :description="item.description"
+          />
 
           <!-- Educational Characteristics (Glassy Grid) -->
           <div v-if="educationalEntries.length > 0 || (canEditLom && item.lom_metadata?.id)" class="bg-gradient-to-br from-white to-neutral-50 rounded-2xl shadow-xl p-8 border border-neutral-100">

@@ -64,24 +64,36 @@ const api = axios.create({
   },
 });
 
-api.interceptors.request.use(config => {
-  const headers = AxiosHeaders.from(config.headers);
-  config.headers = headers;
-
+/**
+ * The per-request headers every API call carries (JWT, UI language, active
+ * city). Shared by the axios interceptor below and by callers that can't use
+ * axios — the AI chat streams with fetch() (EventSource can neither POST nor
+ * send headers), so it builds its headers here to stay in lockstep.
+ */
+export function buildApiHeaders(): Record<string, string> {
+  const out: Record<string, string> = {};
   const token = localStorage.getItem('token');
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  const locale = localStorage.getItem(LOCALE_STORAGE_KEY) || DEFAULT_LOCALE;
-  headers.set('Accept-Language', locale);
-
+  if (token) out.Authorization = `Bearer ${token}`;
+  out['Accept-Language'] = localStorage.getItem(LOCALE_STORAGE_KEY) || DEFAULT_LOCALE;
   // Active-city scope: list endpoints filter by it, writes are assigned to it.
   // The URL's city (per-tab) wins over the persisted choice; the all-cities
   // sentinel sends NO header → deliberately unscoped requests.
   const citySlug = requestCitySlug ?? localStorage.getItem(CITY_STORAGE_KEY);
-  if (citySlug && citySlug !== ALL_CITIES) {
-    headers.set('X-City', citySlug);
+  if (citySlug && citySlug !== ALL_CITIES) out['X-City'] = citySlug;
+  return out;
+}
+
+/** The API base (env-driven; never hardcode a host). */
+export function apiBaseUrl(): string {
+  return api.defaults.baseURL || '';
+}
+
+api.interceptors.request.use(config => {
+  const headers = AxiosHeaders.from(config.headers);
+  config.headers = headers;
+
+  for (const [name, value] of Object.entries(buildApiHeaders())) {
+    headers.set(name, value);
   }
 
   // When sending FormData, do not force JSON content type (let the browser set the multipart boundary).
@@ -112,6 +124,21 @@ type SessionExpiredHandler = (info: SessionExpiredInfo) => void;
 let sessionExpiredHandler: SessionExpiredHandler | null = null;
 export function setSessionExpiredHandler(handler: SessionExpiredHandler | null) {
   sessionExpiredHandler = handler;
+}
+
+/**
+ * A non-axios request (the AI chat stream) got a 401 for a request that
+ * carried a token: forget the session exactly like the axios interceptor
+ * does, so the guards and the login page see a signed-out user.
+ */
+export function notifySessionExpired(handledByCaller = true) {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  try {
+    sessionExpiredHandler?.({ handledByCaller });
+  } catch (handlerError) {
+    console.error('Session-expiry handler failed:', handlerError);
+  }
 }
 
 function sentBearerToken(config: { headers?: unknown } | undefined): boolean {
