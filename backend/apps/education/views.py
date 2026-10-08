@@ -1194,12 +1194,17 @@ class LessonActivityViewSet(viewsets.GenericViewSet):
             keep = {str(q['id']) for q in serializer.validated_data if q.get('id')}
             activity.questions.exclude(id__in=keep).delete()
             existing = {str(q.id): q for q in activity.questions.all()}
+            raw = request.data if isinstance(request.data, list) else []
             for position, data in enumerate(serializer.validated_data):
                 data = dict(data)
                 question = existing.get(str(data.pop('id', '')))
                 data.setdefault('order', position)
                 if question is None:
-                    ActivityQuestion.objects.create(activity=activity, **data)
+                    # Provenance can be declared when a question is first
+                    # created (accepted from the AI generator); never changed.
+                    sent = raw[position] if position < len(raw) and isinstance(raw[position], dict) else {}
+                    ActivityQuestion.objects.create(activity=activity, ai_generated=sent.get('ai_generated') is True,
+                                                    **data)
                 else:
                     for attr, value in data.items():
                         setattr(question, attr, value)

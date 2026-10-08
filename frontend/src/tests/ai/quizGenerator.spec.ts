@@ -70,7 +70,7 @@ describe('quiz proposal helpers', () => {
     expect(clampCount('x')).toBe(5)
   })
 
-  it('an accepted question becomes a fresh draft: new choice ids, marked, never sent with the mark', () => {
+  it('an accepted question becomes a fresh draft: new choice ids, marked, sent with the ai_generated flag', () => {
     let n = 0
     const draft = toDraftQuestion(aiQuestions[0]!, () => `c${++n}`)
     expect(draft.choices.map((c) => c.id)).toEqual(['c1', 'c2'])
@@ -81,7 +81,9 @@ describe('quiz proposal helpers', () => {
     expect(aiQuestions[0]!.choices[0]!.id).toBe('a')
     const [payload] = toQuestionPayload([draft])
     expect(payload).not.toHaveProperty('_aiGenerated')
-    expect(payload).not.toHaveProperty('ai_generated')
+    // Provenance is declared on create; the server keeps it from then on.
+    expect(payload).toHaveProperty('ai_generated', true)
+    expect(toQuestionPayload([{ ...draft, id: 'saved' }])[0]).not.toHaveProperty('ai_generated')
   })
 })
 

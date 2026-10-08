@@ -295,3 +295,17 @@ class LearningTrackingPrivacyTest(LearningTrackingTest):
                          format='json')
         answered = XAPIStatement.objects.get(verb__endswith='/answered')
         self.assertNotIn('Ana', json.dumps(answered.raw))
+
+
+
+class QuestionProvenanceTest(LearningTestBase):
+    def test_ai_generated_is_declared_on_create_only(self):
+        self.client.force_authenticate(user=self.teacher)
+        url = f'/api/v1/lesson-activities/{self.quiz.id}/questions/'
+        r = self.client.put(url, [{'question_type': 'true_false', 'prompt': 'IA', 'correct_response': 'true',
+                                   'ai_generated': True}], format='json')
+        created = r.data[0]
+        self.assertTrue(created['ai_generated'])
+        r = self.client.put(url, [{'id': created['id'], 'question_type': 'true_false', 'prompt': 'Editada',
+                                   'correct_response': 'false', 'ai_generated': False}], format='json')
+        self.assertTrue(r.data[0]['ai_generated'])  # origin stays recorded

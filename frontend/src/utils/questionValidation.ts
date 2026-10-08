@@ -71,6 +71,9 @@ export function toQuestionPayload(list: ActivityQuestion[]): ActivityQuestion[] 
       correct_response: keepsResponse ? (q.correct_response || '').trim() : '',
       feedback: q.feedback || '',
       points: q.points === undefined || q.points === null || String(q.points) === '' ? 1 : Number(q.points),
+      // Provenance of a NEW question accepted from the AI generator (the
+      // server records it on create only).
+      ...(!q.id && (q._aiGenerated || q.ai_generated) ? { ai_generated: true } : {}),
     }
   })
 }
