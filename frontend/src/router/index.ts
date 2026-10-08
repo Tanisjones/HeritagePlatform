@@ -124,6 +124,16 @@ const cityChildren: RouteRecordRaw[] = [
     component: () => import('../views/education/LessonPlanClassView.vue'),
     meta: { cityScope: 'entity' },
   },
+  // ── Research (V3 Fase 1A) — city-scoped ────────────────────────────────
+  {
+    // Field capture for an observation campaign. Not requiresConcreteCity:
+    // the evidence is filed under the campaign's own city server-side.
+    path: 'campaigns/:id',
+    name: 'research-campaign-capture',
+    component: () => import('../views/research/CampaignCaptureView.vue'),
+    meta: { requiresAuth: true, cityScope: 'entity' },
+  },
+  // ── /Research ──────────────────────────────────────────────────────────
 ]
 
 const router = createRouter({
@@ -266,6 +276,40 @@ const router = createRouter({
       component: () => import('../views/education/LessonPlanEditView.vue'),
       meta: { requiresAuth: true, requiresTeacher: true },
     },
+    // ── Research (V3 Fase 1A) — unprefixed participant + team pages ──────
+    {
+      path: '/estudios',
+      name: 'my-studies',
+      component: () => import('../views/research/MyStudiesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/estudios/cuestionarios/:id',
+      name: 'research-questionnaire',
+      component: () => import('../views/research/QuestionnaireView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      // Study landing + consent. Not requiresAuth: the page itself invites a
+      // signed-out visitor to log in and come back here.
+      path: '/estudios/:code',
+      alias: '/join/:code',
+      name: 'study-join',
+      component: () => import('../views/research/StudyJoinView.vue'),
+    },
+    {
+      path: '/investigar',
+      name: 'research-home',
+      component: () => import('../views/research/ResearchHomeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/investigar/estudios/:id',
+      name: 'research-study',
+      component: () => import('../views/research/StudyManageView.vue'),
+      meta: { requiresAuth: true },
+    },
+    // ── /Research ──────────────────────────────────────────────────────────
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',

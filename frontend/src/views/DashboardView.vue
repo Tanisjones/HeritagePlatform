@@ -6,6 +6,7 @@ import { useCityPath } from '@/composables/useCityPath';
 import api from '@/services/api';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import ErrorBanner from '@/components/common/ErrorBanner.vue';
+import MyStudiesCard from '@/components/research/MyStudiesCard.vue';
 import { useI18n } from 'vue-i18n';
 
 interface DashboardData {
@@ -227,6 +228,8 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <MyStudiesCard />
 
       <!-- Quick Actions -->
       <div class="bg-white rounded-lg shadow-md p-6">
