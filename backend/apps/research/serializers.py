@@ -1,0 +1,229 @@
+from django.contrib.gis.geos import Point
+from django.db import transaction
+from rest_framework import serializers
+
+from apps.cities.models import City
+from apps.cities.serializers import CityRefSerializer
+
+from .models import (
+    Campaign, ConsentForm, FieldEvidence, Instrument, InstrumentItem, LRSCredential, Study, StudyMember,
+)
+from .validation import validate_observation_form
+
+
+class StudyMemberSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source='user.email', read_only=True)
+    user_id = serializers.IntegerField(write_only=True, required=False)
+
+    class Meta:
+        model = StudyMember
+        fields = ['id', 'user_id', 'email', 'role', 'created_at']
+        read_only_fields = ['created_at']
+
+
+class StudySerializer(serializers.ModelSerializer):
+    """Team-facing shape. Never includes the pseudonym salt."""
+
+    cities = serializers.SlugRelatedField(slug_field='slug', many=True, queryset=City.objects.all())
+    cities_detail = CityRefSerializer(source='cities', many=True, read_only=True)
+    my_role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Study
+        fields = [
+            'id', 'title', 'research_question', 'description', 'cities', 'cities_detail', 'status',
+            'ethics_reference', 'starts_at', 'ends_at', 'join_code', 'my_role', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['join_code', 'created_at', 'updated_at']
+
+    def get_my_role(self, obj):
+        from .permissions import study_role
+        return study_role(self.context['request'].user, obj)
+
+    def validate_cities(self, value):
+        if not value:
+            raise serializers.ValidationError('A study covers at least one city.')
+        return value
+
+
+class ConsentFormSerializer(serializers.ModelSerializer):
+    is_locked = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = ConsentForm
+        fields = ['id', 'study', 'version', 'title', 'body', 'data_uses', 'allows_ai_processing',
+                  'is_locked', 'created_at']
+        read_only_fields = ['version', 'created_at']
+
+    def validate_data_uses(self, value):
+        if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+            raise serializers.ValidationError('Must be a list of non-empty strings.')
+        return value
+
+
+class InstrumentItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InstrumentItem
+        fields = ['id', 'order', 'code', 'item_type', 'prompt', 'options', 'scale', 'required', 'correct']
+
+    def validate(self, attrs):
+        item_type = attrs.get('item_type')
+        if item_type in (InstrumentItem.TYPE_SINGLE, InstrumentItem.TYPE_MULTIPLE):
+            options = attrs.get('options') or []
+            if not options or not all(isinstance(o, dict) and 'value' in o and 'label' in o for o in options):
+                raise serializers.ValidationError({'options': 'Choice items need [{value, label}] options.'})
+        if item_type == InstrumentItem.TYPE_LIKERT:
+            scale = attrs.get('scale') or {}
+            low, high = scale.get('min', 1), scale.get('max', 5)
+            if not (isinstance(low, int) and isinstance(high, int) and low < high <= 11):
+                raise serializers.ValidationError({'scale': 'Likert needs integer min < max (max ≤ 11).'})
+        return attrs
+
+
+class InstrumentSerializer(serializers.ModelSerializer):
+    """Team shape with nested items (replace-all on write, refused once the
+    instrument has responses — answers must stay comparable)."""
+
+    items = InstrumentItemSerializer(many=True, required=False)
+    is_locked = serializers.BooleanField(read_only=True)
+    response_count = serializers.IntegerField(source='responses.count', read_only=True)
+
+    class Meta:
+        model = Instrument
+        fields = ['id', 'study', 'code', 'title', 'instructions', 'kind', 'is_open', 'items',
+                  'is_locked', 'response_count', 'created_at', 'updated_at']
+        read_only_fields = ['created_at', 'updated_at']
+
+    def validate_items(self, items):
+        codes = [i['code'] for i in items]
+        if len(codes) != len(set(codes)):
+            raise serializers.ValidationError('Item codes must be unique.')
+        return items
+
+    def validate(self, attrs):
+        if self.instance is not None and 'study' in attrs and attrs['study'] != self.instance.study:
+            raise serializers.ValidationError({'study': 'An instrument cannot move to another study.'})
+        if self.instance is not None and 'items' in attrs and self.instance.is_locked:
+            raise serializers.ValidationError({'items': 'This instrument already has responses; create a new one.'})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        items = validated_data.pop('items', [])
+        instrument = Instrument.objects.create(**validated_data)
+        self._write_items(instrument, items)
+        return instrument
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        items = validated_data.pop('items', None)
+        instance = super().update(instance, validated_data)
+        if items is not None:
+            instance.items.all().delete()
+            self._write_items(instance, items)
+        return instance
+
+    @staticmethod
+    def _write_items(instrument, items):
+        for position, item in enumerate(items):
+            item.setdefault('order', position)
+            InstrumentItem.objects.create(instrument=instrument, **item)
+
+
+class InstrumentItemPublicSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InstrumentItem
+        fields = ['order', 'code', 'item_type', 'prompt', 'options', 'scale', 'required']
+
+
+class InstrumentPublicSerializer(serializers.ModelSerializer):
+    """Participant shape: no correct answers, no counts."""
+
+    items = InstrumentItemPublicSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Instrument
+        fields = ['id', 'code', 'title', 'instructions', 'kind', 'is_open', 'items']
+
+
+class CampaignSerializer(serializers.ModelSerializer):
+    city = serializers.SlugRelatedField(slug_field='slug', queryset=City.objects.all())
+    evidence_count = serializers.IntegerField(source='evidence.count', read_only=True)
+
+    class Meta:
+        model = Campaign
+        fields = ['id', 'study', 'city', 'title', 'question', 'instructions', 'parishes',
+                  'observation_form', 'status', 'starts_at', 'ends_at', 'evidence_count', 'created_at']
+        read_only_fields = ['created_at']
+
+    def validate_observation_form(self, value):
+        return validate_observation_form(value)
+
+    def validate(self, attrs):
+        study = attrs.get('study') or getattr(self.instance, 'study', None)
+        city = attrs.get('city') or getattr(self.instance, 'city', None)
+        if study is not None and city is not None and not study.cities.filter(pk=city.pk).exists():
+            raise serializers.ValidationError({'city': "The campaign's city must be one of the study's cities."})
+        parishes = attrs.get('parishes')
+        if parishes and city is not None and any(p.city_id != city.pk for p in parishes):
+            raise serializers.ValidationError({'parishes': "Parishes must belong to the campaign's city."})
+        return attrs
+
+
+class CampaignPublicSerializer(serializers.ModelSerializer):
+    city = serializers.SlugRelatedField(slug_field='slug', read_only=True)
+    accepting = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Campaign
+        fields = ['id', 'study', 'city', 'title', 'question', 'instructions', 'observation_form',
+                  'starts_at', 'ends_at', 'accepting']
+
+    def get_accepting(self, obj):
+        return obj.is_accepting()
+
+
+class _PointField(serializers.Field):
+    """{"lat": .., "lng": ..} <-> Point(lng, lat)."""
+
+    def to_representation(self, value):
+        return {'lat': value.y, 'lng': value.x} if value else None
+
+    def to_internal_value(self, data):
+        try:
+            lat, lng = float(data['lat']), float(data['lng'])
+        except (TypeError, KeyError, ValueError) as exc:
+            raise serializers.ValidationError('Expected {"lat": number, "lng": number}.') from exc
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise serializers.ValidationError('Coordinates out of range.')
+        return Point(lng, lat, srid=4326)
+
+
+class FieldEvidenceSerializer(serializers.ModelSerializer):
+    """Team shape: identified only by pseudonym."""
+
+    location = _PointField(required=False, allow_null=True)
+
+    class Meta:
+        model = FieldEvidence
+        fields = ['id', 'campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
+                  'observations', 'media', 'review_status', 'created_at']
+        read_only_fields = ['campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
+                            'observations', 'media', 'created_at']
+
+
+class FieldEvidenceSubmitSerializer(serializers.ModelSerializer):
+    location = _PointField(required=False, allow_null=True)
+
+    class Meta:
+        model = FieldEvidence
+        fields = ['id', 'campaign', 'location', 'location_accuracy_m', 'note', 'observations', 'media',
+                  'review_status', 'created_at']
+        read_only_fields = ['review_status', 'created_at']
+
+
+class LRSCredentialSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LRSCredential
+        fields = ['id', 'study', 'label', 'key', 'expires_at', 'revoked_at', 'last_used_at', 'created_at']
+        read_only_fields = ['key', 'revoked_at', 'last_used_at', 'created_at']

@@ -44,9 +44,22 @@ from apps.ai_services.usage_views import (
 )
 from apps.notifications.views import NotificationTemplateViewSet, UserNotificationViewSet
 from apps.contributions.views import MyContributionsViewSet
+from apps.research.views import (
+    CampaignViewSet, ConsentFormViewSet, FieldEvidenceViewSet, InstrumentViewSet, LRSCredentialViewSet,
+    OpenCampaignsView, ParticipationViewSet, StudyViewSet, XAPIAboutView, XAPIStatementsView,
+)
 
 # Create router for automatic URL routing
 router = DefaultRouter()
+
+# Research & data collection (V3 Fase 1A)
+router.register(r'research/studies', StudyViewSet, basename='research-study')
+router.register(r'research/consent-forms', ConsentFormViewSet, basename='research-consent-form')
+router.register(r'research/instruments', InstrumentViewSet, basename='research-instrument')
+router.register(r'research/campaigns', CampaignViewSet, basename='research-campaign')
+router.register(r'research/evidence', FieldEvidenceViewSet, basename='research-evidence')
+router.register(r'research/lrs-credentials', LRSCredentialViewSet, basename='research-lrs-credential')
+router.register(r'research/participation', ParticipationViewSet, basename='research-participation')
 
 # User endpoints
 router.register(r'users', UserViewSet, basename='user')
@@ -119,7 +132,12 @@ urlpatterns = [
     # Router URLs
     path('', include(router.urls)),
 
-    # AI assist endpoints (Ollama-backed)
+    # xAPI LRS (statements from the platform and from exported packages)
+    path('xapi/about', XAPIAboutView.as_view(), name='xapi-about'),
+    path('xapi/statements', XAPIStatementsView.as_view(), name='xapi-statements'),
+    path('research/open-campaigns/', OpenCampaignsView.as_view(), name='research-open-campaigns'),
+
+    # AI assist endpoints (provider configured in config/ai.yaml)
     path('ai/status/', AIStatusView.as_view(), name='ai-status'),
     path('ai/assist/contribution-draft/', ContributionDraftAssistView.as_view(), name='ai-contribution-draft'),
     path(

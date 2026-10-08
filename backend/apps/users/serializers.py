@@ -18,7 +18,7 @@ from apps.gamification.services import handle_registration, handle_profile_compl
 # cities.CityRole assignments (see apps.users.permissions). The curator/
 # moderator slugs stay blocked here anyway — defense in depth, and a profile
 # label must not misleadingly claim a governance role it doesn't grant.
-PRIVILEGED_ROLE_SLUGS = frozenset({"curator", "teacher", "moderator"})
+PRIVILEGED_ROLE_SLUGS = frozenset({"curator", "teacher", "moderator", "researcher"})
 
 
 def _reject_privileged_role(role, *, requesting_user=None):
