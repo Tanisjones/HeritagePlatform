@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useContributionsStore } from '@/stores/contributions'
 import ContributionStatusCard from '@/components/contributor/ContributionStatusCard.vue'
 import ContributionStatsCard from '@/components/contributor/ContributionStatsCard.vue'
+import OutboxPanel from '@/components/contribution/quick/OutboxPanel.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -69,6 +70,8 @@ onMounted(async () => {
     </div>
 
     <template v-else>
+      <!-- Fase 1: contributions still waiting on this device (offline / expired session) -->
+      <OutboxPanel />
       <ContributionStatsCard v-bind="stats" />
 
       <div class="flex items-end justify-between gap-3">

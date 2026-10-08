@@ -10,7 +10,8 @@ import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
  * LocationPickerMap — a single-point map on raw Leaflet, replacing the three
  * @vue-leaflet single-marker maps (contribution wizard, resource editor,
  * heritage detail) so the app has ONE Leaflet stack. In `readonly` mode it just
- * displays the marker; otherwise clicking the map moves the marker and emits the
+ * displays the marker; otherwise clicking the map (or, with `draggable`, dragging
+ * the pin) moves the marker and emits the
  * new coordinates as `update:latlng` ([lat, lng]).
  */
 const props = withDefaults(
@@ -20,8 +21,10 @@ const props = withDefaults(
     zoom?: number
     /** Display only — no click-to-set. */
     readonly?: boolean
+    /** Also let the user drag the pin (emits on drag end). Ignored when readonly. */
+    draggable?: boolean
   }>(),
-  { zoom: 13, readonly: false },
+  { zoom: 13, readonly: false, draggable: false },
 )
 
 const emit = defineEmits<{ 'update:latlng': [value: [number, number]] }>()
@@ -48,7 +51,15 @@ function init() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   }).addTo(map)
-  marker = L.marker(props.latlng, { icon: DefaultIcon }).addTo(map)
+  const canDrag = props.draggable && !props.readonly
+  marker = L.marker(props.latlng, { icon: DefaultIcon, draggable: canDrag, autoPan: canDrag }).addTo(map)
+
+  if (canDrag) {
+    marker.on('dragend', () => {
+      const p = marker!.getLatLng()
+      emit('update:latlng', [p.lat, p.lng])
+    })
+  }
 
   if (!props.readonly) {
     map.on('click', (e: L.LeafletMouseEvent) => {

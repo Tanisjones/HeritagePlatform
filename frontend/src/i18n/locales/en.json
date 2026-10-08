@@ -437,7 +437,14 @@
     }
   },
   "contribute": {
-    "title": "Contribute"
+    "title": "Contribute",
+    "modeQuick": "Quick mode",
+    "modeFull": "Full mode",
+    "toFull": "Switch to full mode",
+    "toQuick": "Back to quick mode",
+    "modeFullHint": "Every field, including the educational layer (IEEE-LOM) and PDF documents.",
+    "routePrompt": "Would you rather link several places into a tour?",
+    "routeLink": "Create a route"
   },
   "routesUi": {
     "createRouteTitle": "Create a cultural route",
@@ -688,8 +695,8 @@
       "cancelUpload": "Cancel upload",
       "hints": {
         "image": "JPG, PNG, WebP or GIF · max {max} MB · ideally ≥ 1200 px wide",
-        "audio": "MP3 or WAV · max {max} MB",
-        "video": "MP4 or WebM · max {max} MB",
+        "audio": "MP3, WAV, M4A, OGG or WebM · max {max} MB",
+        "video": "MP4, WebM or MOV · max {max} MB",
         "document": "PDF · max {max} MB"
       }
     },
@@ -814,6 +821,175 @@
       "intro": "We found similar items by title or proximity. Check them before continuing to avoid duplicates.",
       "view": "View item",
       "dismiss": "Not the same — dismiss"
+    },
+    "quick": {
+      "stepOf": "Step {current} of {total}",
+      "steps": {
+        "capture": "Capture",
+        "where": "Where?",
+        "what": "What is it?",
+        "review": "Review and send"
+      },
+      "next": "Next",
+      "back": "Back",
+      "submit": "Send contribution",
+      "submitting": "Sending…",
+      "capture": {
+        "intro": "Take a photo, record what people tell you or add a video. You can add several files.",
+        "photo": "Photo",
+        "photoHint": "Open the camera",
+        "gallery": "Gallery",
+        "galleryHint": "Pick photos",
+        "audio": "Record audio",
+        "audioHint": "Voice note or testimony",
+        "video": "Video",
+        "videoHint": "Record or pick a video",
+        "textOnly": "Text only",
+        "textOnlyHint": "No files: you describe it in step 3",
+        "textOnlySelected": "Text-only contribution. You can still add files if you like.",
+        "processing": "Preparing the images…",
+        "privacyNote": "Photos are scaled down to 2000 px on your phone before uploading (saving data) and their EXIF metadata is removed, including the camera's GPS location.",
+        "listLabel": "Added files ({count})",
+        "remove": "Remove {name}",
+        "kinds": {
+          "image": "Photo",
+          "audio": "Audio",
+          "video": "Video"
+        },
+        "limit": "At most {max} files per contribution.",
+        "tooLarge": "“{name}” exceeds the {max} MB limit.",
+        "added": "1 file added | {count} files added",
+        "removed": "File removed."
+      },
+      "audio": {
+        "title": "Recorder",
+        "start": "Start recording",
+        "stop": "Stop",
+        "rerecord": "Record again",
+        "use": "Add recording",
+        "close": "Close recorder",
+        "idle": "Press “Start recording” when you are ready.",
+        "requesting": "Asking for microphone access…",
+        "recording": "Recording… {time}",
+        "recorded": "Recording ready ({time}). Listen to it before adding it.",
+        "unsupported": "This browser can't record audio. You can upload an audio file from full mode.",
+        "errors": {
+          "denied": "We don't have permission to use the microphone. Enable it in your browser settings.",
+          "noMic": "No microphone was found.",
+          "empty": "The recording is empty. Please try again.",
+          "failed": "The recording failed. Please try again."
+        }
+      },
+      "where": {
+        "locating": "Finding your location…",
+        "located": "Location found (accuracy ±{meters} m).",
+        "lowAccuracy": "Accuracy is low: drag the pin or tap the map to adjust it.",
+        "failed": "We couldn't get your location. Tap the map or drag the pin to the place.",
+        "unsupported": "This device doesn't provide a location. Tap the map or drag the pin to the place.",
+        "relocate": "Use my location",
+        "mapLabel": "Location on the map",
+        "mapHint": "Drag the pin or tap the map to put it on the exact spot.",
+        "coordinates": "Coordinates: {lat}, {lng}",
+        "parish": "Parish",
+        "selectParish": "Choose the parish",
+        "parishGuessed": "Suggested from the location. Change it if it's wrong.",
+        "address": "Address or landmark (optional)",
+        "addressPlaceholder": "e.g. opposite Maldonado park"
+      },
+      "what": {
+        "title": "Title",
+        "titlePlaceholder": "e.g. La Merced market mural",
+        "description": "Description",
+        "descriptionPlaceholder": "What is it, what's its story, why does it matter?",
+        "type": "Heritage type",
+        "selectType": "Choose the type",
+        "category": "Category",
+        "selectCategory": "Choose the category",
+        "suggestCategory": "Suggest another category (optional)",
+        "suggestCategoryPlaceholder": "e.g. Industrial heritage",
+        "moreDetails": "More details (optional)",
+        "suggestText": "Suggest with AI",
+        "suggestDetails": "Suggest details with AI",
+        "suggesting": "Thinking…",
+        "suggestHint": "The AI proposes; you decide what to accept."
+      },
+      "ai": {
+        "title": "AI proposal",
+        "current": "Now",
+        "suggested": "Proposed",
+        "empty": "(empty)",
+        "accept": "Accept",
+        "discard": "Discard",
+        "acceptAll": "Accept all",
+        "discardAll": "Discard all",
+        "nothing": "The AI has nothing different to propose.",
+        "announce": "The AI proposes 1 change. Review it. | The AI proposes {count} changes. Review them.",
+        "fields": {
+          "title": "Title",
+          "description": "Description",
+          "historical_period": "Historical period",
+          "external_registry_url": "External registry",
+          "tags": "Tags (added)"
+        }
+      },
+      "review": {
+        "intro": "Check your contribution before sending it.",
+        "media": "Files",
+        "noMedia": "No files (text only)",
+        "location": "Location",
+        "parish": "Parish",
+        "classification": "Type / category",
+        "details": "More details",
+        "edit": "Change",
+        "editStep": "Change: {step}",
+        "uploading": "Uploading file {index} of {total}… {percent}%",
+        "posting": "Sending the contribution…",
+        "offlineNote": "You are offline: the contribution will be saved on this device and sent automatically when you are back online."
+      },
+      "success": {
+        "title": "Contribution sent!",
+        "message": "Thank you. The city's curators will review it soon; we'll let you know when it's published.",
+        "queuedTitle": "Saved on this device",
+        "queuedMessage": "There's no connection right now. Your contribution is “Pending to send” and will be sent automatically when you're back online (don't sign out).",
+        "authTitle": "Sign in to finish sending it",
+        "authMessage": "Your session has expired. The contribution is saved on this device and will be sent as soon as you sign in again.",
+        "login": "Sign in",
+        "myContributions": "View my contributions",
+        "another": "Make another contribution"
+      },
+      "errors": {
+        "needCapture": "Add at least one photo, audio or video, or choose “Text only”.",
+        "stillRecording": "Stop the recording before continuing.",
+        "stillProcessing": "Wait until the images are ready.",
+        "needLocation": "Place the pin on the map.",
+        "needParish": "Choose the parish.",
+        "needTitle": "Write a title.",
+        "needDescription": "Write a description.",
+        "needType": "Choose the heritage type.",
+        "needCategory": "Choose a category.",
+        "submitFailed": "It couldn't be sent: {message}",
+        "generic": "The contribution couldn't be sent. Please try again."
+      }
+    },
+    "outbox": {
+      "title": "Pending to send",
+      "banner": "You have 1 contribution pending to send on this device. | You have {count} contributions pending to send on this device.",
+      "retry": "Send now",
+      "sending": "Sending…",
+      "discard": "Discard",
+      "discardConfirm": "Discard “{title}”? It will be deleted from this device and can't be recovered.",
+      "status": {
+        "pending": "Pending",
+        "sending": "Sending",
+        "needs_auth": "Sign-in required",
+        "failed": "Rejected"
+      },
+      "needsAuth": "Your session has expired: sign in and they'll be sent automatically.",
+      "offline": "Offline. They'll be sent automatically when you're back online.",
+      "sent": "1 pending contribution was sent. | {count} pending contributions were sent.",
+      "untitled": "(untitled)",
+      "files": "no files | 1 file | {count} files",
+      "notPersistent": "This browser can't store data: if you close the tab, they'll be lost."
     }
   },
   "contributePage": {

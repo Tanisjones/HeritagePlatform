@@ -153,8 +153,16 @@ class MediaFile(models.Model):
     file = models.FileField(
         _('file'),
         upload_to='heritage/%Y/%m/',
+        # Phone capture (Fase 1): MediaRecorder emits audio/webm (Chrome,
+        # Firefox), audio/mp4 (Safari → .m4a) or audio/ogg; iPhone cameras record
+        # .mov. Keep this list the union of _EXTENSIONS_BY_TYPE below.
         validators=[FileExtensionValidator(
-            allowed_extensions=['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp3', 'wav', 'mp4', 'webm', 'pdf', 'txt', 'html']
+            allowed_extensions=[
+                'jpg', 'jpeg', 'png', 'gif', 'webp',
+                'mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus',
+                'mp4', 'webm', 'mov',
+                'pdf', 'txt', 'html',
+            ]
         )],
         null=True,
         blank=True
@@ -203,8 +211,10 @@ class MediaFile(models.Model):
 
     _EXTENSIONS_BY_TYPE = {
         'image': {'jpg', 'jpeg', 'png', 'gif', 'webp'},
-        'audio': {'mp3', 'wav'},
-        'video': {'mp4', 'webm'},
+        # webm/mp4 double as audio containers: that is what MediaRecorder
+        # produces for an in-browser voice recording.
+        'audio': {'mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'webm', 'mp4'},
+        'video': {'mp4', 'webm', 'mov'},
         # Text is represented as a document with mime_type text/plain for now.
         'document': {'pdf', 'txt', 'html'},
     }

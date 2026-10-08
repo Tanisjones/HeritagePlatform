@@ -15,13 +15,14 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useCityStore } from '@/stores/city';
 import { useCityPath } from '@/composables/useCityPath';
 import type { HeritageItem, HeritageItemContribution, Parish, HeritageType, HeritageCategory } from '@/types/heritage';
-import api, { aiService } from '@/services/api';
+import api, { aiService, ALL_CITIES } from '@/services/api';
 import { useAIAvailability } from '@/services/aiAvailability'
 import { useAiError } from '@/composables/useAiError';
 import { useDurationValidation } from '@/composables/useDurationValidation';
 import { useGeolocation } from '@/composables/useGeolocation';
 import { useToast } from '@/composables/useDialogs';
 import { useFileUpload } from '@/composables/useFileUpload';
+import { postContribution, useOutboxStore } from '@/stores/outbox';
 import { LOM_RESOURCE_TYPES, LOM_DIFFICULTIES, LOM_CONTEXTS } from '@/constants/lomVocab';
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
@@ -68,6 +69,12 @@ type ContributionResourceType = 'image' | 'audio' | 'video' | 'document' | 'text
 const resourceType = ref<ContributionResourceType>('text');
 
 const cityStore = useCityStore();
+// The contribution's city, sent explicitly (?city=) so an outbox replay from
+// another page still files it here.
+const contributionCity = (): string | null => {
+  const slug = cityStore.activeCitySlug;
+  return slug && slug !== ALL_CITIES ? slug : null;
+};
 // Default new-contribution point: the active city's center (Riobamba fallback).
 const cityDefaultLngLat = (): [number, number] => {
   const c = cityStore.activeCity?.center?.coordinates;
@@ -489,19 +496,13 @@ const handleFileUpload = (event: Event) => {
   step1Error.value = '';
 };
 
-// True only when a service worker controls this page AND the API shares the
-// page's origin — the two conditions under which the SW can intercept the
-// contribution POST and queue it for background sync.
-const canServiceWorkerQueueContribution = (): boolean => {
-  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return false;
-  const base = api.defaults?.baseURL || import.meta.env.VITE_API_BASE_URL || '';
-  try {
-    // Relative base (e.g. "/api/v1") resolves against the page origin → same-origin.
-    return new URL(base, window.location.origin).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-};
+// Offline / network failure on submit → the device outbox (stores/outbox.ts),
+// the same mechanism the quick flow uses. In this wizard the resource was
+// already uploaded on the way in, so the entry carries media ids, not files.
+const outbox = useOutboxStore();
+const isNetworkFailure = (error: unknown): boolean =>
+  !(error as { response?: unknown })?.response &&
+  (error as { code?: string })?.code !== 'ERR_CANCELED';
 
 // Build the educational sub-payload, dropping empty values so the backend only
 // receives fields the contributor actually set (avoids failing enum validation
@@ -545,7 +546,7 @@ const submitContribution = async () => {
       }
     }
 
-    await api.post('/contributions/', buildPayload());
+    await postContribution(buildPayload(), contributionCity());
 
     queuedOffline.value = false;
     draftSaved.value = false;
@@ -554,18 +555,31 @@ const submitContribution = async () => {
   } catch (error) {
     console.error('Error submitting contribution:', error);
 
-    // The service worker only enqueues the POST for background sync if it is
-    // actually controlling this page AND the API is same-origin (a SW only
-    // intercepts requests within its own origin). Only then can we honestly
-    // tell the user the submission is queued; otherwise the POST is lost and we
-    // must surface a real error instead of a false success.
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    if (offline && canServiceWorkerQueueContribution()) {
-      queuedOffline.value = true;
-      draftSaved.value = false;
-      submittedSuccess.value = true;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    // No response at all = offline / network drop: keep the work on the device
+    // and let the outbox send it when the connection (or the session) is back.
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (isNetworkFailure(error) || status === 401) {
+      try {
+        await outbox.enqueue({
+          fields: buildPayload(),
+          mediaIds: {
+            images: contribution.images ?? [],
+            audio: contribution.audio ?? [],
+            video: contribution.video ?? [],
+            documents: contribution.documents ?? [],
+          },
+          citySlug: contributionCity(),
+          status: status === 401 ? 'needs_auth' : 'pending',
+          lastError: status === 401 ? 'auth' : 'network',
+        });
+        queuedOffline.value = true;
+        draftSaved.value = false;
+        submittedSuccess.value = true;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      } catch (queueError) {
+        console.error('Could not store the contribution on this device:', queueError);
+      }
     }
 
     toast.error(t('contribution.actions.error'));

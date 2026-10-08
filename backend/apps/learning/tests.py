@@ -226,4 +226,7 @@ class LearningTrackingTest(LearningTestBase):
         self.assertEqual(verbs, ['answered', 'attempted', 'completed'])
         completed = XAPIStatement.objects.get(verb__endswith='/completed')
         self.assertEqual(completed.raw['result']['score']['raw'], 2.0)
-        self.assertNotIn(str(self.learner.id), json.dumps(completed.raw['actor']))
+        # The actor is exactly the study pseudonym — no user id, no e-mail.
+        self.assertEqual(completed.raw['actor']['account']['name'],
+                         user_pseudonym(self.study, self.learner.id))
+        self.assertNotIn(self.learner.email, json.dumps(completed.raw))

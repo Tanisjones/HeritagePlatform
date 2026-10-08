@@ -557,3 +557,71 @@ class StructuredDatingTest(TestCase):
         self.assertFalse(S(data={'date_start': 1900, 'date_end': 1800}).is_valid())
         self.assertFalse(S(data={'date_end': 1800}).is_valid())
         self.assertTrue(S(data={'date_start': -200, 'date_end': 100}).is_valid())
+
+
+class PhoneCaptureMediaTest(TestCase):
+    """Fase 1 — the mobile contribution flow uploads several files straight
+    from the phone (camera photos, an in-browser voice recording, a video) and
+    links them all to one contribution through the existing M2M id lists."""
+
+    def setUp(self):
+        self.city = make_city()
+        self.client = APIClient()
+        self.user = User.objects.create_user(email='phone@example.com', password='pw')
+        self.client.force_authenticate(user=self.user)
+        self.type = HeritageType.objects.create(name='Tangible', slug='tangible')
+        self.category = HeritageCategory.objects.create(name='Architecture', slug='architecture')
+        self._media_root = tempfile.TemporaryDirectory()
+        self.addCleanup(self._media_root.cleanup)
+        from django.test import override_settings
+        override = override_settings(MEDIA_ROOT=self._media_root.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def _upload(self, name, file_type, content_type):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        upload = SimpleUploadedFile(name, b'\x00' * 64, content_type=content_type)
+        return self.client.post(
+            '/api/v1/media/', {'file': upload, 'file_type': file_type}, format='multipart'
+        )
+
+    def test_recorder_and_phone_formats_are_accepted(self):
+        for name, file_type, ctype in [
+            ('voz.webm', 'audio', 'audio/webm'),   # Chrome / Firefox MediaRecorder
+            ('voz.m4a', 'audio', 'audio/mp4'),     # Safari MediaRecorder
+            ('voz.ogg', 'audio', 'audio/ogg'),     # older Firefox
+            ('clip.mov', 'video', 'video/quicktime'),  # iPhone camera
+        ]:
+            with self.subTest(name=name):
+                resp = self._upload(name, file_type, ctype)
+                self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
+
+    def test_type_extension_mismatch_still_rejected(self):
+        with self.assertRaises(ValidationError):
+            MediaFile.objects.create(file='clip.mov', file_type='audio', uploaded_by=self.user)
+        with self.assertRaises(ValidationError):
+            MediaFile.objects.create(file='voz.ogg', file_type='image', uploaded_by=self.user)
+
+    def test_contribution_links_several_media_of_each_kind(self):
+        img_ids = [MediaFile.objects.create(file=f'p{i}.jpg', file_type='image').id for i in range(3)]
+        audio_id = MediaFile.objects.create(file='voz.webm', file_type='audio').id
+        payload = {
+            'title': 'Mural del mercado',
+            'description': 'Tres fotos y una nota de voz.',
+            'heritage_type': self.type.id,
+            'heritage_category': self.category.id,
+            'location': {'type': 'Point', 'coordinates': [-78.65, -1.67]},
+            'images': [str(i) for i in img_ids],
+            'audio': [str(audio_id)],
+        }
+        resp = self.client.post(
+            f'/api/v1/contributions/?city={self.city.slug}', payload, format='json'
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
+        item = HeritageItem.objects.get(title='Mural del mercado')
+        self.assertEqual(item.images.count(), 3)
+        self.assertEqual(item.audio.count(), 1)
+        self.assertEqual(item.city_id, self.city.id)
+        self.assertEqual(item.status, 'pending')
+        # The server derives the LOM layer when the flow sends none.
+        self.assertEqual(item.lom_general.educational.learning_resource_type, 'image')
