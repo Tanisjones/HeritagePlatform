@@ -194,6 +194,18 @@ class ParishCityCoherenceMixin:
         return attrs
 
 
+class ClientUUIDMixin:
+    """`client_uuid` (declared optional on each serializer) is unique per
+    contributor through a DB constraint, handled idempotently in
+    ContributionViewSet.create — not by DRF's auto unique-together
+    validator, which would require it and can't see the server-assigned
+    contributor anyway."""
+
+    def get_unique_together_validators(self):
+        return [v for v in super().get_unique_together_validators()
+                if 'client_uuid' not in getattr(v, 'fields', ())]
+
+
 class DatingValidationMixin:
     """date_end can't precede date_start, and an end needs a start."""
 
@@ -212,11 +224,12 @@ class DatingValidationMixin:
         return attrs
 
 
-class HeritageItemCreateUpdateSerializer(DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemCreateUpdateSerializer(ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer for creating and updating heritage items.
     Handles GeoJSON geometry fields.
     """
+    client_uuid = serializers.UUIDField(required=False, allow_null=True)
     location = GeometryField()
     tags = TagListField(required=False)
     # Server-assigned from the request city context (see perform_create) —
@@ -236,7 +249,7 @@ class HeritageItemCreateUpdateSerializer(DatingValidationMixin, ParishCityCohere
         ]
 
 
-class HeritageItemContributionSerializer(DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemContributionSerializer(ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer used by the contribution wizard.
     Simplifies the creation process for end-users.
@@ -253,6 +266,7 @@ class HeritageItemContributionSerializer(DatingValidationMixin, ParishCityCohere
     city's curators when none of the curated categories fits. Both are
     write-only wizard inputs consumed by the view, never model fields.
     """
+    client_uuid = serializers.UUIDField(required=False, allow_null=True)
     location = GeometryField()
     educational = LOMEducationalSerializer(required=False, write_only=True)
     tags = TagListField(required=False)

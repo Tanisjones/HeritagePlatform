@@ -1,9 +1,11 @@
+import secrets
+import uuid
 from datetime import timedelta
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Exists, Max, OuterRef, Q
 from django.db.models.functions import TruncDate
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
@@ -12,7 +14,7 @@ from django.utils.dateparse import parse_datetime
 from django.utils.http import content_disposition_header
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -21,12 +23,16 @@ from apps.cities.request import get_request_city
 
 from . import xapi_profile
 from .authentication import LRSBasicAuthentication, issue_credential
-from .consent import consenting_studies, user_has_active_consent
+from .consent import active_consents, included_pseudonyms, participations, user_has_active_consent
 from .export import build_study_export
-from .lrs import MAX_STATEMENTS_PER_REQUEST, StatementError, ingest_from_package, ingest_from_user
+from .files import attach_uploads, verify as verify_file_token
+from .lrs import (
+    MAX_STATEMENTS_PER_REQUEST, StatementConflict, StatementError, ingest_from_package, ingest_from_user,
+    package_consent, token_hash,
+)
 from .models import (
-    Campaign, ConsentForm, ConsentRecord, DataExportLog, FieldEvidence, Instrument, InstrumentResponse,
-    LRSCredential, Study, StudyMember, XAPIStatement,
+    Campaign, ConsentForm, ConsentRecord, DataExportLog, EvidenceFile, FieldEvidence, Instrument,
+    InstrumentResponse, LRSCredential, Study, StudyMember, XAPIStatement,
 )
 from .permissions import ALL_ROLES, DATA_ROLES, IsResearcher, has_study_role
 from .pseudonyms import actor_pseudonym, user_pseudonym
@@ -38,6 +44,11 @@ from .serializers import (
 from .validation import validate_instrument_answers, validate_observations
 
 User = get_user_model()
+
+
+def active_consents_q():
+    """Consent records that count (for Exists subqueries)."""
+    return ConsentRecord.objects.filter(revoked_at__isnull=True).exclude(credential__quarantined=True)
 
 
 def member_studies(user):
@@ -127,7 +138,9 @@ class StudyViewSet(viewsets.ModelViewSet):
         )
         return Response({
             'participants': {
-                'active': records.filter(revoked_at__isnull=True).values('pseudonym').distinct().count(),
+                'active': active_consents(study).values('pseudonym').distinct().count(),
+                'quarantined': records.filter(revoked_at__isnull=True, credential__quarantined=True)
+                .values('pseudonym').distinct().count(),
                 'revoked': records.filter(revoked_at__isnull=False).values('pseudonym').distinct().count(),
                 'by_source': list(
                     records.filter(revoked_at__isnull=True).values('source').annotate(n=Count('id'))
@@ -147,7 +160,7 @@ class StudyViewSet(viewsets.ModelViewSet):
                 )
             ],
             'statements': {
-                'total': study.statements.filter(voided=False).count(),
+                'total': study.statements.filter(voided=False).exclude(credential__quarantined=True).count(),
                 'last': study.statements.aggregate(last=Max('stored'))['last'],
                 'per_day': [{'day': row['day'], 'n': row['n']} for row in per_day],
             },
@@ -260,6 +273,19 @@ class LRSCredentialViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, views
         return Response(data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
+    def quarantine(self, request, pk=None):
+        """{quarantined: true|false} — keep a package's data out of every read
+        and export (e.g. suspected forged participants), reversibly."""
+        credential = self.get_object()
+        require_study_role(request.user, credential.study, DATA_ROLES)
+        value = request.data.get('quarantined')
+        if not isinstance(value, bool):
+            raise ValidationError({'quarantined': 'true or false.'})
+        credential.quarantined = value
+        credential.save(update_fields=['quarantined'])
+        return Response(LRSCredentialSerializer(credential).data)
+
+    @action(detail=True, methods=['post'])
     def revoke(self, request, pk=None):
         credential = self.get_object()
         require_study_role(request.user, credential.study, DATA_ROLES)
@@ -277,11 +303,15 @@ class FieldEvidenceViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixin
 
     def get_queryset(self):
         user = self.request.user
-        qs = FieldEvidence.objects.select_related('campaign__study').prefetch_related('media')
+        qs = FieldEvidence.objects.select_related('campaign__study').prefetch_related('files')
         if self.request.query_params.get('mine') in ('1', 'true') or self.action == 'create':
             qs = qs.filter(user=user)
         else:
-            qs = qs.filter(campaign__study__in=member_studies(user))
+            # The team only sees evidence of participants whose consent still
+            # counts (withdrawn or quarantined → out of every read).
+            qs = qs.filter(campaign__study__in=member_studies(user)).filter(Exists(
+                active_consents_q().filter(study=OuterRef('campaign__study'), pseudonym=OuterRef('pseudonym'))
+            ))
         campaign = self.request.query_params.get('campaign')
         return qs.filter(campaign_id=campaign) if campaign else qs
 
@@ -301,16 +331,18 @@ class FieldEvidenceViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixin
         if any(m.uploaded_by_id != user.id for m in media):
             raise ValidationError({'media': 'You can only attach your own uploads.'})
         observations = validate_observations(campaign, serializer.validated_data.get('observations', {}))
-        serializer.save(
-            user=user, city=campaign.city, observations=observations,
-            pseudonym=user_pseudonym(campaign.study, user.id),
-        )
+        media = serializer.validated_data.pop('media', [])
+        with transaction.atomic():
+            evidence = serializer.save(
+                user=user, city=campaign.city, observations=observations,
+                pseudonym=user_pseudonym(campaign.study, user.id),
+            )
+            # Out of the public media library, into private storage.
+            attach_uploads(evidence, media)
 
     @action(detail=True, methods=['post'])
     def review(self, request, pk=None):
-        evidence = get_object_or_404(
-            FieldEvidence.objects.filter(campaign__study__in=member_studies(request.user)), pk=pk,
-        )
+        evidence = get_object_or_404(self.get_queryset(), pk=pk)
         require_study_role(request.user, evidence.campaign.study, ALL_ROLES)
         decision = request.data.get('review_status')
         if decision not in (FieldEvidence.REVIEW_ACCEPTED, FieldEvidence.REVIEW_REJECTED,
@@ -319,7 +351,7 @@ class FieldEvidenceViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixin
         evidence.review_status = decision
         evidence.reviewed_by = request.user
         evidence.save(update_fields=['review_status', 'reviewed_by'])
-        return Response(FieldEvidenceSerializer(evidence).data)
+        return Response(FieldEvidenceSerializer(evidence, context={'request': request}).data)
 
 
 # ---------------------------------------------------------------------------
@@ -354,13 +386,14 @@ def _public_study(study, user):
         },
         'my_consent': consent,
         'needs_reconsent': bool(consent and form and consent['version'] < form.version),
+        # A closed study shows only how to withdraw: nothing left to answer.
         'instruments': [
             {'id': str(i.id), 'title': i.title, 'kind': i.kind, 'answered': i.id in answered}
             for i in study.instruments.filter(is_open=True)
-        ] if consent else [],
+        ] if consent and study.is_collecting else [],
         'campaigns': CampaignPublicSerializer(
             study.campaigns.filter(status=Campaign.STATUS_OPEN), many=True,
-        ).data if consent else [],
+        ).data if consent and study.is_collecting else [],
     }
 
 
@@ -368,6 +401,8 @@ class ParticipationViewSet(viewsets.ViewSet):
     """/research/participation/… — join by code, consent, revoke, my studies."""
 
     permission_classes = [permissions.IsAuthenticated]
+    # Set per action (join) — ScopedRateThrottle skips views without a scope.
+    throttle_scope = None
 
     def get_permissions(self):
         # The study landing (what it is about, the consent text) is readable
@@ -379,17 +414,19 @@ class ParticipationViewSet(viewsets.ViewSet):
     def _active_study(self, pk):
         return get_object_or_404(Study.objects.prefetch_related('cities'), pk=pk, status=Study.STATUS_ACTIVE)
 
-    @action(detail=False, methods=['get'], url_path=r'join/(?P<code>[A-Za-z0-9]+)')
+    @action(detail=False, methods=['get'], url_path=r'join/(?P<code>[A-Za-z0-9]+)', throttle_scope='research_join')
     def join(self, request, code=None):
-        study = get_object_or_404(Study, join_code=code.upper(), status=Study.STATUS_ACTIVE)
+        # Closed studies stay readable so participants can still withdraw.
+        study = get_object_or_404(
+            Study, join_code=code.upper(), status__in=(Study.STATUS_ACTIVE, Study.STATUS_CLOSED),
+        )
         return Response(_public_study(study, request.user))
 
     @action(detail=False, methods=['get'])
     def mine(self, request):
-        """Studies I take part in (active consent) — also what the SPA's
-        learning tracker checks before sending any statement."""
-        studies = consenting_studies(request.user)
-        return Response([_public_study(s, request.user) for s in studies])
+        """Studies I take part in (active consent), active or closed — the
+        SPA's learning tracker only reports for the active ones."""
+        return Response([_public_study(s, request.user) for s in participations(request.user)])
 
     @action(detail=True, methods=['post'])
     def consent(self, request, pk=None):
@@ -427,7 +464,15 @@ class ParticipationViewSet(viewsets.ViewSet):
             if request.data.get('delete_data') is True:
                 deleted['statements'] = XAPIStatement.objects.filter(study=study, pseudonym=pseudonym).delete()[0]
                 deleted['responses'] = InstrumentResponse.objects.filter(instrument__study=study, pseudonym=pseudonym).delete()[0]
-                deleted['evidence'] = FieldEvidence.objects.filter(campaign__study=study, pseudonym=pseudonym).delete()[0]
+                evidence = FieldEvidence.objects.filter(campaign__study=study, pseudonym=pseudonym)
+                # Legacy evidence may still reference public MediaFiles: erase
+                # them too (bytes included) — never leave them orphaned/public.
+                for item in evidence.prefetch_related('media'):
+                    for media in item.media.all():
+                        media.file.delete(save=False)
+                        media.delete()
+                deleted['evidence'] = evidence.count()
+                evidence.delete()  # cascades to EvidenceFile, whose signal removes the bytes
         return Response({'revoked': True, 'deleted': deleted})
 
     @action(detail=False, methods=['get', 'post'], url_path=r'instruments/(?P<instrument_id>[0-9a-f-]+)')
@@ -475,9 +520,26 @@ class OpenCampaignsView(APIView):
 # xAPI (LRS)
 # ---------------------------------------------------------------------------
 
+# Whole request body; statements are capped individually too (lrs.py).
+MAX_XAPI_BODY_BYTES = 1024 * 1024
+
+
 class _XAPIView(APIView):
     authentication_classes = [LRSBasicAuthentication, JWTAuthentication]
     permission_classes = [permissions.AllowAny]  # checked per method below
+    throttle_scope = 'xapi'
+    require_version_header = True
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.require_version_header and not request.META.get('HTTP_X_EXPERIENCE_API_VERSION'):
+            raise ValidationError({'detail': 'X-Experience-API-Version header required.'})
+        try:
+            length = int(request.META.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            length = 0
+        if length > MAX_XAPI_BODY_BYTES:
+            raise PayloadTooLarge()
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -485,8 +547,14 @@ class _XAPIView(APIView):
         return response
 
 
+class PayloadTooLarge(APIException):
+    status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    default_detail = 'Request body too large.'
+
+
 class XAPIAboutView(_XAPIView):
     authentication_classes = []
+    require_version_header = False
 
     def get(self, request):
         return Response({'version': [xapi_profile.XAPI_VERSION]})
@@ -494,10 +562,16 @@ class XAPIAboutView(_XAPIView):
 
 class XAPIConsentView(_XAPIView):
     """POST /xapi/consent — the consent screen inside an exported "LMS +
-    study" package. LRS credential only; the LMS actor is pseudonymised like
-    in statements. {actor, version, adult_confirmed: true} records consent to
-    that version; {actor, revoke: true} withdraws it (and its data stays out
-    of every export)."""
+    study" package (LRS credential only; the LMS actor is pseudonymised).
+
+    The credential ships inside the package, so it can't prove who is
+    asking. Accepting returns a per-participant token, kept in the learner's
+    LMS state; revoking, re-consenting and reporting as that learner require
+    it. {actor, version, adult_confirmed: true} → 201 {participant_token};
+    {actor, participant_token, revoke: true} → withdraws.
+    """
+
+    throttle_scope = 'xapi_consent'
 
     def post(self, request):
         credential = request.auth
@@ -507,7 +581,11 @@ class XAPIConsentView(_XAPIView):
         pseudonym = actor_pseudonym(study, request.data.get('actor'))
         if pseudonym is None:
             raise ValidationError({'actor': 'An identifiable xAPI agent is required.'})
+        token = request.data.get('participant_token')
         if request.data.get('revoke') is True:
+            record = package_consent(study, pseudonym, token)
+            if record is None:
+                raise PermissionDenied('Unknown participant token.')
             ConsentRecord.objects.filter(study=study, pseudonym=pseudonym, revoked_at__isnull=True).update(
                 revoked_at=timezone.now())
             return Response({'revoked': True})
@@ -515,15 +593,26 @@ class XAPIConsentView(_XAPIView):
             raise ValidationError('The study is not collecting data.')
         if request.data.get('adult_confirmed') is not True:
             raise ValidationError({'adult_confirmed': 'Only adults can take part in studies.'})
-        form = study.consent_forms.filter(version=request.data.get('version')).first()
-        if form is None:
-            raise ValidationError({'version': 'Unknown consent version.'})
+        form = study.current_consent_form()
+        if form is None or request.data.get('version') != form.version:
+            # The package embeds an older text than the one in force.
+            return Response({'detail': 'The consent text changed: export the package again.',
+                             'code': 'consent_version_outdated'}, status=status.HTTP_409_CONFLICT)
+        existing = ConsentRecord.objects.filter(study=study, pseudonym=pseudonym, revoked_at__isnull=True).first()
+        if existing is not None and existing.participant_token_hash and token_hash(token or '') != existing.participant_token_hash:
+            # Someone already consented as this learner; only their session
+            # (with its token) may re-confirm.
+            return Response({'detail': 'This learner already takes part.', 'code': 'already_participating'},
+                            status=status.HTTP_409_CONFLICT)
+        new_token = token if existing is not None and token else secrets.token_urlsafe(24)
         ConsentRecord.objects.update_or_create(
             consent_form=form, pseudonym=pseudonym,
-            defaults={'study': study, 'user': None, 'adult_confirmed': True,
+            defaults={'study': study, 'user': None, 'adult_confirmed': True, 'credential': credential,
+                      'participant_token_hash': token_hash(new_token),
                       'source': ConsentRecord.SOURCE_PACKAGE, 'accepted_at': timezone.now(), 'revoked_at': None},
         )
-        return Response({'accepted': True, 'version': form.version}, status=status.HTTP_201_CREATED)
+        return Response({'accepted': True, 'version': form.version, 'participant_token': new_token},
+                        status=status.HTTP_201_CREATED)
 
 
 class XAPIStatementsView(_XAPIView):
@@ -535,11 +624,14 @@ class XAPIStatementsView(_XAPIView):
             raise ValidationError(f'At most {MAX_STATEMENTS_PER_REQUEST} statements per request.')
         try:
             if isinstance(request.auth, LRSCredential):
-                stored, discarded = ingest_from_package(statements, request.auth)
+                token = request.META.get(xapi_profile.PARTICIPANT_TOKEN_HEADER, '')
+                stored, discarded = ingest_from_package(statements, request.auth, token)
             elif request.user and request.user.is_authenticated:
                 stored, discarded = ingest_from_user(statements, request.user, city=get_request_city(request))
             else:
                 return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        except StatementConflict as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
         except StatementError as exc:
             raise ValidationError({'statement': str(exc)}) from exc
         response = Response([str(i) for i in stored], status=status.HTTP_200_OK)
@@ -569,10 +661,19 @@ class XAPIStatementsView(_XAPIView):
         user = request.user
         if isinstance(request.auth, LRSCredential) or not (user and user.is_authenticated):
             raise PermissionDenied('Reading statements is for the study team.')
-        study = get_object_or_404(Study, pk=request.query_params.get('study'))
-        require_study_role(user, study, DATA_ROLES)
-        qs = study.statements.filter(voided=False)
         params = request.query_params
+        for key in ('study', 'registration'):
+            if params.get(key):
+                try:
+                    uuid.UUID(params[key])
+                except ValueError as exc:
+                    raise ValidationError({key: 'UUID expected.'}) from exc
+        study = get_object_or_404(Study, pk=params.get('study'))
+        require_study_role(user, study, DATA_ROLES)
+        # Same inclusion rule as the export: withdrawn or quarantined data is
+        # never served.
+        qs = (study.statements.filter(voided=False, pseudonym__in=included_pseudonyms(study))
+              .exclude(credential__quarantined=True))
         if params.get('verb'):
             qs = qs.filter(verb=params['verb'])
         if params.get('activity'):
@@ -595,5 +696,33 @@ class XAPIStatementsView(_XAPIView):
         more = ''
         if len(rows) > limit:
             rows = rows[:limit]
-            more = f"{request.path}?study={study.pk}&before={quote(rows[-1].stored.isoformat())}&limit={limit}"
+            # The cursor keeps every filter of this query.
+            kept = {k: v for k, v in params.items() if k not in ('before', 'limit')}
+            kept.update(before=rows[-1].stored.isoformat(), limit=limit)
+            more = f'{request.path}?{urlencode(kept)}'
+        # A raw read is an export too: audited like the ZIP.
+        DataExportLog.objects.create(study=study, user=user, contents={
+            'kind': 'lrs_read', 'statements': len(rows),
+            'filters': {k: v for k, v in params.items() if k != 'study'},
+        })
         return Response({'statements': [r.raw for r in rows], 'more': more})
+
+
+class EvidenceFileView(APIView):
+    """GET /research/evidence-files/{id}/?t=<signed token> — a private
+    evidence file. The token (15 min) is only issued, inside evidence
+    responses, to the study team or the uploader; no session needed so it
+    works as an <img src>."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, pk):
+        if not verify_file_token(pk, request.query_params.get('t')):
+            return Response({'detail': 'Invalid or expired link.'}, status=status.HTTP_403_FORBIDDEN)
+        record = get_object_or_404(EvidenceFile, pk=pk)
+        response = FileResponse(record.file.open('rb'), content_type=record.mime_type or 'application/octet-stream')
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        response['Content-Disposition'] = 'inline'
+        return response

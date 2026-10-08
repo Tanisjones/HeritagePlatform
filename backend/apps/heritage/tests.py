@@ -625,3 +625,31 @@ class PhoneCaptureMediaTest(TestCase):
         self.assertEqual(item.status, 'pending')
         # The server derives the LOM layer when the flow sends none.
         self.assertEqual(item.lom_general.educational.learning_resource_type, 'image')
+
+
+class ContributionIdempotencyTest(TestCase):
+    """A replayed outbox submission (same client_uuid) doesn't duplicate."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from apps.cities.testing import make_city
+        make_city()
+        self.client = APIClient()
+        self.user = User.objects.create_user(email='outbox@example.com', password='pw')
+        self.client.force_authenticate(user=self.user)
+        htype = HeritageType.objects.create(name='T', slug='t-idem')
+        cat = HeritageCategory.objects.create(name='C', slug='c-idem')
+        self.payload = {'title': 'Telar', 'description': 'd', 'heritage_type': htype.id, 'heritage_category': cat.id,
+                        'location': {'type': 'Point', 'coordinates': [-78.6, -1.6]},
+                        'client_uuid': '4f0c1d2e-0000-4000-8000-000000000001'}
+
+    def test_replay_returns_the_same_item(self):
+        first = self.client.post('/api/v1/contributions/', self.payload, format='json')
+        self.assertEqual(first.status_code, 201, first.data)
+        again = self.client.post('/api/v1/contributions/', self.payload, format='json')
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.data['id'], first.data['id'])
+        self.assertEqual(HeritageItem.objects.filter(title='Telar').count(), 1)
+        no_uuid = dict(self.payload)
+        no_uuid.pop('client_uuid')
+        self.assertEqual(self.client.post('/api/v1/contributions/', no_uuid, format='json').status_code, 201)

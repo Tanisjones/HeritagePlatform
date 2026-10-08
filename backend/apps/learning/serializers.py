@@ -46,7 +46,15 @@ class AssignmentSerializer(serializers.ModelSerializer):
         return obj.is_open()
 
     def validate(self, attrs):
-        opens, due = attrs.get('opens_at'), attrs.get('due_at')
+        # An assignment is a (group, lesson) pair: re-pointing either on update
+        # bypassed the create-time checks (another teacher's group, a private
+        # plan). Create a new assignment instead.
+        if self.instance is not None:
+            for field in ('group', 'lesson'):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: 'Cannot be changed; create a new assignment.'})
+        opens = attrs.get('opens_at', getattr(self.instance, 'opens_at', None))
+        due = attrs.get('due_at', getattr(self.instance, 'due_at', None))
         if opens and due and due <= opens:
             raise serializers.ValidationError({'due_at': 'Must be after the opening date.'})
         return attrs

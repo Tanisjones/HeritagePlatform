@@ -40,6 +40,8 @@ class LearningGroupViewSet(viewsets.ModelViewSet):
     """Groups a teacher (or curator/staff) runs. Learners join with the code."""
 
     serializer_class = LearningGroupSerializer
+    # Set per action (join) — ScopedRateThrottle skips views without a scope.
+    throttle_scope = None
 
     def get_permissions(self):
         if self.action in ('join', 'mine', 'leave'):
@@ -51,20 +53,27 @@ class LearningGroupViewSet(viewsets.ModelViewSet):
         qs = LearningGroup.objects.select_related('city', 'study')
         return qs if user.is_staff else qs.filter(owner=user)
 
-    def perform_create(self, serializer):
+    def _check_study(self, serializer):
         study = serializer.validated_data.get('study')
         if study is not None:
             from apps.research.permissions import has_study_role
             if not has_study_role(self.request.user, study):
                 raise PermissionDenied('You can only link groups to studies you belong to.')
+
+    def perform_create(self, serializer):
+        self._check_study(serializer)
         serializer.save(owner=self.request.user)
+
+    def perform_update(self, serializer):
+        self._check_study(serializer)
+        serializer.save()
 
     @action(detail=True, methods=['get'])
     def members(self, request, pk=None):
         group = self.get_object()
         return Response(GroupMemberSerializer(group.enrollments.select_related('user'), many=True).data)
 
-    @action(detail=False, methods=['post'])
+    @action(detail=False, methods=['post'], throttle_scope='learning_join')
     def join(self, request):
         code = str(request.data.get('code', '')).strip().upper()
         group = LearningGroup.objects.select_related('study', 'city').filter(join_code=code).first()
@@ -151,7 +160,9 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                 'pending_review': last.pending_review if last else 0,
                 'last_attempt': str(last.id) if last else None,
             })
-        answers = QuestionAnswer.objects.filter(attempt__assignment=assignment)
+        answers = QuestionAnswer.objects.filter(
+            attempt__assignment=assignment, attempt__status=Attempt.STATUS_COMPLETED,
+        )
         per_question = []
         for question in questions:
             qs = answers.filter(question=question)
@@ -203,16 +214,21 @@ class AttemptViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retr
             )
             if not assignment.is_open():
                 raise ValidationError({'assignment': 'This assignment is not open.'})
-        existing = Attempt.objects.filter(
-            user=request.user, lesson=lesson, assignment=assignment, status=Attempt.STATUS_IN_PROGRESS,
-        ).first()
-        if existing is not None:
-            return Response(AttemptSerializer(existing).data)
-        if assignment is not None and assignment.max_attempts:
-            used = Attempt.objects.filter(user=request.user, assignment=assignment).count()
-            if used >= assignment.max_attempts:
-                raise ValidationError({'assignment': 'No attempts left.'})
-        attempt = Attempt.objects.create(user=request.user, lesson=lesson, assignment=assignment)
+        with transaction.atomic():
+            if assignment is not None:
+                # Serialise concurrent starts of the same assignment: the limit
+                # check and the insert must not interleave.
+                Assignment.objects.select_for_update().filter(pk=assignment.pk).first()
+            existing = Attempt.objects.filter(
+                user=request.user, lesson=lesson, assignment=assignment, status=Attempt.STATUS_IN_PROGRESS,
+            ).order_by('started_at').first()
+            if existing is not None:
+                return Response(AttemptSerializer(existing).data)
+            if assignment is not None and assignment.max_attempts:
+                used = Attempt.objects.filter(user=request.user, assignment=assignment).count()
+                if used >= assignment.max_attempts:
+                    raise ValidationError({'assignment': 'No attempts left.'})
+            attempt = Attempt.objects.create(user=request.user, lesson=lesson, assignment=assignment)
         tracking.emit(request.user, 'attempted', 'unit', lesson.pk, name=lesson.title, city=lesson.city)
         return Response(AttemptSerializer(attempt).data, status=status.HTTP_201_CREATED)
 
@@ -231,17 +247,26 @@ class AttemptViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retr
             ActivityQuestion.objects.select_related('activity'),
             pk=request.data.get('question'), activity__lesson=attempt.lesson,
         )
+        if attempt.assignment_id and QuestionAnswer.objects.filter(attempt=attempt, question=question).exists():
+            # Graded work: one answer per question (otherwise trying every
+            # option until "correct" scores full marks). Practice attempts —
+            # outside any assignment — stay unlimited and never count.
+            raise ValidationError({'question': 'Already answered in this attempt.'})
         is_correct, response = question.grade(request.data.get('response'))
         answer, _ = QuestionAnswer.objects.update_or_create(
             attempt=attempt, question=question,
             defaults={'response': response, 'is_correct': is_correct,
                       'points_awarded': (question.points if is_correct else 0) if is_correct is not None else None},
         )
-        result = {'response': str(response)}
+        # Choice answers (option ids) are analysable; free text could identify
+        # the learner to a teacher who also leads the study — never sent.
+        result = {}
+        if question.question_type != 'short_answer':
+            result['response'] = '[,]'.join(response) if isinstance(response, list) else str(response)
         if is_correct is not None:
             result['success'] = is_correct
         tracking.emit(request.user, 'answered', 'question', question.pk, name=question.prompt[:80],
-                      result=result, city=attempt.lesson.city,
+                      result=result or None, city=attempt.lesson.city,
                       extensions={tracking.xapi_profile.EXTENSIONS['unit'][0]: str(attempt.lesson_id)})
         return Response(QuestionAnswerSerializer(answer).data)
 
@@ -252,7 +277,7 @@ class AttemptViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retr
         if str(activity.pk) not in attempt.completed_activities:
             attempt.completed_activities = attempt.completed_activities + [str(activity.pk)]
             attempt.save(update_fields=['completed_activities'])
-            tracking.emit(request.user, 'experienced', 'activity', activity.pk, name=activity.title,
+            tracking.emit(request.user, 'experienced', 'unit-activity', activity.pk, name=activity.title,
                           city=attempt.lesson.city)
         return Response(AttemptSerializer(attempt).data)
 
@@ -305,6 +330,9 @@ class GradeAnswerViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=['post'])
     def grade(self, request, pk=None):
         answer = get_object_or_404(self.get_queryset(), pk=pk)
+        if answer.attempt.status != Attempt.STATUS_COMPLETED:
+            # Feedback on work in progress would hand out the answer.
+            raise ValidationError('Grade answers once the attempt is completed.')
         is_correct = request.data.get('is_correct')
         if not isinstance(is_correct, bool):
             raise ValidationError({'is_correct': 'true or false.'})

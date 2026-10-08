@@ -22,6 +22,8 @@ User = get_user_model()
 
 class LearningTestBase(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # throttle counters must not leak between tests
         self.client = APIClient()
         self.city = make_city()
         role, _ = UserRole.objects.get_or_create(slug='teacher', defaults={'name': 'Teacher'})
@@ -151,11 +153,12 @@ class AttemptTest(LearningTestBase):
     def test_full_attempt_is_graded_on_the_server(self):
         attempt = self.start().data
         url = f"/api/v1/learning/attempts/{attempt['id']}/"
-        wrong = self.client.post(url + 'answer/', {'question': str(self.q_single.id), 'response': 'b'}, format='json')
-        self.assertFalse(wrong.data['is_correct'])
-        self.assertEqual(wrong.data['feedback'], 'Fundada en 1534.')
         right = self.client.post(url + 'answer/', {'question': str(self.q_single.id), 'response': 'a'}, format='json')
         self.assertTrue(right.data['is_correct'])
+        self.assertEqual(right.data['feedback'], 'Fundada en 1534.')
+        # Graded work: no second try (trying every option would score full marks).
+        again = self.client.post(url + 'answer/', {'question': str(self.q_single.id), 'response': 'b'}, format='json')
+        self.assertEqual(again.status_code, 400)
         self.client.post(url + 'answer/', {'question': str(self.q_open.id), 'response': 'Destruyó la ciudad'},
                          format='json')
         self.client.post(url + 'progress/', {'activity': str(self.reading.id)}, format='json')
@@ -230,3 +233,65 @@ class LearningTrackingTest(LearningTestBase):
         self.assertEqual(completed.raw['actor']['account']['name'],
                          user_pseudonym(self.study, self.learner.id))
         self.assertNotIn(self.learner.email, json.dumps(completed.raw))
+
+
+class Fase1AdversarialLearningFixesTest(AttemptTest):
+    """Regressions from the Fase 1 adversarial review (learning)."""
+
+    def test_assignment_group_and_lesson_are_immutable(self):
+        other_plan = LessonPlan.objects.create(city=self.city, title='Privado ajeno', author=self.other_teacher)
+        other_group = LearningGroup.objects.create(title='Otro', city=self.city, owner=self.other_teacher)
+        self.client.force_authenticate(user=self.teacher)
+        url = f'/api/v1/learning/assignments/{self.assignment.id}/'
+        self.assertEqual(self.client.patch(url, {'lesson': str(other_plan.id)}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'group': str(other_group.id)}, format='json').status_code, 400)
+
+    def test_group_cannot_be_linked_to_a_foreign_study_by_update(self):
+        study = Study.objects.create(title='Ajeno', research_question='Q', status=Study.STATUS_ACTIVE)
+        self.client.force_authenticate(user=self.teacher)
+        r = self.client.patch(f'/api/v1/learning/groups/{self.group.id}/', {'study': str(study.id)}, format='json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_teacher_grades_only_completed_attempts(self):
+        attempt = self.start().data
+        self.client.post(f"/api/v1/learning/attempts/{attempt['id']}/answer/",
+                         {'question': str(self.q_open.id), 'response': 'x'}, format='json')
+        self.client.force_authenticate(user=self.teacher)
+        answer = self.client.get(f"/api/v1/learning/answers/?attempt={attempt['id']}").data['results'][0]
+        r = self.client.post(f"/api/v1/learning/answers/{answer['id']}/grade/",
+                             {'is_correct': True, 'feedback': 'era el terremoto'}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_practice_attempts_allow_retries_but_are_not_assignments(self):
+        practice = self.client.post('/api/v1/learning/attempts/', {'lesson': str(self.plan.id)}, format='json').data
+        url = f"/api/v1/learning/attempts/{practice['id']}/answer/"
+        self.client.post(url, {'question': str(self.q_single.id), 'response': 'b'}, format='json')
+        self.assertEqual(self.client.post(url, {'question': str(self.q_single.id), 'response': 'a'},
+                                          format='json').status_code, 200)
+
+    def test_field_task_campaign_must_be_of_the_plan_city(self):
+        from apps.research.models import Campaign
+        other_city = make_city(slug='otra', name='Otra')
+        study = Study.objects.create(title='S', research_question='Q', status=Study.STATUS_ACTIVE)
+        study.cities.add(other_city)
+        foreign = Campaign.objects.create(study=study, city=other_city, title='Fuera', question='?', status='open')
+        self.client.force_authenticate(user=self.teacher)
+        r = self.client.patch(f'/api/v1/lesson-plans/{self.plan.id}/', {'activities': [
+            {'id': str(self.reading.id), 'order': 0, 'title': 'Lee', 'kind': 'field_task', 'campaign': str(foreign.id)},
+            {'id': str(self.quiz.id), 'order': 1, 'title': 'Quiz', 'kind': 'quiz'},
+        ]}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+
+class LearningTrackingPrivacyTest(LearningTrackingTest):
+    def test_short_answer_text_never_reaches_the_lrs(self):
+        ConsentRecord.objects.create(consent_form=self.form, study=self.study, user=self.learner,
+                                     pseudonym=user_pseudonym(self.study, self.learner.id), adult_confirmed=True)
+        attempt = self.client.post('/api/v1/learning/attempts/', {'lesson': str(self.plan.id),
+                                                                  'assignment': str(self.assignment.id)},
+                                   format='json').data
+        self.client.post(f"/api/v1/learning/attempts/{attempt['id']}/answer/",
+                         {'question': str(self.q_open.id), 'response': 'Me llamo Ana y vivo en la calle Colón'},
+                         format='json')
+        answered = XAPIStatement.objects.get(verb__endswith='/answered')
+        self.assertNotIn('Ana', json.dumps(answered.raw))

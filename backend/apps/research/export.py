@@ -14,7 +14,8 @@ import zipfile
 from django.utils import timezone
 
 from . import xapi_profile
-from .models import ConsentRecord, FieldEvidence, InstrumentItem, XAPIStatement
+from .consent import active_consents
+from .models import FieldEvidence, InstrumentItem, XAPIStatement
 
 
 def _csv_bytes(header, rows):
@@ -41,7 +42,7 @@ def _is_correct(item, value):
 
 def build_study_export(study):
     """Return (zip BytesIO, filename, contents summary)."""
-    active = ConsentRecord.objects.filter(study=study, revoked_at__isnull=True).select_related('consent_form')
+    active = active_consents(study).select_related('consent_form')
     consent_by_pseudonym = {}
     for record in active.order_by('accepted_at'):
         consent_by_pseudonym[record.pseudonym] = record  # latest version wins
@@ -93,7 +94,7 @@ def build_study_export(study):
 
     evidence = (
         FieldEvidence.objects.filter(campaign__study=study, pseudonym__in=included)
-        .select_related('campaign').prefetch_related('media').order_by('created_at')
+        .select_related('campaign').prefetch_related('files').order_by('created_at')
     )
     form_codes = sorted({f['code'] for c in study.campaigns.all() for f in (c.observation_form or [])})
     files['evidence.csv'] = _csv_bytes(
@@ -101,7 +102,7 @@ def build_study_export(study):
          'note', 'media_count'] + [f'obs_{code}' for code in form_codes],
         [[e.id, e.campaign.title, e.pseudonym, e.created_at.isoformat(),
           e.location.y if e.location else '', e.location.x if e.location else '',
-          _cell(e.location_accuracy_m), e.review_status, e.note, e.media.count()]
+          _cell(e.location_accuracy_m), e.review_status, e.note, e.files.count()]
          + [_cell((e.observations or {}).get(code)) for code in form_codes]
          for e in evidence],
     )
@@ -112,7 +113,10 @@ def build_study_export(study):
         for c in study.campaigns.all() for f in (c.observation_form or [])
     }
 
-    statements = XAPIStatement.objects.filter(study=study, voided=False, pseudonym__in=included).order_by('timestamp')
+    statements = (
+        XAPIStatement.objects.filter(study=study, voided=False, pseudonym__in=included)
+        .exclude(credential__quarantined=True).order_by('timestamp')
+    )
     files['statements.jsonl'] = ''.join(
         json.dumps(s.raw, ensure_ascii=False) + '\n' for s in statements.iterator()
     ).encode('utf-8')

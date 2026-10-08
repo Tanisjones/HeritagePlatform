@@ -7,6 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
 from django.utils.translation import gettext_lazy as _
+from django.db import IntegrityError
 from django.db.models import Count, Q
 
 from .models import (
@@ -22,6 +23,7 @@ from .serializers import (
     AnnotationSerializer
 )
 from apps.cities.request import get_request_city, get_request_city_or_default
+from .imaging import strip_image_metadata
 from apps.users.permissions import is_city_curator, is_curator_anywhere
 from apps.gamification.services import handle_contribution_created
 
@@ -184,7 +186,15 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
     
     def perform_create(self, serializer):
-        serializer.save(uploaded_by=self.request.user if self.request.user.is_authenticated else None)
+        extra = {}
+        upload = serializer.validated_data.get('file')
+        if upload is not None and serializer.validated_data.get('file_type') == 'image':
+            # Never keep EXIF (GPS, device, time) on the server — see imaging.py.
+            clean = strip_image_metadata(upload)
+            if clean is not None:
+                extra['file'] = clean
+                extra['size'] = clean.size
+        serializer.save(uploaded_by=self.request.user if self.request.user.is_authenticated else None, **extra)
 
     def get_serializer_class(self):
         """Return appropriate serializer"""
@@ -471,6 +481,24 @@ class ContributionViewSet(viewsets.ModelViewSet):
     queryset = HeritageItem.objects.all()
     serializer_class = HeritageItemContributionSerializer
     permission_classes = [permissions.AllowAny] if settings.DEBUG else [permissions.IsAuthenticated]
+
+    def create(self, request, *args, **kwargs):
+        """Idempotent on `client_uuid`: the offline outbox may replay a post
+        whose response was lost; the same contributor + client_uuid returns
+        the item already created (200) instead of a duplicate."""
+        client_uuid = request.data.get('client_uuid') if hasattr(request.data, 'get') else None
+        if client_uuid and request.user.is_authenticated:
+            existing = HeritageItem.objects.filter(contributor=request.user, client_uuid=client_uuid).first()
+            if existing is not None:
+                return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+        try:
+            return super().create(request, *args, **kwargs)
+        except IntegrityError:
+            # Two replays raced past the check: the unique constraint won.
+            existing = HeritageItem.objects.filter(contributor=request.user, client_uuid=client_uuid).first()
+            if existing is None:
+                raise
+            return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
 
     def perform_create(self, serializer):
         """

@@ -56,6 +56,8 @@ services:
     volumes:
       - backend_static:/app/backend/staticfiles
       - backend_media:/app/backend/media
+      # Research evidence: private, never mounted into nginx.
+      - backend_private_media:/app/backend/private_media
     expose:
       - "8000"
     restart: unless-stopped
@@ -108,4 +110,5 @@ volumes:
   postgres_data:
   backend_static:
   backend_media:
+  backend_private_media:
   ollama:

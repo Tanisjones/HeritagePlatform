@@ -85,10 +85,16 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'email', 'username', 'first_name', 'last_name',
-            'is_active', 'is_staff', 'date_joined', 'profile', 'city_roles'
+            'is_active', 'is_staff', 'date_joined', 'profile', 'city_roles', 'is_research_team_member'
         ]
         # is_staff: the SPA gates staff tools on it (it was never sent before).
         read_only_fields = ['id', 'date_joined', 'is_staff']
+
+    is_research_team_member = serializers.SerializerMethodField()
+
+    def get_is_research_team_member(self, obj):
+        """Member of ≥1 study (any role) — the SPA links the team area for them."""
+        return obj.study_memberships.exists()
 
     def get_city_roles(self, obj):
         """Per-city governance grants (curator/moderator), for the SPA to gate

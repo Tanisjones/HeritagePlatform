@@ -32,7 +32,7 @@ ACTIVITY_TYPES = {
     'unit': 'http://adlnet.gov/expapi/activities/lesson',
     'question': 'http://adlnet.gov/expapi/activities/cmi.interaction',
     'campaign': f'{BASE}/activities/campaign',
-    'activity': f'{BASE}/activities/unit-activity',
+    'unit-activity': f'{BASE}/activities/unit-activity',
     'catalogue': f'{BASE}/activities/catalogue',
 }
 
@@ -47,4 +47,7 @@ EXTENSIONS = {
 VOIDED = VERBS['voided'][0]
 CITY_EXTENSION = EXTENSIONS['city'][0]
 STUDY_EXTENSION = EXTENSIONS['study'][0]
+# Never stored (stripped on ingest): legacy carrier of the package participant token.
+PARTICIPANT_TOKEN_EXTENSION = f'{BASE}/extensions/participant-token'
+PARTICIPANT_TOKEN_HEADER = 'HTTP_X_HP_PARTICIPANT_TOKEN'
 ACCOUNT_HOMEPAGE = f'{BASE}/participants'

@@ -13,8 +13,15 @@ import uuid
 
 from django.conf import settings
 from django.contrib.gis.db import models
+from django.core.files.storage import FileSystemStorage
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+
+
+def private_storage():
+    """Research files live outside MEDIA_ROOT, which nginx serves publicly:
+    they are only reachable through signed, expiring URLs (views.EvidenceFileView)."""
+    return FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT, base_url=None)
 
 
 def _new_salt():
@@ -143,6 +150,13 @@ class ConsentRecord(models.Model):
     pseudonym = models.CharField(max_length=32, db_index=True)
     adult_confirmed = models.BooleanField(_('confirmed being an adult'), default=False)
     source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_PLATFORM)
+    # Package participants: the consent was given through this credential,
+    # and only the holder of the per-participant token issued at that moment
+    # (kept in the learner's LMS state) can revoke it or report as them.
+    credential = models.ForeignKey(
+        'LRSCredential', on_delete=models.SET_NULL, null=True, blank=True, related_name='consents',
+    )
+    participant_token_hash = models.CharField(max_length=64, blank=True)
     accepted_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
 
@@ -313,6 +327,23 @@ class FieldEvidence(models.Model):
         ordering = ['-created_at']
 
 
+class EvidenceFile(models.Model):
+    """A file attached to field evidence, in private storage, metadata-free.
+    Created from the participant's upload, which is then removed from the
+    public media library."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    evidence = models.ForeignKey(FieldEvidence, on_delete=models.CASCADE, related_name='files')
+    file = models.FileField(storage=private_storage, upload_to='evidence/%Y/%m/')
+    file_type = models.CharField(max_length=20)
+    mime_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+
 class LRSCredential(models.Model):
     """Write-only credential for an exported package's xAPI reports (HTTP Basic
     key:secret, as xAPI clients expect). Scoped to one study; revocable."""
@@ -324,6 +355,10 @@ class LRSCredential(models.Model):
     secret_hash = models.CharField(max_length=128)
     expires_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # The secret ships inside packages anyone in the course can read. If a
+    # package's data looks forged, the team quarantines its credential: its
+    # consents and statements are kept but excluded from every read/export.
+    quarantined = models.BooleanField(default=False)
     last_used_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)

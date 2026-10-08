@@ -436,6 +436,9 @@ class HeritageItem(models.Model):
     # Statistics
     view_count = models.IntegerField(_('view count'), default=0)
     favorite_count = models.IntegerField(_('favorite count'), default=0)
+    # Client-generated id of a contribution draft (offline outbox): makes a
+    # replayed submission idempotent per contributor.
+    client_uuid = models.UUIDField(_('client id'), null=True, blank=True, editable=True)
 
     class Meta:
         verbose_name = _('heritage item')
@@ -449,6 +452,12 @@ class HeritageItem(models.Model):
             models.Index(fields=['curator', 'status']),
             models.Index(fields=['priority', '-submission_date']),
             models.Index(fields=['city', 'status']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['contributor', 'client_uuid'], condition=models.Q(client_uuid__isnull=False),
+                name='unique_client_uuid_per_contributor',
+            ),
         ]
 
     def __str__(self):

@@ -49,7 +49,7 @@ from apps.learning.views import (
 )
 from apps.research.views import (
     CampaignViewSet, ConsentFormViewSet, FieldEvidenceViewSet, InstrumentViewSet, LRSCredentialViewSet,
-    OpenCampaignsView, ParticipationViewSet, StudyViewSet, XAPIAboutView, XAPIConsentView, XAPIStatementsView,
+    EvidenceFileView, OpenCampaignsView, ParticipationViewSet, StudyViewSet, XAPIAboutView, XAPIConsentView, XAPIStatementsView,
 )
 
 # Create router for automatic URL routing
@@ -148,6 +148,7 @@ urlpatterns = [
     path('xapi/statements', XAPIStatementsView.as_view(), name='xapi-statements'),
     path('xapi/consent', XAPIConsentView.as_view(), name='xapi-consent'),
     path('research/open-campaigns/', OpenCampaignsView.as_view(), name='research-open-campaigns'),
+    path('research/evidence-files/<uuid:pk>/', EvidenceFileView.as_view(), name='research-evidence-file'),
 
     # AI assist endpoints (provider configured in config/ai.yaml)
     path('ai/status/', AIStatusView.as_view(), name='ai-status'),

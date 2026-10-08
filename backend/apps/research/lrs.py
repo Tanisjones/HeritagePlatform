@@ -15,18 +15,25 @@ the LRS never holds who the participant is.
 """
 
 import copy
+import hashlib
+import hmac
+import json
 import uuid
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from . import xapi_profile
 from .consent import consenting_studies, has_active_consent
-from .models import XAPIStatement
+from .models import ConsentRecord, XAPIStatement
 from .pseudonyms import actor_pseudonym, user_pseudonym
 
 MAX_STATEMENTS_PER_REQUEST = 200
+# One statement serialised; anything bigger is not a learning event.
+MAX_STATEMENT_BYTES = 16 * 1024
+# Clock skew tolerated between a device and the consent moment.
+CONSENT_SKEW = timedelta(minutes=5)
 
 
 class StatementError(ValueError):
@@ -44,6 +51,8 @@ def validate_statement(statement):
     (verb, object_id, timestamp, registration, statement_id)."""
     if not isinstance(statement, dict):
         raise StatementError('statement must be an object')
+    if len(json.dumps(statement, ensure_ascii=False, default=str)) > MAX_STATEMENT_BYTES:
+        raise StatementError(f'statement larger than {MAX_STATEMENT_BYTES} bytes')
     if not isinstance(statement.get('actor'), dict):
         raise StatementError('actor is required')
     verb = statement.get('verb')
@@ -53,6 +62,8 @@ def validate_statement(statement):
     obj = statement.get('object')
     if not isinstance(obj, dict):
         raise StatementError('object is required')
+    if verb_id == xapi_profile.VOIDED and obj.get('objectType') != 'StatementRef':
+        raise StatementError('a voiding statement must target a StatementRef')
     if obj.get('objectType') == 'StatementRef':
         object_id = str(obj.get('id', ''))
         try:
@@ -95,7 +106,21 @@ def _extension(statement, iri):
     return extensions.get(iri) if isinstance(extensions, dict) else None
 
 
-def _anonymised(statement, pseudonym, stored_id, timestamp):
+def study_registration(study, registration):
+    """An LMS registration identifies one learner in one course to the LMS:
+    store a per-study keyed derivative instead, still grouping a session."""
+    if registration is None:
+        return None
+    digest = hmac.new(study.pseudonym_salt.encode(), str(registration).encode(), hashlib.sha256).digest()
+    return uuid.UUID(bytes=digest[:16], version=4)
+
+
+# Verbs whose free-text result.response is never stored (it can hold anything
+# a person typed — names, phone numbers — and isn't needed for the analysis).
+_DROP_RESPONSE_VERBS = frozenset({xapi_profile.VERBS['searched'][0]})
+
+
+def _anonymised(statement, study, pseudonym, stored_id, timestamp, registration):
     clean = copy.deepcopy(statement)
     clean['id'] = str(stored_id)
     clean['timestamp'] = timestamp.isoformat()
@@ -108,6 +133,15 @@ def _anonymised(statement, pseudonym, stored_id, timestamp):
     if isinstance(context, dict):
         context.pop('instructor', None)
         context.pop('team', None)
+        if registration is not None:
+            context['registration'] = str(registration)
+        extensions = context.get('extensions')
+        if isinstance(extensions, dict):
+            extensions.pop(xapi_profile.PARTICIPANT_TOKEN_EXTENSION, None)
+    verb = (clean.get('verb') or {}).get('id')
+    result = clean.get('result')
+    if verb in _DROP_RESPONSE_VERBS and isinstance(result, dict):
+        result.pop('response', None)
     return clean
 
 
@@ -119,11 +153,33 @@ def _stored_id(statement_id, study):
     return uuid.uuid5(statement_id, str(study.pk))
 
 
+class StatementConflict(StatementError):
+    """Same statement id, different content (xAPI: 409)."""
+
+
+def _consented_at(study, pseudonym):
+    record = ConsentRecord.objects.filter(
+        study=study, pseudonym=pseudonym, revoked_at__isnull=True,
+    ).order_by('accepted_at').first()
+    return record.accepted_at if record else None
+
+
 def _store(statement, parsed, study, pseudonym, source, credential=None):
+    """Store one statement for one study. Returns the stored id, or None when
+    it is discarded (another participant's id, or before the consent)."""
     verb_id, object_id, timestamp, registration, statement_id = parsed
+    consented_at = _consented_at(study, pseudonym)
+    if consented_at is None or timestamp < consented_at - CONSENT_SKEW:
+        return None  # nothing from before the person agreed
     stored_id = _stored_id(statement_id, study)
+    registration = study_registration(study, registration)
+    raw = _anonymised(statement, study, pseudonym, stored_id, timestamp, registration)
     existing = XAPIStatement.objects.filter(pk=stored_id).first()
     if existing is not None:
+        if existing.pseudonym != pseudonym:
+            return None  # an id another participant already used: not theirs to touch
+        if existing.raw != raw:
+            raise StatementConflict(f'statement {statement_id} already exists with different content')
         return existing.pk
     if verb_id == xapi_profile.VOIDED:
         target = _stored_id(uuid.UUID(object_id), study)
@@ -131,35 +187,58 @@ def _store(statement, parsed, study, pseudonym, source, credential=None):
     XAPIStatement.objects.create(
         id=stored_id, study=study, pseudonym=pseudonym, verb=verb_id, object_id=object_id,
         registration=registration, timestamp=timestamp, source=source, credential=credential,
-        raw=_anonymised(statement, pseudonym, stored_id, timestamp),
+        raw=raw,
     )
     return stored_id
 
 
 def ingest_from_user(statements, user, city=None):
-    """Store `statements` (already a list) for every study `user` consented to.
+    """Store `statements` (already a list) for the studies `user` consented to
+    that cover the statement's city. A statement with no city (neither its
+    city extension nor the request's) is discarded: copying it into every
+    study would carry browsing across studies and cities.
     Returns (stored_ids, discarded_count)."""
     parsed = [validate_statement(s) for s in statements]
-    studies = consenting_studies(user, city=city)
+    studies = consenting_studies(user)
     stored, discarded = [], 0
     for statement, p in zip(statements, parsed):
         wanted_study = _extension(statement, xapi_profile.STUDY_EXTENSION)
-        wanted_city = _extension(statement, xapi_profile.CITY_EXTENSION)
-        targets = [
+        city_slug = _extension(statement, xapi_profile.CITY_EXTENSION) or getattr(city, 'slug', None)
+        targets = [] if not city_slug else [
             s for s in studies
             if (not wanted_study or str(s.pk) == str(wanted_study))
-            and (not wanted_city or any(c.slug == wanted_city for c in s.cities.all()))
+            and any(c.slug == city_slug for c in s.cities.all())
         ]
-        if not targets:
+        kept = [
+            _store(statement, p, study, user_pseudonym(study, user.id), XAPIStatement.SOURCE_PLATFORM)
+            for study in targets
+        ]
+        kept = [k for k in kept if k is not None]
+        if not kept:
             discarded += 1
-        for study in targets:
-            stored.append(_store(statement, p, study, user_pseudonym(study, user.id), XAPIStatement.SOURCE_PLATFORM))
+        stored.extend(kept)
     return stored, discarded
 
 
-def ingest_from_package(statements, credential):
-    """Store statements reported by an exported package. Actors without an
-    active package consent for the credential's study are discarded."""
+def token_hash(token):
+    return hashlib.sha256(str(token).encode()).hexdigest()
+
+
+def package_consent(study, pseudonym, token):
+    """The active package consent of `pseudonym` whose participant token is
+    `token` — the proof that a report really comes from that learner's
+    session (the credential alone is public to everyone holding the package)."""
+    if not token:
+        return None
+    return ConsentRecord.objects.filter(
+        study=study, pseudonym=pseudonym, revoked_at__isnull=True,
+        source=ConsentRecord.SOURCE_PACKAGE, participant_token_hash=token_hash(token),
+    ).first()
+
+
+def ingest_from_package(statements, credential, participant_token):
+    """Store statements reported by an exported package: only for actors with
+    an active package consent proven by their participant token."""
     study = credential.study
     parsed = [validate_statement(s) for s in statements]
     stored, discarded = [], 0
@@ -167,8 +246,12 @@ def ingest_from_package(statements, credential):
         return stored, len(statements)
     for statement, p in zip(statements, parsed):
         pseudonym = actor_pseudonym(study, statement.get('actor'))
-        if pseudonym is None or not has_active_consent(study, pseudonym):
+        if pseudonym is None or package_consent(study, pseudonym, participant_token) is None:
             discarded += 1
             continue
-        stored.append(_store(statement, p, study, pseudonym, XAPIStatement.SOURCE_PACKAGE, credential))
+        kept = _store(statement, p, study, pseudonym, XAPIStatement.SOURCE_PACKAGE, credential)
+        if kept is None:
+            discarded += 1
+        else:
+            stored.append(kept)
     return stored, discarded

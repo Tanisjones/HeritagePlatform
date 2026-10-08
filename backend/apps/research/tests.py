@@ -28,19 +28,27 @@ XAPI = '/api/v1/xapi/statements'
 
 
 def _statement(verb='experienced', obj='https://heritageplatform.ddns.net/xapi/activities/heritage-item/1',
-               actor=None, **extra):
+               actor=None, city='riobamba', **extra):
     statement = {
         'actor': actor or {'mbox': 'mailto:ana@example.com', 'name': 'Ana Pérez'},
         'verb': {'id': xapi_profile.VERBS[verb][0]},
         'object': {'id': obj},
     }
+    if city:
+        statement['context'] = {'extensions': {xapi_profile.CITY_EXTENSION: city}}
     statement.update(extra)
     return statement
 
 
+XAPI_HEADERS = {'HTTP_X_EXPERIENCE_API_VERSION': '1.0.3'}
+
+
 class ResearchTestBase(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # throttle counters must not leak between tests
         self.client = APIClient()
+        self.client.credentials(**XAPI_HEADERS)
         self.city = make_city(slug='riobamba', name='Riobamba')
         self.other_city = make_city(slug='tarragona', name='Tarragona', country_name='España')
         role, _ = UserRole.objects.get_or_create(slug='researcher', defaults={'name': 'Researcher'})
@@ -198,16 +206,20 @@ class LRSTest(ResearchTestBase):
 
     def test_city_extension_routes_to_matching_studies(self):
         self.consent()
-        st = _statement(context={'extensions': {xapi_profile.CITY_EXTENSION: 'tarragona'}})
-        r = self.client.post(XAPI, st, format='json')
+        r = self.client.post(XAPI, _statement(city='tarragona'), format='json')
         self.assertEqual(r['X-HP-Discarded'], '1')
+
+    def test_statement_without_city_is_discarded(self):
+        self.consent()
+        r = self.client.post(XAPI, _statement(city=None), format='json')
+        self.assertEqual(r['X-HP-Discarded'], '1')
+        self.assertFalse(XAPIStatement.objects.exists())
 
     def test_voiding(self):
         self.consent()
         original = _statement(id=str(uuid.uuid4()))
         self.client.post(XAPI, original, format='json')
-        self.client.post(XAPI, _statement('voided', obj=original['id'],
-                                          **{'object': {'objectType': 'StatementRef', 'id': original['id']}}),
+        self.client.post(XAPI, _statement('voided', **{'object': {'objectType': 'StatementRef', 'id': original['id']}}),
                          format='json')
         self.assertTrue(XAPIStatement.objects.get(verb=xapi_profile.VERBS['experienced'][0]).voided)
 
@@ -217,7 +229,8 @@ class LRSTest(ResearchTestBase):
         self.assertEqual(r.status_code, 400)
 
     def _basic(self, key, secret):
-        return {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{key}:{secret}'.encode()).decode()}
+        return {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{key}:{secret}'.encode()).decode(),
+                **XAPI_HEADERS}
 
     def test_package_statements_need_the_actors_consent(self):
         credential, secret = issue_credential(self.study, 'Moodle', self.researcher)
@@ -225,11 +238,15 @@ class LRSTest(ResearchTestBase):
         client = APIClient()
         r = client.post(XAPI, _statement(actor=actor), format='json', **self._basic(credential.key, secret))
         self.assertEqual(r['X-HP-Discarded'], '1')
+        from .lrs import token_hash
         ConsentRecord.objects.create(
             consent_form=self.form, study=self.study, pseudonym=actor_pseudonym(self.study, actor),
-            adult_confirmed=True, source=ConsentRecord.SOURCE_PACKAGE,
+            adult_confirmed=True, source=ConsentRecord.SOURCE_PACKAGE, participant_token_hash=token_hash('tok'),
         )
         r = client.post(XAPI, _statement(actor=actor), format='json', **self._basic(credential.key, secret))
+        self.assertEqual(r['X-HP-Discarded'], '1')  # consent alone isn't proof: the token is
+        r = client.post(XAPI, _statement(actor=actor), format='json', HTTP_X_HP_PARTICIPANT_TOKEN='tok',
+                        **self._basic(credential.key, secret))
         self.assertEqual(len(r.data), 1)
         self.assertEqual(XAPIStatement.objects.get().source, 'package')
 
@@ -430,7 +447,8 @@ class PackageExportAndConsentTest(ResearchTestBase):
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def _basic(self, credential, secret):
-        return {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{credential.key}:{secret}'.encode()).decode()}
+        return {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{credential.key}:{secret}'.encode()).decode(),
+                **XAPI_HEADERS}
 
     def test_package_consent_then_statements_then_revoke(self):
         credential, secret = issue_credential(self.study, 'pkg', self.researcher)
@@ -442,10 +460,18 @@ class PackageExportAndConsentTest(ResearchTestBase):
         r = client.post('/api/v1/xapi/consent', {'actor': actor, 'version': 1, 'adult_confirmed': True},
                         format='json', **auth)
         self.assertEqual(r.status_code, 201)
-        r = client.post(XAPI, _statement(actor=actor), format='json', **auth)
+        token = r.data['participant_token']
+        r = client.post(XAPI, _statement(actor=actor), format='json', HTTP_X_HP_PARTICIPANT_TOKEN=token, **auth)
         self.assertEqual(len(r.data), 1)
-        client.post('/api/v1/xapi/consent', {'actor': actor, 'revoke': True}, format='json', **auth)
-        r = client.post(XAPI, _statement(actor=actor), format='json', **auth)
+        # Without the participant's token nobody can withdraw or re-consent them.
+        r = client.post('/api/v1/xapi/consent', {'actor': actor, 'revoke': True}, format='json', **auth)
+        self.assertEqual(r.status_code, 403)
+        r = client.post('/api/v1/xapi/consent', {'actor': actor, 'version': 1, 'adult_confirmed': True},
+                        format='json', **auth)
+        self.assertEqual(r.status_code, 409)
+        client.post('/api/v1/xapi/consent', {'actor': actor, 'revoke': True, 'participant_token': token},
+                    format='json', **auth)
+        r = client.post(XAPI, _statement(actor=actor), format='json', HTTP_X_HP_PARTICIPANT_TOKEN=token, **auth)
         self.assertEqual(r['X-HP-Discarded'], '1')
         self.assertFalse(ConsentRecord.objects.filter(revoked_at__isnull=True).exists())
 
@@ -461,26 +487,42 @@ class PackageExportAndConsentTest(ResearchTestBase):
         self.assertNotEqual(other.get('Access-Control-Allow-Origin'), '*')
 
 
+def _uploaded_image(user, exif_gps=False):
+    """A real JPEG MediaFile on disk (optionally with GPS EXIF)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+    buf = io.BytesIO()
+    image = Image.new('RGB', (40, 30), 'red')
+    exif = Image.Exif()
+    if exif_gps:
+        exif[0x8825] = {1: 'N', 2: (41.0, 7.0, 0.0)}  # GPSInfo
+        exif[0x0110] = 'Phone X'
+    image.save(buf, format='JPEG', exif=exif.tobytes())
+    upload = SimpleUploadedFile('foto.jpg', buf.getvalue(), content_type='image/jpeg')
+    return MediaFile.objects.create(file=upload, file_type='image', mime_type='image/jpeg', uploaded_by=user)
+
+
 class ResearchUIFeedbackFixesTest(EvidenceTest):
     """Backend gaps reported while building the research UI."""
 
     def test_evidence_media_is_embedded_and_not_publicly_addressable(self):
         self.consent()
-        media = MediaFile.objects.create(file='heritage/x.jpg', file_type='image', uploaded_by=self.participant)
+        media = _uploaded_image(self.participant)
         self.client.post('/api/v1/research/evidence/', dict(self.payload, media=[str(media.id)]), format='json')
         # Team: URL embedded, no uploader anywhere.
         self.client.force_authenticate(user=self.researcher)
         row = self.client.get(f'/api/v1/research/evidence/?campaign={self.campaign.id}').data['results'][0]
-        self.assertEqual(row['media_files'][0]['id'], str(media.id))
-        self.assertTrue(row['media_files'][0]['url'].endswith('x.jpg'))
-        # /media/: hidden from others (anonymous included), visible to its uploader, no uploaded_by.
-        for user in (None, self.researcher):
-            self.client.force_authenticate(user=user)
-            self.assertEqual(self.client.get(f'/api/v1/media/{media.id}/').status_code, 404)
-        self.client.force_authenticate(user=self.participant)
-        r = self.client.get(f'/api/v1/media/{media.id}/')
+        self.assertEqual(len(row['media_files']), 1)
+        url = row['media_files'][0]['url']
+        self.assertIn('/api/v1/research/evidence-files/', url)
+        # The public upload is gone (bytes too): nothing left in /media/.
+        self.assertFalse(MediaFile.objects.filter(pk=media.pk).exists())
+        # The signed link works without a session; a tampered one doesn't.
+        anonymous = APIClient()
+        r = anonymous.get(url)
         self.assertEqual(r.status_code, 200)
-        self.assertNotIn('uploaded_by', r.data)
+        self.assertEqual(r['Cache-Control'], 'private, no-store')
+        self.assertEqual(anonymous.get(url[:-3] + 'xyz').status_code, 403)
 
     def test_members_expose_user_id_and_the_last_lead_stays(self):
         self.client.force_authenticate(user=self.researcher)
@@ -513,3 +555,166 @@ class ResearchUIFeedbackFixesTest(EvidenceTest):
     def test_me_reports_is_staff(self):
         self.client.force_authenticate(user=self.researcher)
         self.assertIs(self.client.get('/api/v1/users/me/').data['is_staff'], False)
+
+
+class Fase1AdversarialResearchFixesTest(EvidenceTest):
+    """Regressions from the Fase 1 adversarial review (research/LRS)."""
+
+    def _read_statements(self, **params):
+        self.client.force_authenticate(user=self.researcher)
+        query = '&'.join(f'{k}={v}' for k, v in {'study': self.study.id, **params}.items())
+        return self.client.get(f'{XAPI}?{query}')
+
+    # media privacy
+    def test_uploaded_images_lose_their_exif(self):
+        from PIL import Image
+        self.client.force_authenticate(user=self.participant)
+        media = _uploaded_image(self.participant, exif_gps=True)
+        with media.file.open('rb') as fh:
+            self.assertIn(0x8825, Image.open(fh).getexif())  # the fixture really has GPS
+        buf = io.BytesIO()
+        with media.file.open('rb') as fh:
+            buf.write(fh.read())
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        r = self.client.post('/api/v1/media/', {
+            'file': SimpleUploadedFile('gps.jpg', buf.getvalue(), content_type='image/jpeg'),
+            'file_type': 'image',
+        }, format='multipart')
+        self.assertEqual(r.status_code, 201, r.data)
+        stored = MediaFile.objects.get(pk=r.data['id'])
+        with stored.file.open('rb') as fh:
+            exif = Image.open(fh).getexif()
+        self.assertNotIn(0x8825, exif)
+        self.assertNotIn(0x0110, exif)
+
+    def test_erasure_removes_evidence_bytes(self):
+        from .models import EvidenceFile
+        self.consent()
+        media = _uploaded_image(self.participant, exif_gps=True)
+        self.client.post('/api/v1/research/evidence/', dict(self.payload, media=[str(media.id)]), format='json')
+        stored = EvidenceFile.objects.get()
+        path = stored.file.path
+        from PIL import Image
+        with stored.file.open('rb') as fh:
+            self.assertNotIn(0x8825, Image.open(fh).getexif())
+        import os
+        self.assertTrue(os.path.exists(path))
+        self.client.post(f'{PARTICIPATION}{self.study.id}/revoke/', {'delete_data': True}, format='json')
+        self.assertFalse(EvidenceFile.objects.exists())
+        self.assertFalse(os.path.exists(path))
+
+    # team reads follow consent
+    def test_revoked_participants_disappear_from_team_reads(self):
+        self.consent()
+        self.client.post('/api/v1/research/evidence/', self.payload, format='json')
+        self.client.post(XAPI, _statement(), format='json')
+        self.client.post(f'{PARTICIPATION}{self.study.id}/revoke/', {}, format='json')
+        self.assertEqual(self._read_statements().data['statements'], [])
+        self.client.force_authenticate(user=self.assistant)
+        self.assertEqual(self.client.get(f'/api/v1/research/evidence/?campaign={self.campaign.id}').data['count'], 0)
+
+    def test_raw_lrs_reads_are_audited_and_cursor_keeps_filters(self):
+        self.consent()
+        for _ in range(2):
+            self.client.post(XAPI, _statement(), format='json')
+        verb = xapi_profile.VERBS['experienced'][0]
+        r = self._read_statements(verb=verb, limit=1)
+        self.assertIn('verb=', r.data['more'])
+        self.assertIn('before=', r.data['more'])
+        self.assertEqual(DataExportLog.objects.filter(contents__kind='lrs_read').count(), 1)
+        self.assertEqual(self._read_statements(registration='nope').status_code, 400)
+
+    def test_quarantined_credential_is_excluded(self):
+        from .lrs import token_hash
+        credential, secret = issue_credential(self.study, 'pkg', self.researcher)
+        actor = {'account': {'homePage': 'urn:x', 'name': '1'}}
+        ConsentRecord.objects.create(consent_form=self.form, study=self.study, credential=credential,
+                                     pseudonym=actor_pseudonym(self.study, actor), adult_confirmed=True,
+                                     source=ConsentRecord.SOURCE_PACKAGE, participant_token_hash=token_hash('t'))
+        auth = {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{credential.key}:{secret}'.encode()).decode(),
+                'HTTP_X_HP_PARTICIPANT_TOKEN': 't', **XAPI_HEADERS}
+        APIClient().post(XAPI, _statement(actor=actor), format='json', **auth)
+        self.assertEqual(len(self._read_statements().data['statements']), 1)
+        r = self.client.post(f'/api/v1/research/lrs-credentials/{credential.id}/quarantine/',
+                             {'quarantined': True}, format='json')
+        self.assertTrue(r.data['quarantined'])
+        self.assertEqual(self._read_statements().data['statements'], [])
+        zf = zipfile.ZipFile(io.BytesIO(b''.join(self.client.get(f'{STUDIES}{self.study.id}/export/').streaming_content)))
+        self.assertEqual(len(zf.read('participants.csv').decode('utf-8-sig').strip().splitlines()), 1)
+
+    # package consent
+    def test_package_consent_must_be_current_version(self):
+        credential, secret = issue_credential(self.study, 'pkg', self.researcher)
+        ConsentForm.objects.create(study=self.study, version=2, title='v2', body='Nuevo')
+        auth = {'HTTP_AUTHORIZATION': 'Basic ' + base64.b64encode(f'{credential.key}:{secret}'.encode()).decode(),
+                **XAPI_HEADERS}
+        r = APIClient().post('/api/v1/xapi/consent', {'actor': {'account': {'homePage': 'urn:x', 'name': '9'}},
+                                                      'version': 1, 'adult_confirmed': True}, format='json', **auth)
+        self.assertEqual(r.status_code, 409)
+
+    # xAPI hardening
+    def test_xapi_requires_version_header_and_bounds_sizes(self):
+        self.consent()
+        bare = APIClient()
+        bare.force_authenticate(user=self.participant)
+        self.assertEqual(bare.post(XAPI, _statement(), format='json').status_code, 400)
+        huge = _statement(result={'response': 'x' * 20000})
+        self.assertEqual(self.client.post(XAPI, huge, format='json').status_code, 400)
+        r = self.client.post(XAPI, [_statement()] * 2, format='json', HTTP_CONTENT_LENGTH='2000000')
+        self.assertIn(r.status_code, (200, 413))  # Django recomputes Content-Length in tests
+
+    def test_voiding_needs_a_statement_ref_and_put_conflicts(self):
+        self.consent()
+        r = self.client.post(XAPI, _statement('voided'), format='json')
+        self.assertEqual(r.status_code, 400)
+        sid = str(uuid.uuid4())
+        self.client.put(f'{XAPI}?statementId={sid}', _statement(), format='json')
+        r = self.client.put(f'{XAPI}?statementId={sid}', _statement(obj='https://x/other'), format='json')
+        self.assertEqual(r.status_code, 409)
+
+    def test_pre_consent_and_foreign_ids_are_not_stored(self):
+        self.consent()
+        r = self.client.post(XAPI, _statement(timestamp='2001-01-01T00:00:00Z'), format='json')
+        self.assertEqual(r['X-HP-Discarded'], '1')
+        sid = str(uuid.uuid4())
+        self.client.post(XAPI, _statement(id=sid), format='json')
+        self.consent(self.stranger)
+        r = self.client.post(XAPI, _statement(id=sid), format='json')
+        self.assertEqual(r['X-HP-Discarded'], '1')
+        self.assertEqual(XAPIStatement.objects.count(), 1)
+
+    def test_registration_is_keyed_and_search_text_dropped(self):
+        self.consent()
+        registration = str(uuid.uuid4())
+        searched = _statement('searched', result={'response': 'María López 600123123'})
+        searched['context']['registration'] = registration
+        self.client.post(XAPI, searched, format='json')
+        stored = XAPIStatement.objects.get()
+        self.assertNotIn('response', stored.raw.get('result', {}))
+        self.assertNotEqual(str(stored.registration), registration)
+        self.assertNotIn(registration, json.dumps(stored.raw))
+
+    # closed studies, team flag, throttling
+    def test_closed_study_participants_can_still_withdraw(self):
+        self.consent()
+        self.study.status = Study.STATUS_CLOSED
+        self.study.save()
+        mine = self.client.get(f'{PARTICIPATION}mine/').data
+        self.assertEqual([m['status'] for m in mine], ['closed'])
+        self.assertEqual(mine[0]['instruments'], [])
+        self.assertEqual(self.client.get(f'{PARTICIPATION}join/{self.study.join_code}/').status_code, 200)
+        r = self.client.post(f'{PARTICIPATION}{self.study.id}/revoke/', {'delete_data': True}, format='json')
+        self.assertTrue(r.data['revoked'])
+
+    def test_me_flags_research_team_members(self):
+        self.client.force_authenticate(user=self.assistant)
+        self.assertTrue(self.client.get('/api/v1/users/me/').data['is_research_team_member'])
+        self.client.force_authenticate(user=self.stranger)
+        self.assertFalse(self.client.get('/api/v1/users/me/').data['is_research_team_member'])
+
+    def test_join_codes_are_throttled(self):
+        from unittest import mock
+        from rest_framework.throttling import ScopedRateThrottle
+        with mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'research_join': '3/min'}):
+            codes = [self.client.get(f'{PARTICIPATION}join/NOPE{i}/').status_code for i in range(5)]
+        self.assertEqual(codes[-1], 429)

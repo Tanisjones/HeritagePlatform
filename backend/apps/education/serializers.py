@@ -528,6 +528,24 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
             _sync_ordered_children(instance.activities, activities)
         return instance
 
+    def validate_activities(self, activities):
+        """A field task may only feed an observation campaign of the plan's
+        city that the author can see (open, or a study they belong to)."""
+        from apps.cities.request import get_request_city_or_default
+        from apps.research.permissions import has_study_role
+
+        request = self.context.get('request')
+        city = self.instance.city if self.instance is not None else get_request_city_or_default(request)
+        for activity in activities:
+            campaign = activity.get('campaign')
+            if campaign is None:
+                continue
+            if campaign.city_id != getattr(city, 'pk', None):
+                raise serializers.ValidationError("A campaign must belong to the plan's city.")
+            if campaign.status != 'open' and not has_study_role(getattr(request, 'user', None), campaign.study):
+                raise serializers.ValidationError('That campaign is not available.')
+        return activities
+
     def to_representation(self, instance):
         # Return the read shape (with nested activities + author) after a write.
         return LessonPlanSerializer(instance, context=self.context).data

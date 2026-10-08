@@ -201,14 +201,11 @@ class _PointField(serializers.Field):
 
 
 def _media_files(evidence, request):
-    """Embedded media (url + type), so reviewers never need /media/{id}/ —
-    whose record would point back at the uploader."""
-    def url(media):
-        try:
-            return request.build_absolute_uri(media.file.url) if request else media.file.url
-        except ValueError:
-            return None
-    return [{'id': str(m.id), 'url': url(m), 'file_type': m.file_type} for m in evidence.media.all()]
+    """The evidence's private files as signed, expiring URLs (img src-able).
+    Only serializers handed to the team or to the uploader call this."""
+    from .files import signed_url
+    return [{'id': str(f.id), 'url': signed_url(request, f), 'file_type': f.file_type}
+            for f in evidence.files.all()]
 
 
 class FieldEvidenceSerializer(serializers.ModelSerializer):
@@ -220,26 +217,36 @@ class FieldEvidenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = FieldEvidence
         fields = ['id', 'campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
-                  'observations', 'media', 'media_files', 'review_status', 'created_at']
+                  'observations', 'media_files', 'review_status', 'created_at']
         read_only_fields = ['campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
-                            'observations', 'media', 'created_at']
+                            'observations', 'created_at']
 
     def get_media_files(self, obj):
         return _media_files(obj, self.context.get('request'))
 
 
 class FieldEvidenceSubmitSerializer(serializers.ModelSerializer):
+    """Participant shape. `media` takes the participant's own uploads (ids);
+    they are moved into private storage on submit and come back as
+    `media_files` (signed URLs)."""
+
     location = _PointField(required=False, allow_null=True)
+    media_files = serializers.SerializerMethodField()
 
     class Meta:
         model = FieldEvidence
         fields = ['id', 'campaign', 'location', 'location_accuracy_m', 'note', 'observations', 'media',
-                  'review_status', 'created_at']
+                  'media_files', 'review_status', 'created_at']
         read_only_fields = ['review_status', 'created_at']
+        extra_kwargs = {'media': {'write_only': True}}
+
+    def get_media_files(self, obj):
+        return _media_files(obj, self.context.get('request'))
 
 
 class LRSCredentialSerializer(serializers.ModelSerializer):
     class Meta:
         model = LRSCredential
-        fields = ['id', 'study', 'label', 'key', 'expires_at', 'revoked_at', 'last_used_at', 'created_at']
-        read_only_fields = ['key', 'revoked_at', 'last_used_at', 'created_at']
+        fields = ['id', 'study', 'label', 'key', 'expires_at', 'revoked_at', 'quarantined', 'last_used_at',
+                  'created_at']
+        read_only_fields = ['key', 'revoked_at', 'quarantined', 'last_used_at', 'created_at']

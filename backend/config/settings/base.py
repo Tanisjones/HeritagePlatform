@@ -159,6 +159,9 @@ STATICFILES_DIRS = [
 # Media files (User uploads)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+# Research files (field evidence) — deliberately OUTSIDE MEDIA_ROOT, which
+# nginx serves without authentication. Served by the API via signed URLs.
+PRIVATE_MEDIA_ROOT = env('PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_media'))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
@@ -176,6 +179,16 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
+    # Only views that declare a throttle_scope are throttled (per user, or per
+    # IP when anonymous — LRS package requests are anonymous).
+    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.ScopedRateThrottle'],
+    'DEFAULT_THROTTLE_RATES': {
+        'xapi': env('THROTTLE_XAPI', default='600/min'),
+        'xapi_consent': env('THROTTLE_XAPI_CONSENT', default='30/min'),
+        # Join codes are short: guessing them must be slow.
+        'research_join': env('THROTTLE_RESEARCH_JOIN', default='30/min'),
+        'learning_join': env('THROTTLE_LEARNING_JOIN', default='20/min'),
+    },
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
