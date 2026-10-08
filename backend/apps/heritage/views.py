@@ -22,9 +22,10 @@ from .serializers import (
     HeritageItemGeoJSONSerializer, HeritageItemContributionSerializer,
     AnnotationSerializer
 )
+from apps.cities.models import CityRole
 from apps.cities.request import get_request_city, get_request_city_or_default
 from .imaging import strip_image_metadata
-from apps.users.permissions import is_city_curator, is_curator_anywhere
+from apps.users.permissions import is_city_curator, is_curator_anywhere, user_city_ids
 from apps.gamification.services import handle_contribution_created
 
 
@@ -205,15 +206,23 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter to user's uploads if requested"""
         queryset = super().get_queryset()
-        # Research field evidence is not public catalogue media: only its
-        # uploader (and staff) can address it here; study teams get it embedded
-        # in the evidence API.
+        # The media library is public only for what the catalogue publishes:
+        # media of published items (and their curators' cities' pending ones).
+        # Anything else — a fresh upload not yet submitted, research evidence
+        # before it moves to private storage — is visible to its uploader only.
         user = self.request.user
         if not (user.is_authenticated and user.is_staff):
-            hidden = queryset.filter(field_evidence__isnull=False)
+            visible = Q()
+            for relation in ('heritage_items_main', 'heritage_items_as_image', 'heritage_items_as_audio',
+                             'heritage_items_as_video', 'heritage_items_as_document'):
+                visible |= Q(**{f'{relation}__status': 'published'})
+                if user.is_authenticated:
+                    curated = user_city_ids(user, CityRole.ROLE_CURATOR)
+                    if curated:
+                        visible |= Q(**{f'{relation}__city_id__in': curated})
             if user.is_authenticated:
-                hidden = hidden.exclude(uploaded_by=user)
-            queryset = queryset.exclude(pk__in=hidden.values('pk'))
+                visible |= Q(uploaded_by=user)
+            queryset = queryset.filter(pk__in=MediaFile.objects.filter(visible).values('pk'))
         if self.request.query_params.get('my_uploads') == 'true':
             if self.request.user.is_authenticated:
                 queryset = queryset.filter(uploaded_by=self.request.user)

@@ -170,8 +170,12 @@ class StudyViewSet(viewsets.ModelViewSet):
     def export(self, request, pk=None):
         study = self.get_object()
         require_study_role(request.user, study, DATA_ROLES)
-        zip_file, filename, summary = build_study_export(study)
-        DataExportLog.objects.create(study=study, user=request.user, contents=summary)
+        # Exact coordinates only on the lead's explicit request; logged.
+        precise = request.query_params.get('precise_locations') in ('1', 'true')
+        if precise:
+            require_study_role(request.user, study, (StudyMember.ROLE_LEAD,))
+        zip_file, filename, summary = build_study_export(study, coordinate_decimals=None if precise else 3)
+        DataExportLog.objects.create(study=study, user=request.user, contents={**summary, 'precise_locations': precise})
         response = FileResponse(zip_file, content_type='application/zip')
         response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
         return response

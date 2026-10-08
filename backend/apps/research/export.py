@@ -40,8 +40,18 @@ def _is_correct(item, value):
     return str(value) == str(expected)
 
 
-def build_study_export(study):
-    """Return (zip BytesIO, filename, contents summary)."""
+# Decimal places kept for evidence coordinates by default (~110 m): exact
+# points per pseudonym (e.g. near a home) are re-identifying.
+DEFAULT_COORDINATE_DECIMALS = 3
+
+
+def _coord(value, decimals):
+    return '' if value is None else round(value, decimals) if decimals is not None else value
+
+
+def build_study_export(study, *, coordinate_decimals=DEFAULT_COORDINATE_DECIMALS):
+    """Return (zip BytesIO, filename, contents summary). `coordinate_decimals`
+    None keeps exact evidence coordinates (lead's explicit choice)."""
     active = active_consents(study).select_related('consent_form')
     consent_by_pseudonym = {}
     for record in active.order_by('accepted_at'):
@@ -101,7 +111,8 @@ def build_study_export(study):
         ['id', 'campaign', 'pseudonym', 'created_at', 'lat', 'lng', 'accuracy_m', 'review_status',
          'note', 'media_count'] + [f'obs_{code}' for code in form_codes],
         [[e.id, e.campaign.title, e.pseudonym, e.created_at.isoformat(),
-          e.location.y if e.location else '', e.location.x if e.location else '',
+          _coord(e.location.y if e.location else None, coordinate_decimals),
+          _coord(e.location.x if e.location else None, coordinate_decimals),
           _cell(e.location_accuracy_m), e.review_status, e.note, e.files.count()]
          + [_cell((e.observations or {}).get(code)) for code in form_codes]
          for e in evidence],
@@ -137,6 +148,8 @@ def build_study_export(study):
         'are excluded. Participants are identified by a per-study pseudonym that\n'
         'cannot be reversed without the study key, which is never exported.\n'
         'See codebook.json for every column and the xAPI vocabulary.\n'
+        + (f'Evidence coordinates are rounded to {coordinate_decimals} decimals.\n'
+           if coordinate_decimals is not None else 'Evidence coordinates are exact (requested by the lead).\n')
     ).encode('utf-8')
 
     out = io.BytesIO()

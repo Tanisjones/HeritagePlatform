@@ -44,6 +44,13 @@ class StudySerializer(serializers.ModelSerializer):
     def validate_cities(self, value):
         if not value:
             raise serializers.ValidationError('A study covers at least one city.')
+        # Participants consented to the cities they were told about: adding one
+        # would widen what is collected without a new consent.
+        if self.instance is not None and self.instance.consent_records.exists():
+            added = {c.pk for c in value} - set(self.instance.cities.values_list('pk', flat=True))
+            if added:
+                raise serializers.ValidationError(
+                    'People already take part: cities can be removed but not added. Create a new study.')
         return value
 
 

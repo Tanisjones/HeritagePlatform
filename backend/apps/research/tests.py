@@ -718,3 +718,31 @@ class Fase1AdversarialResearchFixesTest(EvidenceTest):
         with mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'research_join': '3/min'}):
             codes = [self.client.get(f'{PARTICIPATION}join/NOPE{i}/').status_code for i in range(5)]
         self.assertEqual(codes[-1], 429)
+
+
+class Fase1PlausibleFixesTest(EvidenceTest):
+    def test_cities_cannot_be_added_once_people_take_part(self):
+        self.consent()
+        self.client.force_authenticate(user=self.researcher)
+        r = self.client.patch(f'{STUDIES}{self.study.id}/', {'cities': ['riobamba', 'tarragona']}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_export_rounds_coordinates_unless_the_lead_asks(self):
+        self.consent()
+        self.client.post('/api/v1/research/evidence/', dict(self.payload, location={'lat': -1.671234, 'lng': -78.651234}),
+                         format='json')
+        self.client.force_authenticate(user=self.researcher)
+        def evidence_csv(query=''):
+            r = self.client.get(f'{STUDIES}{self.study.id}/export/{query}')
+            zf = zipfile.ZipFile(io.BytesIO(b''.join(r.streaming_content)))
+            return zf.read('evidence.csv').decode('utf-8-sig')
+        self.assertIn('-1.671', evidence_csv())
+        self.assertNotIn('-1.671234', evidence_csv())
+        self.assertIn('-1.671234', evidence_csv('?precise_locations=1'))
+
+    def test_fresh_uploads_are_private_until_published(self):
+        media = _uploaded_image(self.participant)
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.get(f'/api/v1/media/{media.id}/').status_code, 404)
+        self.client.force_authenticate(user=self.participant)
+        self.assertEqual(self.client.get(f'/api/v1/media/{media.id}/').status_code, 200)
