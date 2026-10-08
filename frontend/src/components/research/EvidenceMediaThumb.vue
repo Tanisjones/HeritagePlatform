@@ -20,15 +20,22 @@ import { useI18n } from 'vue-i18n'
 import { resolveMediaUrl } from '@/utils/apiUrl'
 
 /**
- * Thumbnail of an evidence photo. Evidence rows only carry MediaFile ids, so
- * the file URL is resolved through GET /media/{id}/ (cached per id).
+ * Thumbnail of an evidence photo. The team's evidence rows embed the URL
+ * (`url`); a participant's own rows only carry ids, resolved through
+ * GET /media/{id}/ (cached per id) — only the uploader can read those.
  */
-const props = defineProps<{ mediaId: string; alt?: string }>()
+const props = defineProps<{ mediaId?: string; url?: string | null; fileType?: string; alt?: string }>()
 const { t } = useI18n()
 const url = ref<string | null>(null)
 const failed = ref(false)
 
 onMounted(async () => {
+  if (props.url !== undefined) {
+    if (props.url && (props.fileType === 'image' || !props.fileType)) url.value = resolveMediaUrl(props.url)
+    else failed.value = true
+    return
+  }
+  if (!props.mediaId) { failed.value = true; return }
   const media = await fetchMedia(props.mediaId)
   if (media?.file && (media.file_type === 'image' || !media.file_type)) url.value = resolveMediaUrl(media.file)
   else failed.value = true

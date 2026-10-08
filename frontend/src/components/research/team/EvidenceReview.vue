@@ -127,7 +127,7 @@ onMounted(() => load())
           >{{ t(`research.review.${row.review_status}`) }}</span>
         </div>
         <div v-if="row.media.length" class="flex flex-wrap gap-2">
-          <EvidenceMediaThumb v-for="mediaId in row.media" :key="mediaId" :media-id="mediaId" />
+          <EvidenceMediaThumb v-for="media in row.media_files" :key="media.id" :url="media.url" :file-type="media.file_type" />
         </div>
         <p v-if="row.location" class="text-sm text-gray-700">
           <a :href="osmLink(row.location)" target="_blank" rel="noopener" class="underline">

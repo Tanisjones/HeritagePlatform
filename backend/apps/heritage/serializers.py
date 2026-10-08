@@ -45,7 +45,9 @@ class TagSerializer(serializers.ModelSerializer):
 class MediaFileSerializer(serializers.ModelSerializer):
     class Meta:
         model = MediaFile
-        fields = '__all__'
+        # The uploader stays out of the public record: research evidence is
+        # pseudonymised, and a media id must not lead back to a person.
+        exclude = ['uploaded_by']
 
 
 class MediaFileCreateSerializer(serializers.ModelSerializer):

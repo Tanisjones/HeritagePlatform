@@ -459,3 +459,57 @@ class PackageExportAndConsentTest(ResearchTestBase):
         other = self.client.options('/api/v1/research/studies/', HTTP_ORIGIN='https://moodle.example.org',
                                     HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST')
         self.assertNotEqual(other.get('Access-Control-Allow-Origin'), '*')
+
+
+class ResearchUIFeedbackFixesTest(EvidenceTest):
+    """Backend gaps reported while building the research UI."""
+
+    def test_evidence_media_is_embedded_and_not_publicly_addressable(self):
+        self.consent()
+        media = MediaFile.objects.create(file='heritage/x.jpg', file_type='image', uploaded_by=self.participant)
+        self.client.post('/api/v1/research/evidence/', dict(self.payload, media=[str(media.id)]), format='json')
+        # Team: URL embedded, no uploader anywhere.
+        self.client.force_authenticate(user=self.researcher)
+        row = self.client.get(f'/api/v1/research/evidence/?campaign={self.campaign.id}').data['results'][0]
+        self.assertEqual(row['media_files'][0]['id'], str(media.id))
+        self.assertTrue(row['media_files'][0]['url'].endswith('x.jpg'))
+        # /media/: hidden from others (anonymous included), visible to its uploader, no uploaded_by.
+        for user in (None, self.researcher):
+            self.client.force_authenticate(user=user)
+            self.assertEqual(self.client.get(f'/api/v1/media/{media.id}/').status_code, 404)
+        self.client.force_authenticate(user=self.participant)
+        r = self.client.get(f'/api/v1/media/{media.id}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('uploaded_by', r.data)
+
+    def test_members_expose_user_id_and_the_last_lead_stays(self):
+        self.client.force_authenticate(user=self.researcher)
+        members = self.client.get(f'{STUDIES}{self.study.id}/members/').data
+        self.assertIn(self.researcher.id, {m['user_id'] for m in members})
+        r = self.client.post(f'{STUDIES}{self.study.id}/members/',
+                             {'email': self.researcher.email, 'role': 'assistant'}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_campaign_with_evidence_cannot_be_deleted(self):
+        self.consent()
+        self.client.post('/api/v1/research/evidence/', self.payload, format='json')
+        self.client.force_authenticate(user=self.researcher)
+        r = self.client.delete(f'/api/v1/research/campaigns/{self.campaign.id}/')
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(Campaign.objects.filter(pk=self.campaign.pk).exists())
+
+    def test_study_landing_is_public_and_carries_the_code(self):
+        self.client.force_authenticate(user=None)
+        r = self.client.get(f'{PARTICIPATION}join/{self.study.join_code}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['join_code'], self.study.join_code)
+        self.assertIsNone(r.data['my_consent'])
+        self.assertEqual(r.data['instruments'], [])
+
+    def test_new_spa_paths_are_reserved_city_slugs(self):
+        from apps.cities.models import RESERVED_CITY_SLUGS
+        self.assertTrue({'estudios', 'investigar', 'join', 'campaigns', 'grupos', 'mis-tareas'} <= RESERVED_CITY_SLUGS)
+
+    def test_me_reports_is_staff(self):
+        self.client.force_authenticate(user=self.researcher)
+        self.assertIs(self.client.get('/api/v1/users/me/').data['is_staff'], False)

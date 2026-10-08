@@ -195,6 +195,15 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter to user's uploads if requested"""
         queryset = super().get_queryset()
+        # Research field evidence is not public catalogue media: only its
+        # uploader (and staff) can address it here; study teams get it embedded
+        # in the evidence API.
+        user = self.request.user
+        if not (user.is_authenticated and user.is_staff):
+            hidden = queryset.filter(field_evidence__isnull=False)
+            if user.is_authenticated:
+                hidden = hidden.exclude(uploaded_by=user)
+            queryset = queryset.exclude(pk__in=hidden.values('pk'))
         if self.request.query_params.get('my_uploads') == 'true':
             if self.request.user.is_authenticated:
                 queryset = queryset.filter(uploaded_by=self.request.user)

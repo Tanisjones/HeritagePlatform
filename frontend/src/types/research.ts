@@ -186,6 +186,9 @@ export interface FieldEvidence {
   observations: Record<string, unknown>
   /** MediaFile ids. */
   media: string[]
+  /** The same media, embedded with their URL (the team never resolves them
+   *  through /media/{id}/, whose record would point at the uploader). */
+  media_files: { id: string; url: string | null; file_type: string }[]
   review_status: ReviewStatus
   created_at: string
 }

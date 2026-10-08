@@ -102,6 +102,10 @@ class StudyViewSet(viewsets.ModelViewSet):
             role = request.data.get('role', StudyMember.ROLE_RESEARCHER)
             if role not in dict(StudyMember.ROLE_CHOICES):
                 raise ValidationError({'role': 'Unknown role.'})
+            current = StudyMember.objects.filter(study=study, user=user).first()
+            if (current and current.role == StudyMember.ROLE_LEAD and role != StudyMember.ROLE_LEAD
+                    and study.members.filter(role=StudyMember.ROLE_LEAD).count() == 1):
+                raise ValidationError({'role': 'A study keeps at least one lead.'})
             member, _ = StudyMember.objects.update_or_create(study=study, user=user, defaults={'role': role})
             return Response(StudyMemberSerializer(member).data, status=status.HTTP_201_CREATED)
         member = get_object_or_404(StudyMember, study=study, user_id=request.query_params.get('user_id'))
@@ -225,6 +229,12 @@ class CampaignViewSet(_StudyChildViewSet):
     queryset = Campaign.objects.select_related('city', 'study')
     serializer_class = CampaignSerializer
 
+    def perform_destroy(self, instance):
+        # Deleting would cascade to participants' evidence: close it instead.
+        if instance.evidence.exists():
+            raise ValidationError('This campaign has evidence; close it instead.')
+        super().perform_destroy(instance)
+
 
 class LRSCredentialViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     queryset = LRSCredential.objects.all()
@@ -331,6 +341,7 @@ def _public_study(study, user):
             instrument__study=study, user=user).values_list('instrument_id', flat=True))
     return {
         'id': str(study.id),
+        'join_code': study.join_code,
         'title': study.title,
         'research_question': study.research_question,
         'description': study.description,
@@ -357,6 +368,13 @@ class ParticipationViewSet(viewsets.ViewSet):
     """/research/participation/… — join by code, consent, revoke, my studies."""
 
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        # The study landing (what it is about, the consent text) is readable
+        # before signing in; taking part still needs an account.
+        if self.action == 'join':
+            return [permissions.AllowAny()]
+        return super().get_permissions()
 
     def _active_study(self, pk):
         return get_object_or_404(Study.objects.prefetch_related('cities'), pk=pk, status=Study.STATUS_ACTIVE)

@@ -25,6 +25,7 @@ RESERVED_CITY_SLUGS = frozenset({
     'all', 'login', 'register', 'dashboard', 'profile', 'progress',
     'my-contributions', 'notifications', 'moderation', 'admin', 'teach',
     'explore', 'routes', 'heritage', 'education', 'learn', 'contribute',
+    'estudios', 'investigar', 'join', 'campaigns', 'grupos', 'mis-tareas',
     # Backend-owned prefixes (nginx proxies these to Django)
     'api', 'static', 'media',
     # Directories in the built frontend: nginx's `try_files $uri $uri/`

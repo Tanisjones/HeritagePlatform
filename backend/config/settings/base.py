@@ -252,3 +252,6 @@ import sys  # noqa: E402
 
 if len(sys.argv) > 1 and sys.argv[1] == "test":
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Let the SPA read download names cross-origin (dev: :5173 → :8000).
+CORS_EXPOSE_HEADERS = ['Content-Disposition']

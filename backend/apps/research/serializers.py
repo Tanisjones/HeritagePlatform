@@ -13,7 +13,8 @@ from .validation import validate_observation_form
 
 class StudyMemberSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source='user.email', read_only=True)
-    user_id = serializers.IntegerField(write_only=True, required=False)
+    # Readable: the team UI removes members by it (DELETE members/?user_id=).
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
 
     class Meta:
         model = StudyMember
@@ -199,17 +200,32 @@ class _PointField(serializers.Field):
         return Point(lng, lat, srid=4326)
 
 
+def _media_files(evidence, request):
+    """Embedded media (url + type), so reviewers never need /media/{id}/ —
+    whose record would point back at the uploader."""
+    def url(media):
+        try:
+            return request.build_absolute_uri(media.file.url) if request else media.file.url
+        except ValueError:
+            return None
+    return [{'id': str(m.id), 'url': url(m), 'file_type': m.file_type} for m in evidence.media.all()]
+
+
 class FieldEvidenceSerializer(serializers.ModelSerializer):
     """Team shape: identified only by pseudonym."""
 
     location = _PointField(required=False, allow_null=True)
+    media_files = serializers.SerializerMethodField()
 
     class Meta:
         model = FieldEvidence
         fields = ['id', 'campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
-                  'observations', 'media', 'review_status', 'created_at']
+                  'observations', 'media', 'media_files', 'review_status', 'created_at']
         read_only_fields = ['campaign', 'pseudonym', 'location', 'location_accuracy_m', 'note',
                             'observations', 'media', 'created_at']
+
+    def get_media_files(self, obj):
+        return _media_files(obj, self.context.get('request'))
 
 
 class FieldEvidenceSubmitSerializer(serializers.ModelSerializer):

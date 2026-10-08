@@ -33,6 +33,7 @@ ACTIVITY_TYPES = {
     'question': 'http://adlnet.gov/expapi/activities/cmi.interaction',
     'campaign': f'{BASE}/activities/campaign',
     'activity': f'{BASE}/activities/unit-activity',
+    'catalogue': f'{BASE}/activities/catalogue',
 }
 
 EXTENSIONS = {
