@@ -122,7 +122,7 @@
         "downloadScorm": "Descargar paquete SCORM",
         "downloadingScorm": "Descargando SCORM...",
         "downloadScormError": "No se pudo descargar el paquete SCORM.",
-        "title": "Contribuir",
+        "title": "Aportar",
         "desc": "Comparte conocimiento y ayuda a preservar nuestro patrimonio cultural para futuras generaciones"
       }
     }
@@ -441,7 +441,7 @@
     }
   },
   "contribute": {
-    "title": "Contribuir",
+    "title": "Aportar",
     "modeQuick": "Modo rápido",
     "modeFull": "Modo completo",
     "toFull": "Pasar al modo completo",
@@ -656,7 +656,7 @@
     }
   },
   "contribution": {
-    "title": "Contribuir",
+    "title": "Aportar",
     "progress": "Paso {current} de {total}",
     "steps": {
       "1": "Agregar un Recurso",
