@@ -416,7 +416,7 @@ class PackageExportAndConsentTest(ResearchTestBase):
         zf, _ = self._unit_js(r)
         xml = zf.read('cmi5.xml').decode('utf-8')
         self.assertIn('masteryScore="0.5"', xml)
-        self.assertIn('moveOn="CompletedOrPassed"', xml)
+        self.assertIn('moveOn="CompletedAndPassed"', xml)
 
     def test_study_package_embeds_consent_and_a_fresh_credential(self):
         self.client.force_authenticate(user=self.researcher)

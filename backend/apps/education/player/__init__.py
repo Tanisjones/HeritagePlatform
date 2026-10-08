@@ -94,7 +94,9 @@ def _cmi5_xml(course_id, title, description, mastery_score):
     for tag, text in (('title', title), ('description', description or title)):
         node = ET.SubElement(course, f'{{{ns}}}{tag}')
         ET.SubElement(node, f'{{{ns}}}langstring', {'lang': 'es'}).text = text
-    au_attrs = {'id': f'{course_id}/au/1', 'moveOn': 'CompletedOrPassed' if mastery_score is not None else 'Completed'}
+    # With a pass mark the AU is satisfied only by completing AND passing —
+    # otherwise the teacher's mark would have no effect on moveOn.
+    au_attrs = {'id': f'{course_id}/au/1', 'moveOn': 'CompletedAndPassed' if mastery_score is not None else 'Completed'}
     if mastery_score is not None:
         au_attrs['masteryScore'] = str(mastery_score)
     au = ET.SubElement(root, f'{{{ns}}}au', au_attrs)
@@ -159,7 +161,8 @@ def build_unit_package(plan, *, variant='scorm2004', study_config=None, mastery_
         elif variant == 'scorm2004':
             zf.writestr('imsmanifest.xml', _build_imsmanifest_2004_xml(package_id, plan.title, hrefs))
         else:
-            course_id = f'https://heritageplatform.ddns.net/xapi/activities/unit/{plan.id}'
+            base = (platform_base_url or 'https://heritageplatform.ddns.net').rstrip('/')
+            course_id = f'{base}/xapi/activities/unit/{plan.id}'
             zf.writestr('cmi5.xml', _cmi5_xml(course_id, plan.title, plan.summary, mastery_score))
         for name, content in files.items():
             zf.writestr(name, content)

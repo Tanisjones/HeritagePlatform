@@ -1133,6 +1133,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                     'endpoint': f'{base_url}/api/v1/xapi', 'key': credential.key, 'secret': secret,
                     'iri_base': xapi_profile.BASE,
                     'verbs': {k: iri for k, (iri, _m) in xapi_profile.VERBS.items()},
+                    'activity_types': xapi_profile.ACTIVITY_TYPES,
                 },
             }
 

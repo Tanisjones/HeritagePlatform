@@ -108,16 +108,28 @@ describe('grading (same rules as the server)', () => {
     expect(HP.grade({ question_type: 'short_answer', correct_response: '' }, 'algo').correct).toBeNull()
   })
 
-  it('scores only graded answers and counts pending ones', () => {
+  it('scores only auto-gradable questions (teacher-graded ones are pending)', () => {
     const score = HP.scoreOf(unit, { q1: { correct: true, response: 'a' }, q2: { correct: null, response: 't' } })
-    expect(score).toMatchObject({ raw: 2, max: 3, answered: 1, pending: 1 })
+    // q2 has no expected answer: it can't count towards the package score.
+    expect(score).toMatchObject({ raw: 2, max: 2, answered: 1, pending: 1 })
   })
 
-  it('round-trips compact suspend data under the SCORM 1.2 limit', () => {
-    const state = { index: 1, answers: { q1: { response: 'a', correct: true }, q2: { response: 'x'.repeat(5000), correct: null } }, consent: 'accepted', registration: 'r', done: false }
-    const packed = HP.packState(state)
-    expect(packed.length).toBeLessThan(4096)
-    expect(HP.unpackState(packed)).toMatchObject({ index: 1, consent: 'accepted', answers: { q1: { correct: true } } })
+  it('honours 0-point questions and de-duplicates multiple answers', () => {
+    const u = { activities: [{ questions: [{ id: 'z', question_type: 'true_false', correct_response: 'true', points: 0 }, { id: 'm', question_type: 'multiple_choice', points: 1, choices: [{ id: 'x', correct: true }, { id: 'y' }] }] }] }
+    expect(HP.scoreOf(u, { z: { correct: true }, m: { correct: true } })).toMatchObject({ raw: 1, max: 1 })
+    expect(HP.grade(u.activities[0]!.questions[1], ['x', 'x']).correct).toBe(true)
+  })
+
+  it('packs state as valid JSON within the limit, dropping text before progress', () => {
+    const many = { id: 'u', activities: [{ questions: Array.from({ length: 40 }, (_, i) => ({ id: `11111111-2222-3333-4444-${String(i).padStart(12, '0')}`, question_type: 'short_answer' })) }] }
+    const answers: Record<string, unknown> = {}
+    many.activities[0]!.questions.forEach((q) => { answers[q.id] = { response: 'respuesta larga '.repeat(20), correct: null } })
+    const state = { index: 1, answers, consent: 'accepted', token: 'tok', registration: 'r', done: true }
+    const packed = HP.packState(state, many, 4096)
+    expect(packed.length).toBeLessThanOrEqual(4096)
+    const back = HP.unpackState(packed, many)
+    expect(back).toMatchObject({ index: 1, consent: 'accepted', token: 'tok', done: true })
+    expect(Object.keys(back.answers)).toHaveLength(40)
     expect(HP.unpackState('garbage')).toBeNull()
   })
 
@@ -155,9 +167,25 @@ describe('SCORM 2004 session', () => {
     await flush()
     expect(api.values['cmi.completion_status']).toBe('completed')
     expect(api.values['cmi.score.raw']).toBe('2')
-    expect(api.values['cmi.score.max']).toBe('3')
-    expect(api.values['cmi.success_status']).toBe('passed') // 2/3 ≥ 0.5
-    expect(root.textContent).toContain('Puntuación: 2 de 3')
+    expect(api.values['cmi.score.max']).toBe('2')
+    expect(api.values['cmi.success_status']).toBe('passed')
+    expect(root.textContent).toContain('Puntuación: 2 de 2')
+    // Closing the tab after finishing must not turn the attempt into "suspend".
+    window.dispatchEvent(new Event('pagehide'))
+    expect(api.values['cmi.exit']).toBe('normal')
+    expect(api.calls).toContain('Terminate')
+  })
+
+  it('locks a question once checked (no trying every option)', async () => {
+    const api = fakeScorm2004()
+    await new HP.Player(root, unit, {}, new HP.Scorm2004(api)).run()
+    click(root, 'Siguiente')
+    ;(root.querySelector('input[value="b"]') as HTMLInputElement).checked = true
+    click(root, 'Comprobar')
+    const inputs = root.querySelectorAll('input[name="q-q1"]')
+    expect(Array.from(inputs).every((i) => (i as HTMLInputElement).disabled)).toBe(true)
+    expect(api.values['cmi.interactions._count'] ?? '0').toBe('0')
+    expect(api.values['cmi.interactions.1.id']).toBeUndefined()
   })
 
   it('never claims success for a unit without a pass mark', async () => {
@@ -173,7 +201,7 @@ describe('SCORM 2004 session', () => {
 
   it('resumes from suspend data', async () => {
     const api = fakeScorm2004()
-    api.values['cmi.suspend_data'] = HP.packState({ index: 1, answers: {}, consent: null, registration: 'r', done: false })
+    api.values['cmi.suspend_data'] = HP.packState({ index: 1, answers: {}, consent: null, registration: 'r', done: false }, unit)
     await new HP.Player(root, unit, {}, new HP.Scorm2004(api)).run()
     expect(root.querySelector('h2')!.textContent).toBe('Quiz')
   })
@@ -191,6 +219,7 @@ describe('SCORM 1.2 session', () => {
     ;(root.querySelector('input[value="b"]') as HTMLInputElement).checked = true
     click(root, 'Comprobar')
     expect(api.values['cmi.interactions.0.result']).toBe('wrong')
+    expect(api.values['cmi.interactions.0.student_response']).toBe('b') // 2nd option → letter b
     click(root, 'Finalizar')
     await flush()
     expect(api.values['cmi.core.score.raw']).toBe('0')
@@ -232,12 +261,16 @@ describe('"LMS + study" mode', () => {
     document.body.innerHTML = '<main id="hp-app"></main>'
     root = document.getElementById('hp-app')!
     localStorage.clear()
-    fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
+    fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true, status: String(url).endsWith('/consent') ? 201 : 200,
+      json: async () => (String(url).endsWith('/consent') ? { accepted: true, participant_token: 'tok-1' } : []),
+    }))
     vi.stubGlobal('fetch', fetchMock)
   })
 
   it('declining sends nothing to the platform and the LMS still works', async () => {
     const api = fakeScorm2004()
+    api.values['cmi.learner_id'] = '42'
     await new HP.Player(root, unit, study, new HP.Scorm2004(api)).run()
     expect(root.textContent).toContain('Consentimiento')
     click(root, 'No participar')
@@ -278,5 +311,80 @@ describe('"LMS + study" mode', () => {
     const answered = sent.find((st: any) => st.verb.id === 'v:answered')
     expect(answered.result.success).toBe(true)
     expect(answered.context.extensions['https://p/xapi/extensions/study']).toBe('s1')
+    expect(consentBody.actor.account.homePage).toBe('urn:hp:package:k')
+    const statementCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/statements'))!
+    expect((statementCall[1] as any).headers['X-HP-Participant-Token']).toBe('tok-1')
+  })
+
+  it('reports nothing when the LMS gives no learner id', async () => {
+    const api = fakeScorm2004()  // no cmi.learner_id
+    await new HP.Player(root, unit, study, new HP.Scorm2004(api)).run()
+    expect(root.textContent).not.toContain('Consentimiento')
+    click(root, 'Siguiente')
+    click(root, 'Finalizar')
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed consent pending and retries it; nothing is sent meanwhile', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    const api = fakeScorm2004()
+    api.values['cmi.learner_id'] = '7'
+    const player = new HP.Player(root, unit, study, new HP.Scorm2004(api))
+    await player.run()
+    for (const box of root.querySelectorAll('input[type="checkbox"]')) {
+      ;(box as HTMLInputElement).checked = true
+      box.dispatchEvent(new Event('change'))
+    }
+    click(root, 'Acepto participar')
+    await flush()
+    expect(player.state.consent).toBe('pending')
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/statements'))).toHaveLength(0)
+    await player.sendConsent()
+    await flush()
+    expect(player.state.consent).toBe('accepted')
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/statements'))).toBe(true)
+  })
+})
+
+describe('cmi5 session', () => {
+  function launch(mode: string, fetchMock: ReturnType<typeof vi.fn>) {
+    fetchMock.mockImplementation(async (url: string, init?: any) => {
+      const u = String(url)
+      if (u === 'https://lms/fetch') return { ok: true, json: async () => ({ 'auth-token': 'T' }) }
+      if (u.includes('stateId=LMS.LaunchData')) return { ok: true, json: async () => ({ launchMode: mode, moveOn: 'Completed', contextTemplate: {} }) }
+      if (u.includes('stateId=hp-state')) return { ok: init?.method === 'PUT', text: async () => '' }
+      return { ok: true, json: async () => ({}) }
+    })
+    return new HP.Cmi5({ endpoint: 'https://lrs/x/', fetch: 'https://lms/fetch', actor: JSON.stringify({ account: { homePage: 'h', name: '1' } }), registration: 'reg-1', activityId: 'urn:au' })
+  }
+  const verbs = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls
+    .filter(([u, init]) => String(u).endsWith('/statements') && init?.method === 'POST')
+    .map(([, init]) => JSON.parse(init.body).verb.id.split('/').pop())
+
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="hp-app"></main>'
+    sessionStorage.clear()
+  })
+
+  it('Browse launches never record completion or success', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const adapter = launch('Browse', fetchMock)
+    const root = document.getElementById('hp-app')!
+    await new HP.Player(root, unit, { mastery_score: 0.5 }, adapter).run()
+    click(root, 'Siguiente')
+    click(root, 'Finalizar')
+    await flush(); await flush()
+    expect(verbs(fetchMock)).toEqual(['initialized', 'terminated'])
+  })
+
+  it('a reload reuses the session token (the fetch URL is single-use)', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await launch('Normal', fetchMock).start()
+    await launch('Normal', fetchMock).start()
+    expect(fetchMock.mock.calls.filter(([u]) => String(u) === 'https://lms/fetch')).toHaveLength(1)
+    expect(verbs(fetchMock)).toEqual(['initialized'])
   })
 })

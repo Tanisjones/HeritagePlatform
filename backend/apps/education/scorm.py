@@ -519,6 +519,11 @@ def _build_scorm_js() -> str:
     try {
       api.LMSInitialize('');
       initialized = true;
+      // Some 1.2 LMSs mark a SCO "completed" on LMSFinish while it is still
+      // "not attempted": say it's in progress until the learner finishes.
+      if (api.LMSGetValue('cmi.core.lesson_status') === 'not attempted') {
+        api.LMSSetValue('cmi.core.lesson_status', 'incomplete');
+      }
     } catch (e) {
       // ignore
     }
