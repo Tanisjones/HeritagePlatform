@@ -2,7 +2,7 @@
 
 import { clientsClaim } from 'workbox-core'
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
-import { BackgroundSyncPlugin } from 'workbox-background-sync'
+import { Queue } from 'workbox-background-sync'
 import { registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, NetworkOnly } from 'workbox-strategies'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
@@ -50,18 +50,18 @@ const isUserDataPath = (pathname) =>
   pathname.startsWith('/api/v1/point-transactions/') ||
   pathname.startsWith('/api/v1/user-badges/')
 
-const contributionSyncQueue = new BackgroundSyncPlugin('contributionsQueue', {
-  maxRetentionTime: 24 * 60, // minutes (24 hours)
-})
-
-// Offline queue for contribution creation
-registerRoute(
-  ({ request, url }) =>
-    request.method === 'POST' && url.pathname.startsWith('/api/v1/contributions/'),
-  new NetworkOnly({
-    plugins: [contributionSyncQueue],
-  }),
-)
+// Offline contributions are handled by the page's IndexedDB outbox
+// (src/stores/outbox.ts), NOT here. The old Workbox background-sync route for
+// POST /contributions/ was removed: it could only replay the JSON POST (never
+// the files, which upload to /media/ first and are what fails offline), it
+// replayed with the JWT captured at queue time (expired after 15 min), and
+// keeping it alongside the outbox would submit the same contribution twice.
+//
+// Transitional: instantiating the legacy queue (without any route feeding it)
+// lets requests queued by the previous SW version still drain on the next
+// `sync` event. Nothing new is ever added to it. Safe to delete once deployed
+// SWs have rotated (retention was 24 h).
+new Queue('contributionsQueue', { maxRetentionTime: 24 * 60 })
 
 // User data: Network Only (never cached — see isUserDataPath)
 registerRoute(

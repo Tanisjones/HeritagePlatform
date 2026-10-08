@@ -1,0 +1,137 @@
+import type { CaptureKind, MediaIdLists, OutboxEntry } from '@/types/contribution';
+
+/**
+ * The one send pipeline for a contribution draft (Fase 1), used both by the
+ * live "Enviar" and by the offline outbox replay:
+ *
+ *   1. upload every captured file that has no server id yet (`POST /media/`),
+ *      recording each id on the entry as it lands — so a retry after a
+ *      mid-way failure only uploads what's missing;
+ *   2. `POST /contributions/?city=<entry city>` with all the media ids.
+ *
+ * The city travels as `?city=` (which the API ranks above `X-City`) so a
+ * replay that happens while the user browses another city still files the
+ * contribution where it was composed.
+ *
+ * I/O is injected; this module has no axios/XHR/Vue imports.
+ */
+
+export type SendFailure = 'network' | 'auth' | 'invalid' | 'server';
+
+export type SendResult =
+  | { ok: true; data: unknown }
+  | { ok: false; reason: SendFailure; message?: string; error: unknown };
+
+export interface SendProgress {
+  phase: 'upload' | 'post';
+  /** 1-based index of the file being uploaded. */
+  index: number;
+  total: number;
+}
+
+export interface SenderDeps {
+  upload: (file: File, kind: CaptureKind) => Promise<string>;
+  post: (payload: Record<string, unknown>, citySlug: string | null) => Promise<{ data: unknown }>;
+  /** Persist partial progress (uploaded media ids) — the outbox passes its db.put. */
+  persist?: (entry: OutboxEntry) => Promise<void>;
+  onProgress?: (progress: SendProgress) => void;
+}
+
+/**
+ * Map a failure to what the caller should do with the draft:
+ *   network → keep it, retry when back online
+ *   auth    → keep it, retry after the user signs in again (expired JWT)
+ *   invalid → the API rejected the data (400/413/422): needs the user
+ *   server  → transient (5xx/429/408): keep it, retry later
+ */
+export function classifySendError(err: unknown): SendFailure {
+  const e = err as { response?: { status?: number }; code?: string } | null;
+  const status = e?.response?.status;
+  if (!status) return 'network'; // no response at all: offline, DNS, timeout, aborted
+  if (status === 401) return 'auth';
+  if (status === 400 || status === 413 || status === 422 || status === 403) return 'invalid';
+  return 'server';
+}
+
+/** First human-readable message out of a DRF error body, if any. */
+export function extractSendMessage(err: unknown): string | undefined {
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (!data) return undefined;
+  if (typeof data === 'string') return data.slice(0, 300);
+  if (typeof data === 'object') {
+    const rec = data as Record<string, unknown>;
+    if (typeof rec.detail === 'string') return rec.detail;
+    for (const [field, value] of Object.entries(rec)) {
+      const first = Array.isArray(value) ? value[0] : value;
+      if (typeof first === 'string') return `${field}: ${first}`;
+    }
+  }
+  return undefined;
+}
+
+const KIND_TO_LIST: Record<CaptureKind, keyof MediaIdLists> = {
+  image: 'images',
+  audio: 'audio',
+  video: 'video',
+};
+
+/** The `POST /contributions/` body for an entry (fields + every media id). */
+export function buildContributionPayload(entry: OutboxEntry): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...entry.fields };
+  const lists: MediaIdLists = {
+    images: [...(entry.mediaIds?.images ?? [])],
+    audio: [...(entry.mediaIds?.audio ?? [])],
+    video: [...(entry.mediaIds?.video ?? [])],
+    documents: [...(entry.mediaIds?.documents ?? [])],
+  };
+  for (const m of entry.media) {
+    if (m.mediaId) lists[KIND_TO_LIST[m.kind]].push(m.mediaId);
+  }
+  Object.assign(payload, lists);
+  if (Array.isArray(payload.tags) && !payload.tags.length) delete payload.tags;
+  if (typeof payload.suggested_category === 'string' && !payload.suggested_category.trim()) {
+    delete payload.suggested_category;
+  }
+  return payload;
+}
+
+export async function sendContributionEntry(entry: OutboxEntry, deps: SenderDeps): Promise<SendResult> {
+  const pending = entry.media.filter((m) => !m.mediaId);
+  let index = 0;
+  try {
+    for (const media of pending) {
+      index += 1;
+      deps.onProgress?.({ phase: 'upload', index, total: pending.length });
+      const file = media.blob instanceof File
+        ? media.blob
+        : new File([media.blob], media.name, { type: media.mimeType || media.blob.type });
+      media.mediaId = await deps.upload(file, media.kind);
+      entry.updatedAt = Date.now();
+      await deps.persist?.(entry);
+    }
+    deps.onProgress?.({ phase: 'post', index: pending.length, total: pending.length });
+    const res = await deps.post(buildContributionPayload(entry), entry.citySlug);
+    return { ok: true, data: res.data };
+  } catch (error) {
+    return { ok: false, reason: classifySendError(error), message: extractSendMessage(error), error };
+  }
+}
+
+/**
+ * Client-side JWT expiry check (no signature verification — it only decides
+ * whether a replay is worth attempting). Undecodable tokens count as usable:
+ * the server is the authority, a 401 then flags the entry `needs_auth`.
+ */
+export function isTokenUsable(token: string | null | undefined, nowMs = Date.now(), skewSeconds = 30): boolean {
+  if (!token) return false;
+  const part = token.split('.')[1];
+  if (!part) return true;
+  try {
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    const exp = JSON.parse(json)?.exp;
+    if (typeof exp !== 'number') return true;
+    return exp * 1000 > nowMs + skewSeconds * 1000;
+  } catch {
+    return true;
+  }
+}

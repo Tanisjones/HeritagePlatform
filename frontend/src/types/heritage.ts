@@ -10,6 +10,8 @@ export interface Parish {
   name: string;
   canton?: string;
   city?: CityRef | null;
+  /** Parish polygon as served by /parishes/ (usually null — seeds carry none). */
+  boundary?: unknown | null;
 }
 
 export interface HeritageType {

@@ -46,6 +46,17 @@ export interface RegisterData {
   [field: string]: unknown;
 }
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /**
+     * Opt out of the 401 → "retry anonymously" fallback below. Writes that must
+     * be attributed to the user (the contribution outbox) set it, so an expired
+     * token surfaces as a 401 instead of silently posting as nobody.
+     */
+    skipAnonymousRetry?: boolean;
+  }
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
   headers: {
@@ -90,7 +101,7 @@ api.interceptors.response.use(
       localStorage.removeItem('user');
 
       // Retry the original request (now without token due to request interceptor)
-      if (error.config && !error.config.__isRetry) {
+      if (error.config && !error.config.__isRetry && !error.config.skipAnonymousRetry) {
         error.config.__isRetry = true;
         return api.request(error.config);
       }

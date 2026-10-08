@@ -437,7 +437,14 @@
     }
   },
   "contribute": {
-    "title": "Contribuir"
+    "title": "Contribuir",
+    "modeQuick": "Modo rápido",
+    "modeFull": "Modo completo",
+    "toFull": "Pasar al modo completo",
+    "toQuick": "Volver al modo rápido",
+    "modeFullHint": "Todos los campos, incluida la capa educativa (IEEE-LOM) y documentos PDF.",
+    "routePrompt": "¿Prefieres unir varios lugares en un recorrido?",
+    "routeLink": "Crear una ruta"
   },
   "routesUi": {
     "createRouteTitle": "Crear una ruta cultural",
@@ -688,8 +695,8 @@
       "cancelUpload": "Cancelar subida",
       "hints": {
         "image": "JPG, PNG, WebP o GIF · máx. {max} MB · ideal ≥ 1200 px de ancho",
-        "audio": "MP3 o WAV · máx. {max} MB",
-        "video": "MP4 o WebM · máx. {max} MB",
+        "audio": "MP3, WAV, M4A, OGG o WebM · máx. {max} MB",
+        "video": "MP4, WebM o MOV · máx. {max} MB",
         "document": "PDF · máx. {max} MB"
       }
     },
@@ -814,6 +821,175 @@
       "intro": "Encontramos elementos parecidos por título o cercanía. Revíselos antes de continuar para evitar duplicados.",
       "view": "Ver ficha",
       "dismiss": "No es el mismo — descartar aviso"
+    },
+    "quick": {
+      "stepOf": "Paso {current} de {total}",
+      "steps": {
+        "capture": "Captura",
+        "where": "¿Dónde?",
+        "what": "¿Qué es?",
+        "review": "Revisar y enviar"
+      },
+      "next": "Siguiente",
+      "back": "Atrás",
+      "submit": "Enviar aportación",
+      "submitting": "Enviando…",
+      "capture": {
+        "intro": "Haz una foto, graba lo que te cuentan o sube un vídeo. Puedes añadir varios archivos.",
+        "photo": "Foto",
+        "photoHint": "Abrir la cámara",
+        "gallery": "Galería",
+        "galleryHint": "Elegir fotos",
+        "audio": "Grabar audio",
+        "audioHint": "Nota de voz o testimonio",
+        "video": "Vídeo",
+        "videoHint": "Grabar o elegir un vídeo",
+        "textOnly": "Solo texto",
+        "textOnlyHint": "Sin archivos: lo cuentas en el paso 3",
+        "textOnlySelected": "Aportación solo con texto. Si quieres, puedes añadir archivos igualmente.",
+        "processing": "Preparando las imágenes…",
+        "privacyNote": "Las fotos se reducen a 2000 px en tu teléfono antes de subirlas (ahorras datos) y se les quitan los metadatos EXIF, incluida la ubicación GPS de la cámara.",
+        "listLabel": "Archivos añadidos ({count})",
+        "remove": "Quitar {name}",
+        "kinds": {
+          "image": "Foto",
+          "audio": "Audio",
+          "video": "Vídeo"
+        },
+        "limit": "Máximo {max} archivos por aportación.",
+        "tooLarge": "«{name}» supera el máximo de {max} MB.",
+        "added": "1 archivo añadido | {count} archivos añadidos",
+        "removed": "Archivo quitado."
+      },
+      "audio": {
+        "title": "Grabadora",
+        "start": "Empezar a grabar",
+        "stop": "Detener",
+        "rerecord": "Volver a grabar",
+        "use": "Añadir grabación",
+        "close": "Cerrar grabadora",
+        "idle": "Pulsa «Empezar a grabar» cuando estés listo.",
+        "requesting": "Pidiendo acceso al micrófono…",
+        "recording": "Grabando… {time}",
+        "recorded": "Grabación lista ({time}). Escúchala antes de añadirla.",
+        "unsupported": "Este navegador no permite grabar audio. Puedes subir un archivo de audio desde el modo completo.",
+        "errors": {
+          "denied": "No tenemos permiso para usar el micrófono. Actívalo en los ajustes del navegador.",
+          "noMic": "No se encontró ningún micrófono disponible.",
+          "empty": "La grabación está vacía. Inténtalo de nuevo.",
+          "failed": "La grabación falló. Inténtalo de nuevo."
+        }
+      },
+      "where": {
+        "locating": "Buscando tu ubicación…",
+        "located": "Ubicación detectada (precisión ±{meters} m).",
+        "lowAccuracy": "La precisión es baja: arrastra el pin o toca el mapa para ajustarlo.",
+        "failed": "No pudimos obtener tu ubicación. Toca el mapa o arrastra el pin hasta el lugar.",
+        "unsupported": "Este dispositivo no ofrece ubicación. Toca el mapa o arrastra el pin hasta el lugar.",
+        "relocate": "Usar mi ubicación",
+        "mapLabel": "Ubicación en el mapa",
+        "mapHint": "Arrastra el pin o toca el mapa para colocarlo en el lugar exacto.",
+        "coordinates": "Coordenadas: {lat}, {lng}",
+        "parish": "Parroquia",
+        "selectParish": "Elige la parroquia",
+        "parishGuessed": "Sugerida por la ubicación. Cámbiala si no es correcta.",
+        "address": "Dirección o referencia (opcional)",
+        "addressPlaceholder": "p. ej. frente al parque Maldonado"
+      },
+      "what": {
+        "title": "Título",
+        "titlePlaceholder": "p. ej. Mural del mercado La Merced",
+        "description": "Descripción",
+        "descriptionPlaceholder": "¿Qué es, qué historia tiene, por qué es importante?",
+        "type": "Tipo de patrimonio",
+        "selectType": "Elige el tipo",
+        "category": "Categoría",
+        "selectCategory": "Elige la categoría",
+        "suggestCategory": "Sugerir otra categoría (opcional)",
+        "suggestCategoryPlaceholder": "p. ej. Patrimonio industrial",
+        "moreDetails": "Más detalles (opcional)",
+        "suggestText": "Sugerir con IA",
+        "suggestDetails": "Sugerir detalles con IA",
+        "suggesting": "Pensando…",
+        "suggestHint": "La IA propone; tú decides qué aceptar."
+      },
+      "ai": {
+        "title": "Propuesta de la IA",
+        "current": "Ahora",
+        "suggested": "Propuesta",
+        "empty": "(vacío)",
+        "accept": "Aceptar",
+        "discard": "Descartar",
+        "acceptAll": "Aceptar todo",
+        "discardAll": "Descartar todo",
+        "nothing": "La IA no tiene nada distinto que proponer.",
+        "announce": "La IA propone 1 cambio. Revísalo. | La IA propone {count} cambios. Revísalos.",
+        "fields": {
+          "title": "Título",
+          "description": "Descripción",
+          "historical_period": "Período histórico",
+          "external_registry_url": "Registro externo",
+          "tags": "Etiquetas (se añaden)"
+        }
+      },
+      "review": {
+        "intro": "Revisa tu aportación antes de enviarla.",
+        "media": "Archivos",
+        "noMedia": "Sin archivos (solo texto)",
+        "location": "Ubicación",
+        "parish": "Parroquia",
+        "classification": "Tipo / categoría",
+        "details": "Más detalles",
+        "edit": "Cambiar",
+        "editStep": "Cambiar: {step}",
+        "uploading": "Subiendo archivo {index} de {total}… {percent}%",
+        "posting": "Enviando la aportación…",
+        "offlineNote": "Estás sin conexión: la aportación se guardará en este dispositivo y se enviará sola al volver la conexión."
+      },
+      "success": {
+        "title": "¡Aportación enviada!",
+        "message": "Gracias. Los curadores de la ciudad la revisarán pronto; te avisaremos cuando se publique.",
+        "queuedTitle": "Guardada en este dispositivo",
+        "queuedMessage": "No hay conexión ahora mismo. Tu aportación está «Pendiente de enviar» y se enviará automáticamente cuando vuelvas a tener conexión (no cierres sesión).",
+        "authTitle": "Inicia sesión para terminar de enviarla",
+        "authMessage": "Tu sesión ha caducado. La aportación está guardada en este dispositivo y se enviará en cuanto vuelvas a iniciar sesión.",
+        "login": "Iniciar sesión",
+        "myContributions": "Ver mis aportaciones",
+        "another": "Hacer otra aportación"
+      },
+      "errors": {
+        "needCapture": "Añade al menos una foto, audio o vídeo, o elige «Solo texto».",
+        "stillRecording": "Detén la grabación antes de continuar.",
+        "stillProcessing": "Espera a que terminen de prepararse las imágenes.",
+        "needLocation": "Coloca el pin en el mapa.",
+        "needParish": "Elige la parroquia.",
+        "needTitle": "Escribe un título.",
+        "needDescription": "Escribe una descripción.",
+        "needType": "Elige el tipo de patrimonio.",
+        "needCategory": "Elige una categoría.",
+        "submitFailed": "No se pudo enviar: {message}",
+        "generic": "No se pudo enviar la aportación. Inténtalo de nuevo."
+      }
+    },
+    "outbox": {
+      "title": "Pendiente de enviar",
+      "banner": "Tienes 1 aportación pendiente de enviar en este dispositivo. | Tienes {count} aportaciones pendientes de enviar en este dispositivo.",
+      "retry": "Enviar ahora",
+      "sending": "Enviando…",
+      "discard": "Descartar",
+      "discardConfirm": "¿Descartar «{title}»? Se borrará de este dispositivo y no se podrá recuperar.",
+      "status": {
+        "pending": "Pendiente",
+        "sending": "Enviando",
+        "needs_auth": "Requiere iniciar sesión",
+        "failed": "Rechazada"
+      },
+      "needsAuth": "Tu sesión ha caducado: inicia sesión y se enviarán solas.",
+      "offline": "Sin conexión. Se enviarán automáticamente al volver la conexión.",
+      "sent": "Se envió 1 aportación pendiente. | Se enviaron {count} aportaciones pendientes.",
+      "untitled": "(sin título)",
+      "files": "sin archivos | 1 archivo | {count} archivos",
+      "notPersistent": "Este navegador no permite guardar datos: si cierras la pestaña, se perderán."
     }
   },
   "contributePage": {
