@@ -139,14 +139,3 @@ export const participationService = {
   answer: (id: string, answers: Record<string, AnswerValue>) =>
     api.post<{ submitted: boolean }>(`/research/participation/instruments/${id}/`, { answers }).then((r) => r.data),
 }
-
-/** A MediaFile as returned by GET /media/{id}/ (only the fields we use). */
-export interface MediaFileRef {
-  id: string
-  file: string | null
-  file_type: string
-}
-
-export const researchMediaService = {
-  get: (id: string) => api.get<MediaFileRef>(`/media/${id}/`).then((r) => r.data),
-}

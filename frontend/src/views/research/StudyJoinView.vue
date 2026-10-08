@@ -50,8 +50,18 @@ const loginLink = computed(() => ({ path: '/login', query: { redirect: route.ful
 const registerLink = computed(() => ({ path: '/register', query: { redirect: route.fullPath } }))
 
 const participating = computed(() => !!study.value?.my_consent)
+/**
+ * A closed study is read-only: no consent, questionnaires or campaigns — but a
+ * participant whose consent is still active can always withdraw and erase
+ * their data (the revoke endpoint keeps working for closed studies).
+ */
+const isClosed = computed(() => study.value?.status === 'closed')
 const showConsent = computed(
-  () => !!study.value?.consent_form && authStore.isAuthenticated && (!participating.value || study.value.needs_reconsent),
+  () =>
+    !isClosed.value &&
+    !!study.value?.consent_form &&
+    authStore.isAuthenticated &&
+    (!participating.value || study.value.needs_reconsent),
 )
 
 function cityName(slug: string) {
@@ -173,7 +183,14 @@ watch(code, () => void load())
       <article v-if="study" class="space-y-6">
         <header class="space-y-3">
           <p class="text-sm font-medium uppercase tracking-wide text-primary-700">{{ t('research.join.eyebrow') }}</p>
-          <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">{{ study.title }}</h1>
+          <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
+            {{ study.title }}
+            <span
+              v-if="isClosed"
+              class="ml-2 inline-block rounded-full bg-gray-200 px-2 py-0.5 align-middle text-sm font-medium text-gray-800"
+              data-test="closed-badge"
+            >{{ t('research.myStudies.closed') }}</span>
+          </h1>
           <div class="rounded-lg bg-primary-50 p-4">
             <h2 class="text-sm font-semibold text-primary-900">{{ t('research.join.question') }}</h2>
             <p class="mt-1 text-primary-900">{{ study.research_question }}</p>
@@ -191,12 +208,18 @@ watch(code, () => void load())
           </dl>
         </header>
 
+        <!-- Closed: read-only -->
+        <div v-if="isClosed" role="status" class="rounded-lg border border-gray-300 bg-gray-50 p-4 text-gray-900" data-test="closed-notice">
+          <p class="font-semibold">{{ t('research.join.closedTitle') }}</p>
+          <p class="text-sm">{{ participating ? t('research.join.closedParticipantBody') : t('research.join.closedBody') }}</p>
+        </div>
+
         <!-- Already in -->
         <div v-if="participating && !study.needs_reconsent" class="rounded-lg border border-green-200 bg-green-50 p-4 text-green-900">
           {{ t('research.join.participatingSince', { date: formatDate(study.my_consent?.accepted_at) }) }}
         </div>
 
-        <div v-if="study.needs_reconsent" role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        <div v-if="study.needs_reconsent && !isClosed" role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <p class="font-semibold">{{ t('research.join.reconsentTitle') }}</p>
           <p class="text-sm">{{ t('research.join.reconsentBody') }}</p>
         </div>
@@ -212,9 +235,9 @@ watch(code, () => void load())
             <li v-for="(use, i) in study.consent_form.data_uses" :key="i">{{ use }}</li>
           </ul>
         </details>
-        <p v-else-if="!study.consent_form" class="text-gray-700">{{ t('research.join.noConsentForm') }}</p>
+        <p v-else-if="!study.consent_form && !isClosed" class="text-gray-700">{{ t('research.join.noConsentForm') }}</p>
 
-        <div v-if="!authStore.isAuthenticated" class="rounded-lg bg-white p-6 shadow-md space-y-3">
+        <div v-if="!authStore.isAuthenticated && !isClosed" class="rounded-lg bg-white p-6 shadow-md space-y-3">
           <p class="text-gray-800">{{ t('research.join.loginToJoin') }}</p>
           <div class="flex flex-wrap gap-3">
             <router-link :to="loginLink" class="inline-flex min-h-11 items-center rounded-lg bg-primary-600 px-5 text-white hover:bg-primary-700">
@@ -228,7 +251,7 @@ watch(code, () => void load())
 
         <!-- Inside the study -->
         <template v-if="participating">
-          <section class="rounded-lg bg-white p-4 sm:p-6 shadow-md space-y-3" aria-labelledby="q-title">
+          <section v-if="!isClosed" class="rounded-lg bg-white p-4 sm:p-6 shadow-md space-y-3" aria-labelledby="q-title">
             <h2 id="q-title" class="text-lg font-semibold text-gray-900">{{ t('research.join.questionnaires') }}</h2>
             <p v-if="!study.instruments.length" class="text-gray-600">{{ t('research.join.noQuestionnaires') }}</p>
             <ul v-else class="divide-y divide-gray-100">
@@ -248,7 +271,7 @@ watch(code, () => void load())
             </ul>
           </section>
 
-          <section class="rounded-lg bg-white p-4 sm:p-6 shadow-md space-y-3" aria-labelledby="c-title">
+          <section v-if="!isClosed" class="rounded-lg bg-white p-4 sm:p-6 shadow-md space-y-3" aria-labelledby="c-title">
             <h2 id="c-title" class="text-lg font-semibold text-gray-900">{{ t('research.join.campaigns') }}</h2>
             <p v-if="!study.campaigns.length" class="text-gray-600">{{ t('research.join.noCampaigns') }}</p>
             <ul v-else class="divide-y divide-gray-100">
@@ -269,7 +292,7 @@ watch(code, () => void load())
             </ul>
           </section>
 
-          <section class="rounded-lg border border-red-200 bg-white p-4 sm:p-6 space-y-3" aria-labelledby="leave-title">
+          <section class="rounded-lg border border-red-200 bg-white p-4 sm:p-6 space-y-3" aria-labelledby="leave-title" data-test="leave-section">
             <h2 id="leave-title" class="text-lg font-semibold text-gray-900">{{ t('research.leave.title') }}</h2>
             <p class="text-sm text-gray-700">{{ t('research.leave.intro') }}</p>
             <fieldset class="space-y-1">

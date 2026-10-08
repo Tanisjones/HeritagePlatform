@@ -23,6 +23,8 @@ import { useGeolocation } from '@/composables/useGeolocation';
 import { useToast } from '@/composables/useDialogs';
 import { useFileUpload } from '@/composables/useFileUpload';
 import { postContribution, useOutboxStore } from '@/stores/outbox';
+import { useAuthStore } from '@/stores/auth';
+import { classifyLiveSubmitError, newClientUuid } from '@/services/contributionSender';
 import { LOM_RESOURCE_TYPES, LOM_DIFFICULTIES, LOM_CONTEXTS } from '@/constants/lomVocab';
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
@@ -31,11 +33,12 @@ import ContributionEducationStep, { type EducationalDraft } from '@/components/c
 import { QuillEditor } from '@vueup/vue-quill'
 import '@vueup/vue-quill/dist/vue-quill.snow.css';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 // --- State ---
 const { t, locale } = useI18n();
 const router = useRouter();
+const route = useRoute();
 const { cityPath } = useCityPath();
 const toast = useToast();
 const emit = defineEmits(['step-change']);
@@ -49,6 +52,8 @@ watch(currentStep, (newStep) => {
 const totalSteps = 6;
 const submittedSuccess = ref(false);
 const queuedOffline = ref(false);
+// The submit hit a 401: the draft is parked until the user signs in again.
+const sessionExpired = ref(false);
 
 // B2 — compact single-page mode for experienced contributors: every section is
 // visible at once and the resource uploads at submit time instead of on step 1.
@@ -500,9 +505,11 @@ const handleFileUpload = (event: Event) => {
 // the same mechanism the quick flow uses. In this wizard the resource was
 // already uploaded on the way in, so the entry carries media ids, not files.
 const outbox = useOutboxStore();
-const isNetworkFailure = (error: unknown): boolean =>
-  !(error as { response?: unknown })?.response &&
-  (error as { code?: string })?.code !== 'ERR_CANCELED';
+const auth = useAuthStore();
+// Idempotency key for this submission (`client_uuid`): reused by the outbox
+// replay, renewed for the next contribution. Drafts don't send it — a saved
+// draft and its later submission must not collapse into one record.
+let submissionClientUuid = newClientUuid();
 
 // Build the educational sub-payload, dropping empty values so the backend only
 // receives fields the contributor actually set (avoids failing enum validation
@@ -535,6 +542,9 @@ const buildPayload = (): Record<string, any> => {
 const submitContribution = async () => {
   if (submitting.value || savingDraft.value) return;
   submitting.value = true;
+  // Snapshot before any request: a 401 resets the auth store mid-flight.
+  const ownerId = auth.user?.id ?? null;
+  const clientUuid = submissionClientUuid;
   try {
     // In compact mode nothing was uploaded on the way in — the resource (still
     // just staged) uploads now. The wizard already uploaded it leaving step 1.
@@ -546,9 +556,10 @@ const submitContribution = async () => {
       }
     }
 
-    await postContribution(buildPayload(), contributionCity());
+    await postContribution({ ...buildPayload(), client_uuid: clientUuid }, contributionCity());
 
     queuedOffline.value = false;
+    sessionExpired.value = false;
     draftSaved.value = false;
     submittedSuccess.value = true;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -556,9 +567,12 @@ const submitContribution = async () => {
     console.error('Error submitting contribution:', error);
 
     // No response at all = offline / network drop: keep the work on the device
-    // and let the outbox send it when the connection (or the session) is back.
-    const status = (error as { response?: { status?: number } })?.response?.status;
-    if (isNetworkFailure(error) || status === 401) {
+    // and let the outbox send it when the connection is back. 401 = the
+    // session expired: park it until the user signs in again (and say so —
+    // "no connection" would be a lie).
+    const failure = classifyLiveSubmitError(error);
+    if (failure !== 'other') {
+      const expired = failure === 'session';
       try {
         await outbox.enqueue({
           fields: buildPayload(),
@@ -569,10 +583,13 @@ const submitContribution = async () => {
             documents: contribution.documents ?? [],
           },
           citySlug: contributionCity(),
-          status: status === 401 ? 'needs_auth' : 'pending',
-          lastError: status === 401 ? 'auth' : 'network',
+          clientUuid,
+          ownerId,
+          status: expired ? 'needs_auth' : 'pending',
+          lastError: expired ? 'auth' : 'network',
         });
-        queuedOffline.value = true;
+        queuedOffline.value = !expired;
+        sessionExpired.value = expired;
         draftSaved.value = false;
         submittedSuccess.value = true;
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -737,8 +754,10 @@ const generateAIEducational = async () => {
 };
 
 const resetForm = () => {
+  submissionClientUuid = newClientUuid();
   submittedSuccess.value = false;
   queuedOffline.value = false;
+  sessionExpired.value = false;
   draftSaved.value = false;
   currentStep.value = 1;
   setResourceType('text'); // also clears the file/media arrays
@@ -825,21 +844,44 @@ const compactValid = computed(() =>
   <div class="bg-white rounded-xl shadow-lg overflow-hidden">
     <!-- Success Message View -->
     <div v-if="submittedSuccess" class="p-12 text-center animate-fade-in">
-      <div class="mx-auto flex items-center justify-center h-20 w-20 rounded-full bg-green-100 mb-6">
-        <svg class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <div
+        class="mx-auto flex items-center justify-center h-20 w-20 rounded-full mb-6"
+        :class="sessionExpired ? 'bg-amber-100' : 'bg-green-100'"
+        aria-hidden="true"
+      >
+        <svg v-if="sessionExpired" class="h-10 w-10 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <svg v-else class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
         </svg>
       </div>
-      <h2 class="text-3xl font-bold text-gray-900 mb-4">
-        {{ draftSaved ? t('contribution.successPage.draftTitle') : t('contribution.successPage.title') }}
+      <h2 class="text-3xl font-bold text-gray-900 mb-4" data-test="success-title">
+        {{
+          sessionExpired
+            ? t('contribution.quick.success.authTitle')
+            : draftSaved ? t('contribution.successPage.draftTitle') : t('contribution.successPage.title')
+        }}
       </h2>
-      <p class="text-lg text-gray-600 mb-10 max-w-2xl mx-auto">
-        {{ draftSaved ? t('contribution.successPage.draftMessage') : t('contribution.successPage.message') }}
+      <p class="text-lg text-gray-600 mb-10 max-w-2xl mx-auto" role="status">
+        {{
+          sessionExpired
+            ? t('contribution.quick.success.authMessage')
+            : draftSaved ? t('contribution.successPage.draftMessage') : t('contribution.successPage.message')
+        }}
       </p>
-      <p v-if="queuedOffline" class="text-sm text-gray-700 mb-10 max-w-2xl mx-auto">
+      <p v-if="queuedOffline" class="text-sm text-gray-700 mb-10 max-w-2xl mx-auto" data-test="offline-queued">
         {{ t('contribution.successPage.offlineQueued') }}
       </p>
       <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4">
+        <router-link
+          v-if="sessionExpired"
+          :to="{ path: '/login', query: { redirect: route?.fullPath || '/' } }"
+          class="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 font-bold transition shadow-lg text-center"
+          data-test="session-login"
+        >
+          {{ t('contribution.quick.success.login') }}
+        </router-link>
         <button
           v-if="draftSaved"
           @click="router.push('/my-contributions')"
@@ -850,7 +892,7 @@ const compactValid = computed(() =>
         <button
           @click="resetForm"
           class="px-6 py-3 font-bold transition"
-          :class="draftSaved
+          :class="draftSaved || sessionExpired
             ? 'border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50'
             : 'bg-primary-600 text-white rounded-lg hover:bg-primary-700 shadow-lg'"
         >

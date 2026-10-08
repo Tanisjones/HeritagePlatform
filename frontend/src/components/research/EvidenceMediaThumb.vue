@@ -1,52 +1,78 @@
-<script lang="ts">
-import { researchMediaService, type MediaFileRef } from '@/services/research'
-
-// Shared across instances: a review list re-renders often.
-const cache = new Map<string, Promise<MediaFileRef | null>>()
-
-function fetchMedia(id: string): Promise<MediaFileRef | null> {
-  let hit = cache.get(id)
-  if (!hit) {
-    hit = researchMediaService.get(id).catch(() => null)
-    cache.set(id, hit)
-  }
-  return hit
-}
-</script>
-
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveMediaUrl } from '@/utils/apiUrl'
 
 /**
- * Thumbnail of an evidence photo. The team's evidence rows embed the URL
- * (`url`); a participant's own rows only carry ids, resolved through
- * GET /media/{id}/ (cached per id) — only the uploader can read those.
+ * Thumbnail of an evidence photo, from the evidence row's `media_files[].url`
+ * (team list AND the participant's own ?mine=1 list). Those URLs are signed
+ * and short-lived (~15 min) — never resolved through GET /media/{id}/, which
+ * 404s for evidence media. When the image stops loading (typically: the URL
+ * expired while the page sat open) the thumb emits `expired` once so the
+ * parent can re-read the list for fresh URLs; if it still fails, a "Recargar"
+ * button lets the user ask again.
  */
-const props = defineProps<{ mediaId?: string; url?: string | null; fileType?: string; alt?: string }>()
+const props = defineProps<{ url?: string | null; fileType?: string; alt?: string }>()
+const emit = defineEmits<{ expired: [] }>()
 const { t } = useI18n()
-const url = ref<string | null>(null)
-const failed = ref(false)
 
-onMounted(async () => {
-  if (props.url !== undefined) {
-    if (props.url && (props.fileType === 'image' || !props.fileType)) url.value = resolveMediaUrl(props.url)
-    else failed.value = true
-    return
-  }
-  if (!props.mediaId) { failed.value = true; return }
-  const media = await fetchMedia(props.mediaId)
-  if (media?.file && (media.file_type === 'image' || !media.file_type)) url.value = resolveMediaUrl(media.file)
-  else failed.value = true
+const broken = ref(false)
+let autoRefreshAsked = false
+
+const src = computed(() => {
+  if (!props.url) return ''
+  if (props.fileType && props.fileType !== 'image') return ''
+  return resolveMediaUrl(props.url)
 })
+
+// A fresh (re-signed) URL from the parent: try again.
+watch(src, () => {
+  broken.value = false
+})
+
+function onError() {
+  broken.value = true
+  if (!autoRefreshAsked) {
+    autoRefreshAsked = true
+    emit('expired')
+  }
+}
+
+function reload() {
+  broken.value = false
+  emit('expired')
+}
 </script>
 
 <template>
-  <a v-if="url" :href="url" target="_blank" rel="noopener" class="block h-20 w-20 overflow-hidden rounded-lg bg-gray-100">
-    <img :src="url" :alt="alt || t('research.evidence.photoAlt')" loading="lazy" class="h-full w-full object-cover" />
+  <a
+    v-if="src && !broken"
+    :href="src"
+    target="_blank"
+    rel="noopener"
+    class="block h-20 w-20 overflow-hidden rounded-lg bg-gray-100"
+  >
+    <img
+      :src="src"
+      :alt="alt || t('research.evidence.photoAlt')"
+      loading="lazy"
+      class="h-full w-full object-cover"
+      @error="onError"
+    />
   </a>
-  <div v-else class="flex h-20 w-20 items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-500">
-    {{ failed ? t('research.evidence.photoUnavailable') : '…' }}
+  <div
+    v-else
+    class="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg bg-gray-100 p-1 text-center text-xs text-gray-500"
+  >
+    <span>{{ t('research.evidence.photoUnavailable') }}</span>
+    <button
+      v-if="src && broken"
+      type="button"
+      class="min-h-8 rounded px-2 font-medium text-primary-700 underline hover:text-primary-900"
+      data-test="thumb-reload"
+      @click="reload"
+    >
+      {{ t('research.evidence.reload') }}
+    </button>
   </div>
 </template>

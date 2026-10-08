@@ -419,6 +419,12 @@
         "document": "Documento",
         "text": "Texto",
         "cover": "Imagen de portada"
+      },
+      "questionBank": {
+        "title": "Banco de preguntas de la ficha",
+        "help": "Preguntas compartidas de esta ficha. Los planes de clase las copian con «Importar preguntas de la ficha».",
+        "edit": "Editar preguntas",
+        "hide": "Ocultar preguntas"
       }
     },
     "annotations": {
@@ -852,7 +858,7 @@
         "textOnlyHint": "Sin archivos: lo cuentas en el paso 3",
         "textOnlySelected": "Aportación solo con texto. Si quieres, puedes añadir archivos igualmente.",
         "processing": "Preparando las imágenes…",
-        "privacyNote": "Las fotos se reducen a 2000 px en tu teléfono antes de subirlas (ahorras datos) y se les quitan los metadatos EXIF, incluida la ubicación GPS de la cámara.",
+        "privacyNote": "Si tu navegador puede procesarlas, las fotos se reducen a 2000 px en tu teléfono antes de subirlas (ahorras datos) y se les quitan los metadatos EXIF. En cualquier caso, el servidor elimina la ubicación GPS y el resto de metadatos de cada foto al recibirla.",
         "listLabel": "Archivos añadidos ({count})",
         "remove": "Quitar {name}",
         "kinds": {
@@ -2065,7 +2071,8 @@
     },
     "evidence": {
       "photoAlt": "Foto de la evidencia",
-      "photoUnavailable": "Foto no disponible"
+      "photoUnavailable": "Foto no disponible",
+      "reload": "Recargar"
     },
     "consent": {
       "version": "Versión {version}",
@@ -2107,7 +2114,10 @@
       "noCampaigns": "Ahora mismo no hay campañas abiertas.",
       "contribute": "Aportar",
       "notAccepting": "Fuera de plazo",
-      "reviewConsent": "Ver el consentimiento que aceptaste"
+      "reviewConsent": "Ver el consentimiento que aceptaste",
+      "closedTitle": "Este estudio está cerrado",
+      "closedBody": "Ya no recoge datos ni admite participantes.",
+      "closedParticipantBody": "Ya no recoge datos: no hay cuestionarios ni campañas. Sigues pudiendo retirarte y, si quieres, borrar tus datos más abajo."
     },
     "leave": {
       "title": "Retirarme del estudio",
@@ -2173,7 +2183,9 @@
       "thanksBody": "Gracias por tu aportación. El equipo la revisará.",
       "another": "Registrar otra",
       "mine": "Mis evidencias",
-      "mineEmpty": "Todavía no has enviado evidencias en esta campaña."
+      "mineEmpty": "Todavía no has enviado evidencias en esta campaña.",
+      "photosPrivacy": "Si tu navegador puede procesarlas, las fotos se reducen en el teléfono antes de subirlas (ahorras datos) y se les quitan los metadatos. En cualquier caso, el servidor elimina la ubicación GPS y el resto de metadatos de cada foto al recibirla.",
+      "processingPhotos": "Preparando las fotos…"
     },
     "myStudies": {
       "title": "Mis estudios",
@@ -2191,7 +2203,9 @@
       "openCampaigns": "Campañas abiertas",
       "openNearby": "Se está investigando en tu ciudad",
       "learnMore": "Más información",
-      "teamArea": "Ir al área de investigación"
+      "teamArea": "Ir al área de investigación",
+      "closed": "Cerrado",
+      "closedManage": "Puedes retirarte o borrar tus datos"
     },
     "team": {
       "tabsLabel": "Secciones del estudio",

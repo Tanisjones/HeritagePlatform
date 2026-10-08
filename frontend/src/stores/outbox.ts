@@ -11,7 +11,7 @@ import {
   type ReplayOptions,
   type ReplayReport,
 } from '@/services/contributionOutbox';
-import { isTokenUsable, sendContributionEntry, type SendProgress } from '@/services/contributionSender';
+import { isTokenUsable, newClientUuid, sendContributionEntry, type SendProgress } from '@/services/contributionSender';
 import type { CapturedMedia, MediaIdLists, OutboxEntry, OutboxStatus } from '@/types/contribution';
 
 /** What the UI lists — no Blobs kept in reactive state. */
@@ -32,6 +32,14 @@ export interface EnqueueInput {
   citySlug: string | null;
   status?: OutboxStatus;
   lastError?: string;
+  /** Idempotency key already used for a live attempt (reuse it!). */
+  clientUuid?: string;
+  /**
+   * Who composed it, captured BEFORE the send: a 401 resets the auth store
+   * before the caller's catch runs, and an ownerless entry would be
+   * replayable by whoever signs in next on this device.
+   */
+  ownerId?: number | string | null;
 }
 
 const LOCK_NAME = 'hp-contribution-outbox';
@@ -99,8 +107,9 @@ export const useOutboxStore = defineStore('outbox', () => {
       id: newOutboxId(),
       createdAt: now,
       updatedAt: now,
-      ownerId: ownerId(),
+      ownerId: input.ownerId !== undefined && input.ownerId !== null ? input.ownerId : ownerId(),
       citySlug: input.citySlug,
+      clientUuid: input.clientUuid || newClientUuid(),
       // Plain copies: IndexedDB can't structured-clone Vue reactive proxies.
       // Fields are JSON by contract; media keep their Blob (never proxied).
       fields: JSON.parse(JSON.stringify(toRaw(input.fields))),

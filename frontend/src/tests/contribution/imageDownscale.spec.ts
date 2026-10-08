@@ -1,7 +1,10 @@
+import es from '@/i18n/locales/es.json'
+import en from '@/i18n/locales/en.json'
 import { describe, it, expect, vi } from 'vitest'
 import {
   computeTargetSize,
   downscaleImage,
+  isLikelyImageFile,
   isPassthroughImage,
   jpegFileName,
   type CanvasLike,
@@ -36,6 +39,25 @@ describe('helpers', () => {
     expect(isPassthroughImage('video/mp4')).toBe(true)
     expect(isPassthroughImage('image/jpeg')).toBe(false)
     expect(isPassthroughImage('image/heic')).toBe(false)
+    // No MIME (some Android pickers): attempt the decode/EXIF strip anyway.
+    expect(isPassthroughImage('')).toBe(false)
+  })
+
+  it('recognises photos with an empty MIME by their extension', () => {
+    expect(isLikelyImageFile({ type: '', name: 'IMG_1.HEIC' })).toBe(true)
+    expect(isLikelyImageFile({ type: '', name: 'nota.txt' })).toBe(false)
+    expect(isLikelyImageFile({ type: 'image/jpeg', name: 'x' })).toBe(true)
+    expect(isLikelyImageFile({ type: 'video/mp4', name: 'x.jpg' })).toBe(false)
+  })
+
+  it('the UI copy never promises the client-side strip unconditionally (the server is the guarantee)', () => {
+    for (const note of [es.contribution.quick.capture.privacyNote, es.research.capture.photosPrivacy]) {
+      expect(note).toMatch(/servidor/)
+      expect(note).toMatch(/^Si tu navegador puede/)
+    }
+    for (const note of [en.contribution.quick.capture.privacyNote, en.research.capture.photosPrivacy]) {
+      expect(note).toMatch(/server/)
+    }
   })
 
   it('renames the output to .jpg', () => {

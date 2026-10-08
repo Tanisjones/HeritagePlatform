@@ -41,7 +41,7 @@ describe('learning tracker singleton', () => {
   it('signed out: helpers do nothing at all', async () => {
     const mod = await import('@/composables/useLearningTracker')
     mod.trackHeritageItemViewed({ id: 1, title: 'Catedral' })
-    mod.trackCatalogueSearch('iglesia')
+    mod.trackCatalogueSearch()
     await mod.useLearningTracker().flush()
     expect(mineMock).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -78,9 +78,65 @@ describe('learning tracker singleton', () => {
     const headers = init.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer jwt')
     expect(headers['X-City']).toBeUndefined()
+    expect(headers['X-Experience-API-Version']).toBe('1.0.3')
     const body = JSON.parse(String(init.body))
     expect(body).toHaveLength(1)
     expect(JSON.stringify(body)).not.toContain('example.com')
     tracker.stop()
+  })
+
+  it('a catalogue search records no free text at all', async () => {
+    backing.set('token', 'jwt')
+    backing.set('user', JSON.stringify({ id: 7 }))
+    backing.set('hp_city', 'riobamba')
+    mineMock.mockResolvedValue([{ id: 's', cities: ['riobamba'], my_consent: { version: 1, accepted_at: '' } }])
+    const mod = await import('@/composables/useLearningTracker')
+    const tracker = mod.useLearningTracker()
+    // The helper takes no query; even a stray argument must not be sent.
+    ;(mod.trackCatalogueSearch as unknown as (q: string) => void)('iglesia secreta')
+    await vi.waitFor(() => expect(backing.has(mod.QUEUE_STORAGE_KEY)).toBe(true))
+    const raw = backing.get(mod.QUEUE_STORAGE_KEY)!
+    expect(raw).not.toContain('iglesia')
+    const [st] = JSON.parse(raw).items
+    expect(st.result).toBeUndefined()
+    expect(st.context.extensions['https://heritageplatform.ddns.net/xapi/extensions/city']).toBe('riobamba')
+    tracker.stop()
+  })
+})
+
+describe('createSearchCommitTracker', () => {
+  it('one statement per committed search: idle settle + results loaded, deduped, Enter commits', async () => {
+    const { createSearchCommitTracker } = await import('@/composables/useLearningTracker')
+    vi.useFakeTimers()
+    try {
+      const track = vi.fn()
+      const c = createSearchCommitTracker({ track, settleMs: 1000 })
+      // Typing: every keystroke + intermediate result loads → nothing yet.
+      for (const q of ['i', 'ig', 'igl', 'iglesia']) {
+        c.input(q)
+        vi.advanceTimersByTime(400)
+        c.loaded(q)
+      }
+      expect(track).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(track).toHaveBeenCalledTimes(1)
+      expect(track).toHaveBeenCalledWith() // never the query
+      // Refetch for a filter change with the same query: no new statement.
+      c.loaded('iglesia')
+      c.submit('iglesia')
+      expect(track).toHaveBeenCalledTimes(1)
+      // Enter on a new query commits as soon as its results load.
+      c.input('plaza')
+      c.submit('plaza')
+      expect(track).toHaveBeenCalledTimes(1)
+      c.loaded('plaza')
+      expect(track).toHaveBeenCalledTimes(2)
+      // Settled but results never loaded (error) → nothing.
+      c.input('xyz')
+      vi.advanceTimersByTime(2000)
+      expect(track).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

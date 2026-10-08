@@ -9,7 +9,7 @@
  * - Offline support: allows users to download the current query results for offline viewing
  * - Responsive grid layout for results
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/services/api'
 import { useAsyncAction } from '@/composables/useAsyncAction'
@@ -22,7 +22,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
 import { useI18n } from 'vue-i18n'
-import { trackCatalogueSearch } from '@/composables/useLearningTracker'
+import { createSearchCommitTracker, trackCatalogueSearch } from '@/composables/useLearningTracker'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -116,12 +116,19 @@ const hasOfflineBundleForCurrentQuery = computed(() => {
   }
 })
 
+// Research: at most ONE `searched` statement per committed search (Enter, or
+// the input idle long enough) once its results loaded — and never the query
+// text itself. No-op unless the user is a consenting study participant.
+const searchCommit = createSearchCommitTracker({ track: () => trackCatalogueSearch() })
+onBeforeUnmount(() => searchCommit.dispose())
+
 const fetchItems = () =>
   run(async () => {
     const params: Record<string, any> = { ...currentQuerySnapshot.value }
 
     const response = await api.get('/heritage-items/', { params })
     items.value = unwrapResults<HeritageItem>(response.data)
+    searchCommit.loaded(String(params.search ?? ''))
   });
 
 const downloadForOffline = async () => {
@@ -234,11 +241,16 @@ const syncQuery = () => {
 const onSearchInput = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
   
+  searchCommit.input(search.value)
   debounceTimeout = setTimeout(() => {
     syncQuery()
-    // Research: only recorded for consenting study participants (no-op otherwise).
-    trackCatalogueSearch(search.value)
   }, 300)
+};
+
+const onSearchSubmit = () => {
+  if (debounceTimeout) clearTimeout(debounceTimeout)
+  syncQuery()
+  searchCommit.submit(search.value)
 };
 
 const clearFilters = () => {
@@ -302,6 +314,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         v-model="search"
         :placeholder="t('explore.searchPlaceholder')"
         @input="onSearchInput"
+        @keydown.enter.prevent="onSearchSubmit"
         class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-600 focus:border-transparent"
       >
 

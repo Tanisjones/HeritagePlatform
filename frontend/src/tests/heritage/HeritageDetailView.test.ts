@@ -39,12 +39,9 @@ vi.mock('@/services/api', () => ({
 
 // The detail view now reads the auth store to gate LOM editing; stub a
 // non-privileged, unauthenticated user so the media-viewer test stays focused.
+const authState = vi.hoisted(() => ({ isCurator: false, isTeacher: false, user: null as null | { is_staff?: boolean } }))
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({
-    isCurator: false,
-    isTeacher: false,
-    user: null,
-  }),
+  useAuthStore: () => authState,
 }))
 
 // The detail view seeds its initial map center from the city store.
@@ -61,6 +58,8 @@ import HeritageDetailView from '@/views/heritage/HeritageDetailView.vue'
 describe('HeritageDetailView media viewers', () => {
   beforeEach(() => {
     apiGetMock.mockReset()
+    authState.isCurator = false
+    authState.isTeacher = false
   })
 
   it('renders correct viewer for video/audio/image/pdf/text', async () => {
@@ -149,5 +148,50 @@ describe('HeritageDetailView media viewers', () => {
     const textFrame = wrapper.find('iframe')
     expect(textFrame.exists()).toBe(true)
     expect(textFrame.attributes('src')).toBe('https://example.test/text.txt')
+  })
+})
+
+describe('HeritageDetailView — the item question bank (QuizEditor)', () => {
+  const lomItem = {
+    id: 'item-2',
+    title: 'Item',
+    description: 'Desc',
+    location: { coordinates: [-78.65, -1.67] },
+    heritage_type: { name: 'Tangible' },
+    heritage_category: { name: 'Architecture' },
+    parish: { name: 'Parish' },
+    address: '',
+    primary_image: null,
+    lom_metadata: { id: 'lom-9', educational: { learning_resource_type: 'simulation' } },
+    images: [], video: [], audio: [], documents: [],
+  }
+  const mountView = () =>
+    shallowMount(HeritageDetailView, {
+      global: { stubs: { AnnotationList: true, LomEditor: true, QuizEditor: true, 'router-link': true } },
+    })
+
+  beforeEach(() => {
+    apiGetMock.mockReset()
+    apiGetMock.mockResolvedValue({ data: lomItem })
+  })
+
+  it('lets LOM editors open the bank editor bound to the item\'s LOM record', async () => {
+    authState.isCurator = true
+    const wrapper = mountView()
+    await flushPromises()
+    const toggle = wrapper.find('[data-test="question-bank-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'QuizEditor' }).exists()).toBe(false) // on demand
+    await toggle.trigger('click')
+    const editor = wrapper.findComponent({ name: 'QuizEditor' })
+    expect(editor.exists()).toBe(true)
+    expect(editor.props('lomGeneralId')).toBe('lom-9')
+    authState.isCurator = false
+  })
+
+  it('is not offered to visitors who cannot edit the LOM layer', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('[data-test="question-bank"]').exists()).toBe(false)
   })
 })

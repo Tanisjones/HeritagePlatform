@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { authService } from '@/services/api';
+import { clearAllCaches, clearApiCache } from '@/utils/swCache';
 
 /**
  * Auth Store
@@ -33,6 +34,11 @@ export const useAuthStore = defineStore('auth', () => {
     );
     const isTeacher = computed(() => isAuthenticated.value && roleSlug.value === 'teacher');
     const isContributor = computed(() => isAuthenticated.value);
+    /** Member of ≥1 research study in any role (from /users/me), whatever the
+     * profile role — gates the team area (/investigar). */
+    const isResearchTeamMember = computed(
+        () => isAuthenticated.value && user.value?.is_research_team_member === true
+    );
 
     function isCuratorOf(citySlug: string | null | undefined): boolean {
         if (!isAuthenticated.value) return false;
@@ -62,47 +68,89 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     function setAuth(newToken: string, newUser: any) {
+        signOutReason.value = null;
         token.value = newToken;
         user.value = newUser;
         localStorage.setItem('token', newToken);
         localStorage.setItem('user', JSON.stringify(newUser));
     }
 
-    // Drop all service-worker caches. SW responses are keyed by URL only (the
-    // JWT is not part of the key), so without this a previous user's cached
-    // API data could be served to the next user on a shared device.
-    async function clearServiceWorkerCaches() {
-        if (typeof caches === 'undefined') return;
-        try {
-            const keys = await caches.keys();
-            await Promise.all(keys.map((key) => caches.delete(key)));
-        } catch {
-            // Best effort — never block logout on cache clearing.
-        }
-    }
+    /** Why the last session ended — the learning tracker keeps its queue on
+     * an expiry (same user signs back in) but drops it on an explicit logout. */
+    const signOutReason = ref<'logout' | 'expired' | null>(null);
 
-    function logout() {
+    function resetSession() {
         token.value = null;
         user.value = null;
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-        void clearServiceWorkerCaches();
     }
 
+    // Explicit sign-out (possibly on a shared device): drop every
+    // service-worker cache. SW responses are keyed by URL only (the JWT is not
+    // part of the key), so a previous user's cached data could otherwise be
+    // served to the next user.
+    function logout() {
+        signOutReason.value = 'logout';
+        resetSession();
+        void clearAllCaches();
+    }
+
+    /**
+     * The API answered 401 to an authenticated request: the access token
+     * expired (15 min) or was revoked. Forget the session in the store too —
+     * not only in localStorage — so the guards see a signed-out user (and
+     * /login is reachable instead of bouncing to /dashboard). Only the API
+     * response cache is purged: wiping map tiles / media / the app shell every
+     * time a token expires would break offline use for no privacy gain.
+     */
+    function expireSession() {
+        if (!token.value && !user.value) return;
+        signOutReason.value = 'expired';
+        resetSession();
+        void clearApiCache();
+    }
+
+    let refreshedOnce = false;
     async function loadUserIfNeeded() {
         if (!token.value || user.value) return;
         try {
             const response = await authService.me();
             user.value = response.data;
             localStorage.setItem('user', JSON.stringify(response.data));
+            refreshedOnce = true; // just fetched: no need for refreshUserOnce()
         } catch {
             logout();
+        }
+    }
+
+    /**
+     * Re-read /users/me once per app start when a token exists. The cached
+     * user in localStorage is otherwise never refreshed, so roles/flags granted
+     * since the last sign-in (a new study membership, a city grant) would only
+     * show after logging out and in again. Non-blocking and forgiving: a
+     * network error keeps the cached user (offline start); a 401 is handled by
+     * the API client's session-expiry hook.
+     */
+    async function refreshUserOnce() {
+        if (refreshedOnce || !token.value) return;
+        refreshedOnce = true;
+        const sentToken = token.value;
+        try {
+            const response = await authService.me();
+            // Ignore a late answer for a session that has since changed.
+            if (token.value !== sentToken) return;
+            user.value = response.data;
+            localStorage.setItem('user', JSON.stringify(response.data));
+        } catch {
+            /* keep the cached user */
         }
     }
 
     return {
         token,
         user,
+        signOutReason,
         isAuthenticated,
         cityRoles,
         isCurator,
@@ -113,6 +161,9 @@ export const useAuthStore = defineStore('auth', () => {
         displayName,
         setAuth,
         logout,
-        loadUserIfNeeded
+        expireSession,
+        loadUserIfNeeded,
+        refreshUserOnce,
+        isResearchTeamMember
     };
 });

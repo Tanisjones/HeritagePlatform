@@ -18,7 +18,9 @@ const route = useRoute()
 const { locale } = useI18n()
 
 onMounted(() => {
-  authStore.loadUserIfNeeded()
+  // Fetch the user when only a token is cached; otherwise refresh the cached
+  // copy once in the background so new roles/flags show without a re-login.
+  void authStore.loadUserIfNeeded().then(() => authStore.refreshUserOnce())
   cityStore.load()
 })
 

@@ -11,6 +11,11 @@
  * applied while decoding (`imageOrientation: 'from-image'`), so stripping the
  * EXIF orientation tag doesn't leave photos sideways.
  *
+ * BEST EFFORT ONLY: when the browser can't decode the photo (HEIC on Chrome /
+ * Firefox, a corrupt file) the ORIGINAL is uploaded, EXIF included. The
+ * backend strips EXIF/GPS from every uploaded image, and that is what the UI
+ * copy promises — never claim the client step happened for sure.
+ *
  * Everything browser-specific (decode + canvas) is injectable so the sizing and
  * fallback logic is unit-testable without a real canvas.
  */
@@ -44,7 +49,20 @@ export function computeTargetSize(width: number, height: number, maxDim = DEFAUL
  */
 export function isPassthroughImage(mimeType: string): boolean {
   const type = (mimeType || '').toLowerCase();
+  // An EMPTY type is not a pass-through: some Android pickers report HEIC/JPEG
+  // photos with no MIME — attempt the decode (and EXIF strip) anyway; a
+  // non-decodable file simply falls back to the original below.
+  if (!type) return false;
   return type === 'image/gif' || type === 'image/svg+xml' || !type.startsWith('image/');
+}
+
+const IMAGE_EXTENSION = /\.(jpe?g|png|webp|heic|heif|avif|bmp|tiff?)$/i;
+
+/** A picked file worth treating as a photo: an image MIME, or no MIME but an image extension. */
+export function isLikelyImageFile(file: { type?: string; name?: string }): boolean {
+  const type = (file.type || '').toLowerCase();
+  if (type) return type.startsWith('image/');
+  return IMAGE_EXTENSION.test(file.name || '');
 }
 
 /** `IMG_1234.HEIC` → `IMG_1234.jpg` */

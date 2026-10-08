@@ -92,17 +92,60 @@ api.interceptors.request.use(config => {
   return config;
 });
 
+/**
+ * Session-expiry hook. A 401 on a request that carried a token means the JWT
+ * expired (or was revoked): the auth store must forget the session too, not
+ * only localStorage — otherwise Pinia still says "logged in", the guestOnly
+ * guard bounces /login to /dashboard and nothing can sign back in.
+ *
+ * Registered from main.ts (the store imports this module, so importing the
+ * store here would be circular). The handler receives whether the caller owns
+ * the 401 UX itself (`skipAnonymousRetry` writes such as the contribution
+ * outbox show their own "session expired" state) so it can decide whether to
+ * navigate to /login.
+ */
+export interface SessionExpiredInfo {
+  /** The request opted out of the anonymous retry and handles the 401 itself. */
+  handledByCaller: boolean;
+}
+type SessionExpiredHandler = (info: SessionExpiredInfo) => void;
+let sessionExpiredHandler: SessionExpiredHandler | null = null;
+export function setSessionExpiredHandler(handler: SessionExpiredHandler | null) {
+  sessionExpiredHandler = handler;
+}
+
+function sentBearerToken(config: { headers?: unknown } | undefined): boolean {
+  const headers = config?.headers ? AxiosHeaders.from(config.headers as any) : null;
+  const value = headers?.get('Authorization');
+  return typeof value === 'string' && value.startsWith('Bearer ');
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     if (error.response?.status === 401) {
-      // Clear invalid token
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      // Only a 401 to an authenticated request means "your session is over";
+      // a 401 to an anonymous one (e.g. a wrong password on /users/login/)
+      // must not touch a session that isn't there.
+      if (sentBearerToken(error.config)) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        try {
+          sessionExpiredHandler?.({ handledByCaller: !!error.config?.skipAnonymousRetry });
+        } catch (handlerError) {
+          console.error('Session-expiry handler failed:', handlerError);
+        }
+      }
 
-      // Retry the original request (now without token due to request interceptor)
+      // Retry the original request once (now without token due to request interceptor)
       if (error.config && !error.config.__isRetry && !error.config.skipAnonymousRetry) {
         error.config.__isRetry = true;
+        // The failed attempt's headers still carry the stale Bearer token (the
+        // request interceptor only ever *adds* it): strip it so the retry
+        // really is anonymous.
+        const retryHeaders = AxiosHeaders.from(error.config.headers);
+        retryHeaders.delete('Authorization');
+        error.config.headers = retryHeaders;
         return api.request(error.config);
       }
     }

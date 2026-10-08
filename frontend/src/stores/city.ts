@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { cityService, setRequestCity, CITY_STORAGE_KEY, ALL_CITIES } from '@/services/api';
 import type { City } from '@/types/city';
+import { clearApiCache } from '@/utils/swCache';
 
 /**
  * City Store — the multi-city anchor.
@@ -109,15 +110,6 @@ export const useCityStore = defineStore('city', () => {
             }
         })();
         return inflight;
-    }
-
-    async function clearApiCache() {
-        if (typeof caches === 'undefined') return;
-        try {
-            await caches.delete('api-v1');
-        } catch {
-            // Best effort — never block a city switch on cache clearing.
-        }
     }
 
     /** Current document location, including query and hash. */

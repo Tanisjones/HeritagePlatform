@@ -3,6 +3,7 @@ import GatewayView from '../views/GatewayView.vue'
 import CityShellView from '../views/CityShellView.vue'
 import { pinia } from '@/pinia'
 import { useAuthStore } from '@/stores/auth'
+import { useCityStore } from '@/stores/city'
 import {
   ALL_SEGMENT,
   legacyPathsFrom,
@@ -12,7 +13,13 @@ import {
 } from './cityContext'
 import { scrollBehavior } from './scroll'
 import { accountRoutes } from './accountRoutes'
-import { isStandaloneDisplay, pwaLaunchRedirect, readChosenCity } from './pwaLaunch'
+import {
+  catalogSlugsWithin,
+  isStandaloneDisplay,
+  pwaLaunchRedirect,
+  readChosenCity,
+  wantsPwaLaunchRedirect,
+} from './pwaLaunch'
 // V3 Fase 1B learning routes (player, groups, assignments) — see learningRoutes.ts.
 import { learningCityChildren, learningRoutes } from './learningRoutes'
 
@@ -154,12 +161,21 @@ const router = createRouter({
       name: 'gateway',
       component: GatewayView,
       // Installed PWA: open in the last chosen city instead of the gateway.
-      beforeEnter: (to, from) => {
-        const target = pwaLaunchRedirect({
+      // Only into a city the loaded catalogue knows (a stale hp_city would
+      // 404); a slow catalogue falls back to the gateway after a short wait.
+      beforeEnter: async (to, from) => {
+        const launch = {
           isFirstNavigation: from === START_LOCATION,
           standalone: isStandaloneDisplay(),
           chosenSlug: readChosenCity(),
-        })
+        }
+        if (!wantsPwaLaunchRedirect(launch)) return true
+        const cityStore = useCityStore(pinia)
+        const knownSlugs = await catalogSlugsWithin(
+          () => cityStore.load(),
+          () => cityStore.cities.map((c) => c.slug),
+        )
+        const target = pwaLaunchRedirect({ ...launch, knownSlugs })
         return target ? { path: target, query: to.query, replace: true } : true
       },
     },

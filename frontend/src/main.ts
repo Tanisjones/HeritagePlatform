@@ -6,11 +6,14 @@ import i18n from './i18n'
 import { pinia } from './pinia'
 import { registerSW } from 'virtual:pwa-register'
 import { useOutboxStore } from './stores/outbox'
+import { installSessionExpiryHandler } from './router/sessionExpiry'
 
 const app = createApp(App)
 
 app.use(pinia)
 app.use(router)
+// An expired JWT (401) resets the auth store, not just localStorage.
+installSessionExpiryHandler(router, pinia)
 app.use(i18n)
 app.mount('#app')
 

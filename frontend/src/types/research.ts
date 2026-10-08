@@ -175,6 +175,13 @@ export interface LatLng {
   lng: number
 }
 
+/** An evidence photo with its signed, expiring URL (re-read the list when it expires). */
+export interface EvidenceMediaFile {
+  id: string
+  url: string | null
+  file_type: string
+}
+
 /** Team shape: identified only by pseudonym. */
 export interface FieldEvidence {
   id: string
@@ -186,9 +193,10 @@ export interface FieldEvidence {
   observations: Record<string, unknown>
   /** MediaFile ids. */
   media: string[]
-  /** The same media, embedded with their URL (the team never resolves them
-   *  through /media/{id}/, whose record would point at the uploader). */
-  media_files: { id: string; url: string | null; file_type: string }[]
+  /** The same media, embedded with a signed, short-lived (~15 min) absolute
+   *  URL usable directly as <img src>. Never resolved through /media/{id}/
+   *  (it 404s for evidence media). */
+  media_files: EvidenceMediaFile[]
   review_status: ReviewStatus
   created_at: string
 }
@@ -202,6 +210,8 @@ export interface MyFieldEvidence {
   note: string
   observations: Record<string, unknown>
   media: string[]
+  /** Same signed, short-lived URLs as the team shape. */
+  media_files?: EvidenceMediaFile[]
   review_status: ReviewStatus
   created_at: string
 }

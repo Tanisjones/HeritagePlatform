@@ -49,6 +49,31 @@ async function load(more = false) {
   }
 }
 
+// media_files[].url are signed and expire (~15 min): when a thumbnail stops
+// loading, re-read the pages already shown for fresh URLs (once per burst —
+// every thumb that fails together shares the request). Rows keep their place
+// and any review state the server returns.
+let refreshingMedia: Promise<void> | null = null
+function refreshMediaUrls() {
+  if (refreshingMedia) return refreshingMedia
+  refreshingMedia = (async () => {
+    try {
+      const fresh = new Map<string, FieldEvidence>()
+      for (let p = 1; p <= page.value; p++) {
+        const data = await evidenceService.listForCampaign(props.campaign.id, p)
+        for (const row of data.results) fresh.set(row.id, row)
+        if (!data.next) break
+      }
+      rows.value = rows.value.map((r) => fresh.get(r.id) ?? r)
+    } catch {
+      /* keep the stale rows; the thumb offers "Recargar" */
+    } finally {
+      refreshingMedia = null
+    }
+  })()
+  return refreshingMedia
+}
+
 function loadMore() {
   page.value += 1
   void load(true)
@@ -127,7 +152,13 @@ onMounted(() => load())
           >{{ t(`research.review.${row.review_status}`) }}</span>
         </div>
         <div v-if="row.media.length" class="flex flex-wrap gap-2">
-          <EvidenceMediaThumb v-for="media in row.media_files" :key="media.id" :url="media.url" :file-type="media.file_type" />
+          <EvidenceMediaThumb
+            v-for="media in row.media_files"
+            :key="media.id"
+            :url="media.url"
+            :file-type="media.file_type"
+            @expired="refreshMediaUrls"
+          />
         </div>
         <p v-if="row.location" class="text-sm text-gray-700">
           <a :href="osmLink(row.location)" target="_blank" rel="noopener" class="underline">
