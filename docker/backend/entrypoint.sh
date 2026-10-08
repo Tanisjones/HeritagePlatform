@@ -44,7 +44,11 @@ if [ "${SEED_HERITAGE_DATA:-true}" = "true" ]; then
 fi
 
 echo "Starting gunicorn..."
+# Threaded workers: AI assistants stream for up to ~2 minutes and must not
+# hold the whole site (3 sync workers = 3 concurrent users).
 exec gunicorn config.wsgi:application \
   --bind 0.0.0.0:8000 \
   --workers "${GUNICORN_WORKERS:-3}" \
+  --worker-class gthread \
+  --threads "${GUNICORN_THREADS:-8}" \
   --timeout "${GUNICORN_TIMEOUT:-120}"

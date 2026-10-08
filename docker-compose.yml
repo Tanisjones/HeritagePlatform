@@ -17,7 +17,7 @@ services:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
-    environment:
+    environment: &backend_env
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY:-change-me}
       DEBUG: "False"
@@ -61,6 +61,22 @@ services:
     expose:
       - "8000"
     restart: unless-stopped
+
+
+  # Background AI jobs (transcriptions): same image and environment as the
+  # backend, no web server; migrations stay with the backend container.
+  ai-worker:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    entrypoint: ["python", "manage.py", "run_ai_worker"]
+    restart: unless-stopped
+    environment: *backend_env
+    volumes:
+      - backend_media:/app/backend/media
+      - backend_private_media:/app/backend/private_media
+    depends_on:
+      - backend
 
   frontend:
     build:

@@ -113,3 +113,32 @@ class AIUsageRecord(models.Model):
 
     def __str__(self):
         return f"{self.operation} · {self.provider}/{self.model} · {self.status}"
+
+class AIJob(models.Model):
+    """Long AI work run by the `run_ai_worker` process instead of a web
+    request (transcriptions now; batch generation later)."""
+
+    KIND_TRANSCRIBE = 'transcribe'
+    KIND_CHOICES = [(KIND_TRANSCRIBE, _('Transcribe audio/video'))]
+    STATUS_QUEUED = 'queued'
+    STATUS_RUNNING = 'running'
+    STATUS_DONE = 'done'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [(STATUS_QUEUED, _('Queued')), (STATUS_RUNNING, _('Running')),
+                      (STATUS_DONE, _('Done')), (STATUS_FAILED, _('Failed'))]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=30, choices=KIND_CHOICES)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_QUEUED, db_index=True)
+    params = models.JSONField(default=dict)
+    result = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ai_jobs')
+    city = models.ForeignKey('cities.City', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    attempts = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['created_at']

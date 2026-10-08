@@ -314,8 +314,8 @@ class ActivityQuestionSerializer(serializers.ModelSerializer):
     class Meta:
         model = ActivityQuestion
         fields = ['id', 'order', 'question_type', 'prompt', 'choices', 'correct_response', 'feedback',
-                  'points', 'source_question']
-        read_only_fields = ['source_question']
+                  'points', 'source_question', 'ai_generated']
+        read_only_fields = ['source_question', 'ai_generated']
 
     def validate(self, attrs):
         qtype = attrs.get('question_type', 'single_choice')
@@ -468,11 +468,11 @@ class LessonPlanSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'summary', 'objectives', 'subject', 'grade_level',
             'audience', 'curriculum_alignment', 'pedagogical_approach',
-            'estimated_total_minutes', 'license', 'status', 'visibility', 'related_route',
+            'estimated_total_minutes', 'license', 'ai_assisted', 'status', 'visibility', 'related_route',
             'standards', 'standards_detail', 'rubrics',
             'author', 'author_name', 'city', 'activities', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['author', 'created_at', 'updated_at']
+        read_only_fields = ['author', 'ai_assisted', 'created_at', 'updated_at']
 
     def get_author_name(self, obj):
         author = obj.author

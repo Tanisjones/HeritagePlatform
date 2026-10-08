@@ -38,7 +38,7 @@ services:
       dockerfile: docker/backend/Dockerfile
     image: heritage-platform-backend:latest
     restart: unless-stopped
-    environment:
+    environment: &backend_env
       # --- Django ---
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY}
@@ -94,6 +94,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+
+  # Background AI jobs (transcriptions): same image and environment as the
+  # backend, no web server; migrations stay with the backend container.
+  ai-worker:
+    image: heritage-platform-backend:latest
+    entrypoint: ["python", "manage.py", "run_ai_worker"]
+    restart: unless-stopped
+    environment: *backend_env
+    volumes:
+      - backend_media:/app/backend/media
+      - backend_private_media:/app/backend/private_media
+    depends_on:
+      - backend
 
   frontend:
     build:

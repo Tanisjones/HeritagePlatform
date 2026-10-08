@@ -37,6 +37,10 @@ from apps.ai_services.assist_views import (
     LessonPlanDraftAssistView,
 )
 from apps.ai_services.status_views import AIStatusView
+from apps.ai_services.assistant_views import (
+    AIJobViewSet, ContributionFromPhotoView, ItemSummaryViewSet, QuizGenerateView, UnitDesignerChatView,
+    UnitDesignerCreateView,
+)
 from apps.ai_services.usage_views import (
     AIUsageSummaryView,
     AIUsageTimeseriesView,
@@ -63,6 +67,10 @@ router.register(r'research/campaigns', CampaignViewSet, basename='research-campa
 router.register(r'research/evidence', FieldEvidenceViewSet, basename='research-evidence')
 router.register(r'research/lrs-credentials', LRSCredentialViewSet, basename='research-lrs-credential')
 router.register(r'research/participation', ParticipationViewSet, basename='research-participation')
+
+# AI assistants (V3 Fase 2)
+router.register(r'heritage-summaries', ItemSummaryViewSet, basename='heritage-summary')
+router.register(r'ai/jobs', AIJobViewSet, basename='ai-job')
 
 # Learners: groups, assignments, attempts (V3 Fase 1B)
 router.register(r'learning/groups', LearningGroupViewSet, basename='learning-group')
@@ -152,6 +160,10 @@ urlpatterns = [
 
     # AI assist endpoints (provider configured in config/ai.yaml)
     path('ai/status/', AIStatusView.as_view(), name='ai-status'),
+    path('ai/chat/unit-designer/', UnitDesignerChatView.as_view(), name='ai-unit-designer-chat'),
+    path('ai/unit-designer/create/', UnitDesignerCreateView.as_view(), name='ai-unit-designer-create'),
+    path('ai/assist/quiz-generate/', QuizGenerateView.as_view(), name='ai-quiz-generate'),
+    path('ai/assist/contribution-from-photo/', ContributionFromPhotoView.as_view(), name='ai-contribution-from-photo'),
     path('ai/assist/contribution-draft/', ContributionDraftAssistView.as_view(), name='ai-contribution-draft'),
     path(
         'ai/assist/contribution-metadata/',

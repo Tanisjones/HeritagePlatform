@@ -910,6 +910,8 @@ class LessonPlan(models.Model):
     license = models.CharField(
         _('license'), max_length=30, choices=LICENSE_CHOICES, default=DEFAULT_AUTHORED_LICENSE, blank=True,
     )
+    # Provenance: drafted with the AI unit designer (V3 D5).
+    ai_assisted = models.BooleanField(_('AI-assisted'), default=False)
     status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
     visibility = models.CharField(
         _('visibility'), max_length=20, choices=VISIBILITY_CHOICES, default=VISIBILITY_PRIVATE
@@ -1058,6 +1060,7 @@ class ActivityQuestion(models.Model):
         AssessmentQuestion, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
         help_text=_('Bank question this was copied from, if any'),
     )
+    ai_generated = models.BooleanField(_('AI-generated'), default=False)
 
     class Meta:
         ordering = ['activity', 'order']

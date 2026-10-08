@@ -439,6 +439,8 @@ class HeritageItem(models.Model):
     # Client-generated id of a contribution draft (offline outbox): makes a
     # replayed submission idempotent per contributor.
     client_uuid = models.UUIDField(_('client id'), null=True, blank=True, editable=True)
+    # Provenance: the contributor accepted AI-written text (V3 D5).
+    ai_assisted = models.BooleanField(_('AI-assisted'), default=False)
 
     class Meta:
         verbose_name = _('heritage item')
@@ -544,3 +546,42 @@ class Annotation(models.Model):
 
     def __str__(self):
         return f"Annotation by {self.user} on {self.heritage_item}"
+
+
+class ItemSummary(models.Model):
+    """A heritage item explained for a given level and language (V3 Fase 2).
+
+    Drafted by the AI on request of a teacher/curator and shown to learners
+    only once a curator of the item's city approves it."""
+
+    LEVEL_EASY = 'easy'
+    LEVEL_GENERAL = 'general'
+    LEVEL_ADVANCED = 'advanced'
+    LEVEL_CHOICES = [
+        (LEVEL_EASY, _('Easy read')),
+        (LEVEL_GENERAL, _('General public')),
+        (LEVEL_ADVANCED, _('University / specialist')),
+    ]
+    STATUS_DRAFT = 'draft'
+    STATUS_APPROVED = 'approved'
+    STATUS_CHOICES = [(STATUS_DRAFT, _('Draft')), (STATUS_APPROVED, _('Approved'))]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    heritage_item = models.ForeignKey(HeritageItem, on_delete=models.CASCADE, related_name='summaries')
+    level = models.CharField(_('level'), max_length=20, choices=LEVEL_CHOICES)
+    language = models.CharField(_('language'), max_length=10)
+    text = models.TextField(_('text'))
+    status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    ai_model = models.CharField(_('model'), max_length=100, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                   related_name='+')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['heritage_item', 'level', 'language']
+        constraints = [
+            models.UniqueConstraint(fields=['heritage_item', 'level', 'language'], name='unique_summary_per_level_language'),
+        ]
