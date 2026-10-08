@@ -10,6 +10,7 @@ from .models import (
 )
 from .sanitize import sanitize_html
 from apps.cities.serializers import CityRefSerializer
+from apps.users.permissions import can_author_education
 
 
 def _model_has_field(model, field_name):
@@ -142,7 +143,8 @@ class AssessmentQuestionSerializer(serializers.ModelSerializer):
 
 
 class AssessmentQuestionPublicSerializer(serializers.ModelSerializer):
-    """Answer-key-free view of a question for unauthenticated learners: choices
+    """Answer-key-free view of a question for learners (anyone who is not an
+    education author): choices
     keep only their id/text, and correct_response is dropped entirely."""
     choices = serializers.SerializerMethodField()
 
@@ -180,7 +182,9 @@ class LOMGeneralSerializer(serializers.ModelSerializer):
     # Answer-key protection lives HERE (not just on the /lom-questions/ endpoint)
     # because this serializer is the read shape for /lom/, /lom/by_heritage_item/,
     # /education/lom-packages/ AND the nested lom_metadata on /heritage-items/ —
-    # all anonymously readable. Anonymous callers get the answer-key-free shape.
+    # all publicly readable. Only education authors (teacher/curator/staff) get
+    # the answer key; everyone else — logged-in learners included — gets the
+    # answer-key-free shape.
     questions = serializers.SerializerMethodField()
 
     class Meta:
@@ -191,7 +195,7 @@ class LOMGeneralSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         question_qs = obj.questions.all()
-        if user and user.is_authenticated:
+        if can_author_education(user):
             return AssessmentQuestionSerializer(question_qs, many=True, context=self.context).data
         return AssessmentQuestionPublicSerializer(question_qs, many=True, context=self.context).data
 
@@ -402,7 +406,7 @@ class LessonPlanSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'summary', 'objectives', 'subject', 'grade_level',
             'audience', 'curriculum_alignment', 'pedagogical_approach',
-            'estimated_total_minutes', 'status', 'visibility', 'related_route',
+            'estimated_total_minutes', 'license', 'status', 'visibility', 'related_route',
             'standards', 'standards_detail', 'rubrics',
             'author', 'author_name', 'city', 'activities', 'created_at', 'updated_at',
         ]
@@ -429,7 +433,7 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'summary', 'objectives', 'subject', 'grade_level',
             'audience', 'curriculum_alignment', 'pedagogical_approach',
-            'estimated_total_minutes', 'status', 'visibility', 'related_route',
+            'estimated_total_minutes', 'license', 'status', 'visibility', 'related_route',
             'standards', 'activities', 'city',
         ]
         # `status` is a state machine — it must ONLY change via the submit/publish/

@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 
 from .models import (
     LOMGeneral, LOMLifeCycle, LOMContributor, LOMEducational,
@@ -49,6 +49,7 @@ from .qti import build_qti_21_zip
 
 # Consolidated role helpers (city-aware since the multi-city refactor).
 from apps.users.permissions import (
+    can_author_education,
     get_role_slug as _role_slug,
     is_city_curator,
     is_curator_anywhere,
@@ -113,13 +114,37 @@ class IsTeacherOrCuratorOrReadOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return True
-        user = request.user
         # Teacher is a global capability; the curator leg is any-city on this
         # authoring surface (documented scope rule in apps.users.permissions).
-        return bool(
-            user and user.is_authenticated
-            and (user.is_staff or _role_slug(user) == 'teacher' or is_curator_anywhere(user))
-        )
+        return can_author_education(request.user)
+
+
+class IsEducationAuthor(permissions.BasePermission):
+    """Teacher, curator (any city) or staff — for every method."""
+    def has_permission(self, request, view):
+        return can_author_education(request.user)
+
+
+def visible_lom_queryset(user, queryset):
+    """Restrict LOM rows to those whose heritage item `user` may see.
+
+    Mirrors HeritageItemViewSet's visibility (published for everyone, plus the
+    contributor's own drafts/pending, all for staff), adding the item city's
+    curators so moderation can still read the educational layer of a pending
+    item. LOM is created for every contribution, so without this /learn and the
+    package endpoints listed unmoderated content.
+    """
+    from apps.cities.models import CityRole
+
+    if user and user.is_authenticated and user.is_staff:
+        return queryset
+    visible = Q(heritage_item__status='published')
+    if user and user.is_authenticated:
+        visible |= Q(heritage_item__contributor=user)
+        curator_city_ids = user_city_ids(user, CityRole.ROLE_CURATOR)
+        if curator_city_ids:
+            visible |= Q(heritage_item__city_id__in=curator_city_ids)
+    return queryset.filter(visible)
 
 
 class LOMGeneralViewSet(viewsets.ModelViewSet):
@@ -140,12 +165,16 @@ class LOMGeneralViewSet(viewsets.ModelViewSet):
         'structure': ['exact'],
         'aggregation_level': ['exact'],
         'heritage_item': ['exact'],
+        # /learn catalogue filters, server-side so they see every page.
+        'educational__learning_resource_type': ['exact'],
+        'educational__context': ['exact'],
+        'educational__difficulty': ['exact', 'in'],
     }
     search_fields = ['title', 'description', 'keywords']
     ordering_fields = ['created_at', 'updated_at', 'title']
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = visible_lom_queryset(self.request.user, super().get_queryset())
         # Multi-city scope via the parent heritage item (LOM has no city of its
         # own) — list-only, so /learn is city-local while LOM detail/downloads
         # keep working across cities.
@@ -199,7 +228,7 @@ class LOMLifeCycleViewSet(viewsets.ModelViewSet):
     """ViewSet for LOM Life Cycle metadata."""
     queryset = LOMLifeCycle.objects.select_related('lom_general').prefetch_related('contributors')
     serializer_class = LOMLifeCycleSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['status', 'lom_general']
     ordering_fields = ['created_at', 'updated_at']
@@ -210,7 +239,7 @@ class LOMContributorViewSet(viewsets.ModelViewSet):
     """ViewSet for LOM Contributors."""
     queryset = LOMContributor.objects.select_related('lifecycle__lom_general')
     serializer_class = LOMContributorSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['role', 'lifecycle']
     search_fields = ['entity']
@@ -222,7 +251,7 @@ class LOMEducationalViewSet(viewsets.ModelViewSet):
     """ViewSet for LOM Educational metadata."""
     queryset = LOMEducational.objects.select_related('lom_general')
     serializer_class = LOMEducationalSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = [
         'learning_resource_type', 'interactivity_type', 'context',
@@ -236,7 +265,7 @@ class LOMRightsViewSet(viewsets.ModelViewSet):
     """ViewSet for LOM Rights metadata."""
     queryset = LOMRights.objects.select_related('lom_general')
     serializer_class = LOMRightsSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['cost', 'copyright_and_other_restrictions', 'lom_general']
     ordering_fields = ['created_at', 'updated_at']
@@ -247,7 +276,7 @@ class LOMClassificationViewSet(viewsets.ModelViewSet):
     """ViewSet for LOM Classifications."""
     queryset = LOMClassification.objects.select_related('lom_general')
     serializer_class = LOMClassificationSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['purpose', 'lom_general']
     search_fields = ['taxon_source', 'taxon_entry', 'keywords']
@@ -262,7 +291,7 @@ class LOMRelationViewSet(viewsets.ModelViewSet):
         'lom_general', 'target_heritage_item', 'target_media_file'
     )
     serializer_class = LOMRelationSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['kind', 'lom_general', 'target_heritage_item', 'target_media_file']
     ordering_fields = ['created_at', 'updated_at']
@@ -352,7 +381,7 @@ class LOMPackageViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ['-updated_at']
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = visible_lom_queryset(self.request.user, super().get_queryset())
         # E5 — same request-city seam as /lom (via the parent heritage item):
         # list-only, so package detail/download keep working cross-city.
         if getattr(self, 'action', None) == 'list':
@@ -470,11 +499,11 @@ class SCORMPackageViewSet(viewsets.ViewSet):
 class AssessmentQuestionViewSet(viewsets.ModelViewSet):
     """CRUD for assessment/quiz questions attached to a learning object.
 
-    Browsing is public (so quizzes render in the ``/learn`` catalogue) BUT
-    anonymous readers get an answer-key-free serializer — the ``correct`` flags
-    and ``correct_response`` are only visible to authenticated users. Writing
-    requires authentication. A QTI 2.1 export (which embeds the answer key) is
-    available to authenticated users at
+    Browsing is public (so quizzes render in the ``/learn`` catalogue) BUT only
+    education authors (teacher/curator/staff) get the ``correct`` flags and
+    ``correct_response``; everyone else gets an answer-key-free serializer.
+    Writing is author-only too. A QTI 2.1 export (which embeds the answer key)
+    is available to authors at
     ``/api/v1/lom-questions/export-qti/?lom_general=<uuid>``.
     """
 
@@ -488,24 +517,23 @@ class AssessmentQuestionViewSet(viewsets.ModelViewSet):
     ordering = ['order']
 
     def get_serializer_class(self):
-        # Anonymous reads must not leak the answer key; authenticated users
-        # (curators/teachers authoring) get the full serializer.
-        user = getattr(self.request, 'user', None)
-        if not (user and user.is_authenticated):
+        # Only education authors (teacher/curator/staff) see the answer key —
+        # being logged in is not enough.
+        if not can_author_education(getattr(self.request, 'user', None)):
             return AssessmentQuestionPublicSerializer
         return AssessmentQuestionSerializer
 
     def get_permissions(self):
-        # The QTI package embeds correct answers, so require auth for export.
+        # The QTI package embeds correct answers: education authors only.
         if self.action == 'export_qti':
-            return [permissions.IsAuthenticated()]
+            return [IsEducationAuthor()]
         return super().get_permissions()
 
     @action(detail=False, methods=['get'], url_path='export-qti')
     def export_qti(self, request):
         """Export a learning object's questions as an IMS QTI 2.1 package.
 
-        Query param: ``lom_general`` (UUID) — required. Requires authentication
+        Query param: ``lom_general`` (UUID) — required. Education authors only,
         because the package contains the answer key.
         """
         lom_general_id = request.query_params.get('lom_general')

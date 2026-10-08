@@ -6,7 +6,10 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_filters.rest_framework import DjangoFilterBackend
 
+from apps.cities.models import CityRole
+from apps.cities.request import get_request_city
 from apps.moderation.permissions import IsCurator
+from apps.users.permissions import user_city_ids
 
 from .models import AISuggestion
 from .serializers import AISuggestionSerializer
@@ -30,10 +33,23 @@ class AISuggestionViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ['-created_at']
 
     def get_queryset(self):
-        return AISuggestion.objects.all().select_related(
+        # Curating is per-city: a curator only sees (and can approve/reject) the
+        # suggestions of items in cities they govern; staff see everything.
+        # Lists additionally honour the request city like every other catalog.
+        queryset = AISuggestion.objects.select_related(
             'heritage_item',
             'reviewed_by'
         ).order_by('-created_at')
+        user = self.request.user
+        if not user.is_staff:
+            queryset = queryset.filter(
+                heritage_item__city_id__in=user_city_ids(user, CityRole.ROLE_CURATOR)
+            )
+        if getattr(self, 'action', None) == 'list':
+            city = get_request_city(self.request)
+            if city is not None:
+                queryset = queryset.filter(heritage_item__city=city)
+        return queryset
 
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):

@@ -53,7 +53,8 @@ class SuggestedEditsSerializer(StrictSerializer):
 class CuratorReviewAssistResponseSerializer(StrictSerializer):
     missing_fields = serializers.ListField(child=serializers.CharField(), allow_empty=True)
     risk_flags = serializers.ListField(child=serializers.CharField(), allow_empty=True)
-    curator_feedback_draft = serializers.CharField()
+    # Empty when the item is ready to publish (nothing to ask the contributor).
+    curator_feedback_draft = serializers.CharField(allow_blank=True)
     suggested_edits = SuggestedEditsSerializer(required=False)
 
 

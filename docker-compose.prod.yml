@@ -47,7 +47,12 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       AI_CONFIG_PATH: ${AI_CONFIG_PATH:-/app/backend/config/ai.yaml}
-      # API key for the hosted AI provider (Gemini). Set in .env.prod to enable AI.
+      # Hosted AI provider (ai.yaml default: Z.ai GLM). Set ZAI_API_KEY in
+      # .env.prod to enable AI; AI_PROVIDER/AI_MODEL/AI_BASE_URL override ai.yaml.
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # --- Postgres / PostGIS ---
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}

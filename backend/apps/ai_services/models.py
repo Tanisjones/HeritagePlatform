@@ -35,6 +35,12 @@ class AISuggestion(models.Model):
     )
     reviewed_at = models.DateTimeField(_('reviewed at'), null=True, blank=True)
 
+    @property
+    def city_id(self):
+        """The item's city — lets the city-aware IsCurator object check scope
+        a suggestion like any other city-owned record."""
+        return self.heritage_item.city_id
+
     class Meta:
         verbose_name = _('AI suggestion')
         verbose_name_plural = _('AI suggestions')

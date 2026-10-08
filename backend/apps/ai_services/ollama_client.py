@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from .ai_config import AIConfig
-from .availability import AIServiceUnavailable
+from .availability import AIInvalidOutput, AIServiceUnavailable
 from .providers.base import TokenUsage
 
 
@@ -59,7 +59,7 @@ class OllamaClient:
         content, usage = self._call_chat(messages)
         parsed = _parse_json_lenient(content)
         if parsed is None:
-            raise AIServiceUnavailable("AI returned invalid JSON.")
+            raise AIInvalidOutput()
 
         return OllamaChatResult(raw_text=content, parsed_json=parsed, usage=usage)
 

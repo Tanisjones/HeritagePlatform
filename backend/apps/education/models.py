@@ -13,6 +13,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
 
+from apps.heritage.licensing import DEFAULT_AUTHORED_LICENSE, LICENSE_CHOICES
+
 
 # ISO-8601 duration, e.g. "PT30M", "PT1H30M", "P1DT2H". Must contain at least
 # one component. Blank is allowed by the field (blank=True), so we only validate
@@ -486,6 +488,17 @@ class LOMRights(models.Model):
         help_text=_('Comments on the conditions of use of this learning object')
     )
 
+    # Structured licence (exported into 6.3 as a rights statement). Free-text
+    # `description` alone can't tell an open resource from a closed one.
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, blank=True,
+        help_text=_('Empty = not specified (not reusable as an open resource)'),
+    )
+    attribution = models.CharField(
+        _('attribution'), max_length=300, blank=True,
+        help_text=_('Author / rights holder to credit'),
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -805,6 +818,9 @@ class EducationalResource(models.Model):
         verbose_name=_('author')
     )
     content = models.TextField(_('content'))
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, default=DEFAULT_AUTHORED_LICENSE, blank=True,
+    )
     city = models.ForeignKey(
         'cities.City',
         on_delete=models.PROTECT,
@@ -891,6 +907,9 @@ class LessonPlan(models.Model):
         _('pedagogical approach'), max_length=30, blank=True, choices=PEDAGOGICAL_APPROACH_CHOICES
     )
     estimated_total_minutes = models.IntegerField(_('estimated total minutes'), null=True, blank=True)
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, default=DEFAULT_AUTHORED_LICENSE, blank=True,
+    )
     status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
     visibility = models.CharField(
         _('visibility'), max_length=20, choices=VISIBILITY_CHOICES, default=VISIBILITY_PRIVATE

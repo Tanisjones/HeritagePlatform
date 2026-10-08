@@ -62,6 +62,18 @@ def is_curator_anywhere(user):
     )
 
 
+def can_author_education(user):
+    """Teacher, curator of any city, or staff — the education/LOM authoring
+    population. Also the only users who may see a quiz's answer key: being
+    logged in is not enough (a learner with an account must not get the
+    answers)."""
+    return bool(
+        user
+        and user.is_authenticated
+        and (user.is_staff or get_role_slug(user) == "teacher" or is_curator_anywhere(user))
+    )
+
+
 class IsCurator(permissions.BasePermission):
     """
     City-aware curator gate.

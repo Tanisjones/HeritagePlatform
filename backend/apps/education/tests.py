@@ -158,6 +158,10 @@ class EducationLOMAPITest(TestCase):
         )
 
     def test_create_lom_relation_and_appears_in_heritage_detail(self):
+        # LOM relations are part of the education authoring surface (V3 Fase 0
+        # A1): a plain account can no longer write them — use an author.
+        self.user.is_staff = True
+        self.user.save(update_fields=['is_staff'])
         self.client.force_authenticate(user=self.user)
 
         payload = {
@@ -1881,3 +1885,181 @@ class SeedEducationCommandTest(TestCase):
         from django.core.management.base import CommandError
         with self.assertRaises(CommandError):
             call_command('seed_education', 'nonexistent-city-xyz')
+
+
+class Fase0EducationSecurityTest(TestCase):
+    """V3 Fase 0 (A1/A2/A4): LOM sub-resource writes, answer-key exposure and
+    unmoderated items in the /learn catalogue."""
+
+    def setUp(self):
+        from apps.users.models import UserRole, UserProfile
+        from apps.cities.testing import make_city_curator
+
+        self.city = make_city()
+        self.client = APIClient()
+        self.tourist = User.objects.create_user(email='f0_tourist@example.com', password='pw')
+        teacher_role, _ = UserRole.objects.get_or_create(slug='teacher', defaults={'name': 'Teacher'})
+        self.teacher = User.objects.create_user(email='f0_teacher@example.com', password='pw')
+        UserProfile.objects.create(user=self.teacher, role=teacher_role)
+        self.curator = User.objects.create_user(email='f0_curator@example.com', password='pw')
+        make_city_curator(self.curator, self.city)
+
+        htype = HeritageType.objects.create(name='Tangible', slug='tangible')
+        category = HeritageCategory.objects.create(name='Arq', slug='arq')
+        parish = Parish.objects.create(city=self.city, name='P', canton='C')
+        common = dict(city=self.city, description='d', heritage_type=htype,
+                      heritage_category=category, parish=parish, location='POINT(0 0)')
+        self.item = HeritageItem.objects.create(title='Published', status='published', **common)
+        self.lom = LOMGeneral.objects.create(heritage_item=self.item, title='LO', language='es')
+        self.educational = LOMEducational.objects.create(lom_general=self.lom)
+        self.rights = LOMRights.objects.create(lom_general=self.lom)
+        self.pending_item = HeritageItem.objects.create(
+            title='Pending', status='pending', contributor=self.tourist, **common,
+        )
+        self.pending_lom = LOMGeneral.objects.create(
+            heritage_item=self.pending_item, title='Pending LO', language='es',
+        )
+        AssessmentQuestion.objects.create(
+            lom_general=self.lom, order=1, question_type='single_choice', prompt='¿Cuál?',
+            choices=[{'id': 'a', 'text': 'Sí', 'correct': True}, {'id': 'b', 'text': 'No'}],
+            correct_response='a',
+        )
+
+    # A1 — LOM sub-resources are teacher/curator/staff-writable only.
+    def test_plain_user_cannot_write_lom_subresources(self):
+        self.client.force_authenticate(user=self.tourist)
+        r = self.client.patch(f'/api/v1/lom-educational/{self.educational.id}/',
+                              {'difficulty': 'very_difficult'}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+        r = self.client.delete(f'/api/v1/lom-rights/{self.rights.id}/')
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+        r = self.client.post('/api/v1/lom-relations/', {
+            'lom_general': str(self.lom.id), 'kind': 'references',
+            'target_url': 'https://example.com',
+        }, format='json')
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(LOMRights.objects.filter(pk=self.rights.pk).exists())
+
+    def test_teacher_can_write_lom_subresources(self):
+        self.client.force_authenticate(user=self.teacher)
+        r = self.client.patch(f'/api/v1/lom-educational/{self.educational.id}/',
+                              {'difficulty': 'easy'}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+
+    def test_anonymous_can_still_read_lom_subresources(self):
+        r = self.client.get(f'/api/v1/lom-educational/{self.educational.id}/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+
+    # A2 — the answer key is for education authors, not every logged-in user.
+    def _assert_key_hidden(self, question):
+        self.assertNotIn('correct_response', question)
+        for choice in question['choices']:
+            self.assertNotIn('correct', choice)
+
+    def test_logged_in_learner_does_not_get_answer_key(self):
+        self.client.force_authenticate(user=self.tourist)
+        r = self.client.get(f'/api/v1/lom-questions/?lom_general={self.lom.id}')
+        self._assert_key_hidden(r.data.get('results', r.data)[0])
+        r = self.client.get(f'/api/v1/lom/{self.lom.id}/')
+        self._assert_key_hidden(r.data['questions'][0])
+        r = self.client.get(f'/api/v1/education/lom-packages/{self.lom.id}/download/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self._assert_key_hidden(json.loads(r.content)['questions'][0])
+
+    def test_education_authors_get_answer_key(self):
+        for user in (self.teacher, self.curator):
+            self.client.force_authenticate(user=user)
+            r = self.client.get(f'/api/v1/lom/{self.lom.id}/')
+            self.assertEqual(r.data['questions'][0]['correct_response'], 'a', user.email)
+
+    def test_qti_export_is_author_only(self):
+        url = f'/api/v1/lom-questions/export-qti/?lom_general={self.lom.id}'
+        self.client.force_authenticate(user=self.tourist)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(user=self.teacher)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
+
+    # A4 — unmoderated items stay out of the public catalogue.
+    def _lom_ids(self, url='/api/v1/lom/'):
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        return {row['id'] for row in r.data.get('results', r.data)}
+
+    def test_catalogue_hides_unmoderated_items(self):
+        for url in ('/api/v1/lom/', '/api/v1/education/lom-packages/'):
+            ids = self._lom_ids(url)
+            self.assertIn(str(self.lom.id), ids, url)
+            self.assertNotIn(str(self.pending_lom.id), ids, url)
+        r = self.client.get(f'/api/v1/lom/{self.pending_lom.id}/')
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_contributor_and_city_curator_still_see_pending_lom(self):
+        for user in (self.tourist, self.curator):
+            self.client.force_authenticate(user=user)
+            self.assertIn(str(self.pending_lom.id), self._lom_ids(), user.email)
+        self.client.force_authenticate(user=self.teacher)
+        self.assertNotIn(str(self.pending_lom.id), self._lom_ids())
+
+
+class Fase0LicensingTest(TestCase):
+    """V3 Fase 0 (C1): structured Creative Commons licences."""
+
+    def setUp(self):
+        self.city = make_city()
+        self.client = APIClient()
+        self.staff = User.objects.create_user(email='lic_staff@example.com', password='pw', is_staff=True)
+        htype = HeritageType.objects.create(name='Tangible', slug='tangible')
+        category = HeritageCategory.objects.create(name='Arq', slug='arq')
+        parish = Parish.objects.create(city=self.city, name='P')
+        self.item = HeritageItem.objects.create(
+            city=self.city, title='Item', description='d', heritage_type=htype,
+            heritage_category=category, parish=parish, location='POINT(0 0)', status='published',
+        )
+        self.lom = LOMGeneral.objects.create(heritage_item=self.item, title='LO', language='es')
+        self.rights = LOMRights.objects.create(lom_general=self.lom)
+
+    def test_rights_licence_is_validated_and_exposed(self):
+        self.client.force_authenticate(user=self.staff)
+        url = f'/api/v1/lom-rights/{self.rights.id}/'
+        bad = self.client.patch(url, {'license': 'GPL-3.0'}, format='json')
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        ok = self.client.patch(url, {'license': 'CC-BY-SA-4.0', 'attribution': 'Foto: Ana'}, format='json')
+        self.assertEqual(ok.status_code, status.HTTP_200_OK, ok.data)
+        r = self.client.get(f'/api/v1/lom/{self.lom.id}/')
+        self.assertEqual(r.data['rights']['license'], 'CC-BY-SA-4.0')
+
+    def test_ieee_lom_xml_carries_licence_statement(self):
+        self.rights.license = 'CC-BY-4.0'
+        self.rights.attribution = 'Ana Pérez'
+        self.rights.save()
+        from apps.education.serializers import LOMGeneralSerializer
+        xml = build_ieee_lom_xml(LOMGeneralSerializer(self.lom).data)
+        text = xml if isinstance(xml, str) else xml.decode('utf-8')
+        self.assertIn('CC BY 4.0', text)
+        self.assertIn('https://creativecommons.org/licenses/by/4.0/', text)
+        self.assertIn('Ana Pérez', text)
+
+    def test_new_lesson_plans_default_to_cc_by_sa(self):
+        from apps.education.models import LessonPlan
+        plan = LessonPlan.objects.create(city=self.city, title='P', author=self.staff)
+        self.assertEqual(plan.license, 'CC-BY-SA-4.0')
+        self.client.force_authenticate(user=self.staff)
+        r = self.client.get(f'/api/v1/lesson-plans/{plan.id}/')
+        self.assertEqual(r.data['license'], 'CC-BY-SA-4.0')
+
+    def test_migration_parses_free_text_licences(self):
+        import importlib
+        migration = importlib.import_module(
+            'apps.education.migrations.0015_educationalresource_license_lessonplan_license_and_more'
+        )
+        from django.apps import apps as django_apps
+        cases = {
+            'CC BY 4.0': 'CC-BY-4.0', 'cc-by-nc-sa 4.0': 'CC-BY-NC-SA-4.0',
+            'Licencia CC BY-SA': 'CC-BY-SA-4.0', 'CC0': 'CC0-1.0', 'Todos los derechos': '',
+        }
+        for text, expected in cases.items():
+            self.rights.description, self.rights.license = text, ''
+            self.rights.save()
+            migration.license_from_rights_description(django_apps, None)
+            self.rights.refresh_from_db()
+            self.assertEqual(self.rights.license, expected, text)

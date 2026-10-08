@@ -12,6 +12,8 @@ from xml.etree import ElementTree as ET
 
 from django.utils import timezone
 
+from apps.heritage.licensing import rights_statement
+
 
 @dataclass(frozen=True)
 class ScormAsset:
@@ -356,7 +358,14 @@ def build_ieee_lom_xml(lom_data: Optional[dict]) -> str:
                 "copyrightAndOtherRestrictions",
                 "yes" if rights.get("copyright_and_other_restrictions") else "no",
             )
-        _langstring(rnode, "description", rights.get("description"))
+        # 6.3 carries the structured licence as a statement (label — URL —
+        # attribution) ahead of any free-text conditions, so an LMS/repository
+        # importing the package can tell an open resource from a closed one.
+        statement = rights_statement(rights.get("license") or "", rights.get("attribution") or "")
+        description = rights.get("description") or ""
+        if statement and statement not in description:
+            description = f"{statement}. {description}".strip() if description else statement
+        _langstring(rnode, "description", description)
 
     # --- Learning objectives → a LOM 9.Classification (purpose "educational objective") ---
     objectives = []

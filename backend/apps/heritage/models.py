@@ -8,6 +8,8 @@ import mimetypes
 from pathlib import Path
 import uuid
 
+from .licensing import LICENSE_CHOICES
+
 
 class Tag(models.Model):
     """
@@ -172,6 +174,16 @@ class MediaFile(models.Model):
     # Metadata
     alt_text = models.CharField(_('alternative text'), max_length=500, blank=True)
     caption = models.TextField(_('caption'), blank=True)
+
+    # Rights: which licence the file is shared under, and who to credit.
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, blank=True,
+        help_text=_('Empty = not specified (not reusable as an open resource)'),
+    )
+    attribution = models.CharField(
+        _('attribution'), max_length=300, blank=True,
+        help_text=_('Author / rights holder to credit, e.g. "Foto: Ana Pérez"'),
+    )
 
     # Tracking
     uploaded_by = models.ForeignKey(

@@ -29,6 +29,8 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from apps.heritage.licensing import rights_statement
+
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
@@ -82,6 +84,9 @@ def build_lesson_plan_pdf(plan) -> tuple[io.BytesIO, str]:
     )
     if total:
         story.append(Paragraph(f"⏱ {total} min", s["meta"]))
+    licence = rights_statement(plan.license or "")
+    if licence:
+        story.append(Paragraph(f"Licencia: {_text(licence)}", s["meta"]))
     if plan.summary:
         story.append(Spacer(1, 6))
         story.append(Paragraph(_text(plan.summary), s["body"]))

@@ -636,7 +636,10 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
             )
             lifecycle = LOMLifeCycle.objects.create(lom_general=lom_general, version="1.0", status="final")
             LOMContributor.objects.create(lifecycle=lifecycle, role="author", entity=user.username, date=date.today())
-            LOMRights.objects.create(lom_general=lom_general, cost=False, copyright_and_other_restrictions=True, description="CC BY 4.0")
+            LOMRights.objects.create(
+                lom_general=lom_general, cost=False, copyright_and_other_restrictions=True,
+                license="CC-BY-4.0", description="CC BY 4.0",
+            )
 
             # Derive varied, realistic pedagogical metadata so /learn filters
             # (difficulty, context, age, objectives) have something to bite on
