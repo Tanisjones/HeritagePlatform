@@ -103,6 +103,22 @@ const cityChildren: RouteRecordRaw[] = [
     component: () => import('../views/heritage/HeritageDetailView.vue'),
     meta: { cityScope: 'entity' },
   },
+  // ── V3 Fase 3: "Pregúntale al patrimonio" + walk mode (city-scoped) ──
+  {
+    // The guide grounds on ONE city's published items: no /all mode.
+    path: 'preguntale',
+    name: 'ask-heritage',
+    component: () => import('../views/ask/AskHeritageView.vue'),
+    meta: { cityScope: 'generic', requiresConcreteCity: true },
+  },
+  {
+    // Full-screen "Modo paseo" for walking a route on a phone.
+    path: 'routes/:id/paseo',
+    name: 'route-walk',
+    component: () => import('../views/routes/RouteWalkView.vue'),
+    meta: { cityScope: 'entity', hideTabBar: true },
+  },
+  // ── /V3 Fase 3 ──
   {
     // The old standalone resource list was an orphan; Aprender is the
     // catalog now. Kept as a redirect (old links, and the legacy unprefixed

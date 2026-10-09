@@ -27,7 +27,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const routesStore = useRoutesStore()
 const { t } = useI18n()
-const { cityPath } = useCityPath()
+const { cityPath, cityPathFor } = useCityPath()
 const { confirm } = useConfirm()
 
 const loading = computed(() => routesStore.loading)
@@ -202,6 +202,18 @@ onMounted(load)
               {{ t('routesUi.actions.complete') }}
             </AppButton>
           </div>
+        </div>
+
+        <!-- V3 Fase 3: full-screen walk mode (phone-first; signed-out visitors too). -->
+        <div v-if="currentRoute.status === 'published' && (currentRoute.stops?.length ?? 0) > 0" class="mt-4">
+          <router-link
+            :to="cityPathFor(currentRoute.city?.slug, `/routes/${currentRoute.id}/paseo`)"
+            class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 text-lg font-semibold text-white shadow-sm hover:bg-primary-700 sm:w-auto"
+            data-testid="start-walk"
+          >
+            {{ t('walk.start') }}
+          </router-link>
+          <p class="mt-1 text-xs text-gray-500">{{ t('walk.startHint') }}</p>
         </div>
 
         <!-- toolbar: export / share / creator actions -->

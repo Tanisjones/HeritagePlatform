@@ -26,6 +26,13 @@ import type {
   StudyWrite,
   AnswerValue,
 } from '@/types/research'
+import type {
+  StudyAnalysis,
+  StudyCondition,
+  StudyConditionWrite,
+  StudyLearningGroup,
+  StudyUnitOption,
+} from '@/types/studyAnalysis'
 
 /**
  * Research & data collection API (backend/apps/research). Team endpoints are
@@ -138,4 +145,71 @@ export const participationService = {
     api.get<PublicInstrument>(`/research/participation/instruments/${id}/`).then((r) => r.data),
   answer: (id: string, answers: Record<string, AnswerValue>) =>
     api.post<{ submitted: boolean }>(`/research/participation/instruments/${id}/`, { answers }).then((r) => r.data),
+}
+
+// ── V3 Fase 3: study conditions (arms) + analysis panel ───────────────────
+// Types live in types/studyAnalysis.ts; views: StudyConditionViewSet and
+// StudyViewSet.analysis (backend/apps/research/views.py).
+
+export const studyConditionService = {
+  list: (study: string) => listAll<StudyCondition>('/research/conditions/', { study }),
+  create: (payload: StudyConditionWrite) =>
+    api.post<StudyCondition>('/research/conditions/', payload).then((r) => r.data),
+  update: (id: string, payload: Partial<StudyConditionWrite>) =>
+    api.patch<StudyCondition>(`/research/conditions/${id}/`, payload).then((r) => r.data),
+  remove: (id: string) => api.delete(`/research/conditions/${id}/`),
+  /** Put one of the study's learning groups in this arm (or take it out with `remove`). 400 if not a group of the study. */
+  setGroup: (id: string, group: string, remove = false) =>
+    api
+      .post<StudyCondition>(`/research/conditions/${id}/groups/`, remove ? { group, remove: true } : { group })
+      .then((r) => r.data),
+  /** Assign the arm's (published) unit to all its groups → how many assignments were created. */
+  assign: (id: string) =>
+    api.post<{ created: number }>(`/research/conditions/${id}/assign/`).then((r) => r.data),
+}
+
+export const studyAnalysisService = {
+  /** Data roles only (403 otherwise). `pre`/`post` pick an explicit instrument pair. */
+  get: (id: string, pair?: { pre?: string | null; post?: string | null }) =>
+    api
+      .get<StudyAnalysis>(`/research/studies/${id}/analysis/`, {
+        params: pair?.pre && pair?.post ? { pre: pair.pre, post: pair.post } : {},
+      })
+      .then((r) => r.data),
+}
+
+export const studyArmSourcesService = {
+  /**
+   * Learning groups linked to the study that the caller can see. The API
+   * lists only the groups the caller OWNS (staff: all), and refuses
+   * non-education-authors with 403 — `visible: false` then.
+   */
+  groups: async (study: string): Promise<{ groups: StudyLearningGroup[]; visible: boolean }> => {
+    try {
+      const all = await listAll<StudyLearningGroup>('/learning/groups/')
+      return { groups: all.filter((g) => g.study === study), visible: true }
+    } catch (e) {
+      if ((e as { response?: { status?: number } })?.response?.status === 403) return { groups: [], visible: false }
+      throw e
+    }
+  },
+  /** Published units (lesson plans) of the study's cities. */
+  units: async (cities: string[]): Promise<StudyUnitOption[]> => {
+    const lists = await Promise.all(
+      cities.map((city) =>
+        listAll<{ id: string; title: string; city?: string | { slug?: string } | null }>('/lesson-plans/', {
+          status: 'published',
+          city,
+        }).then((plans) =>
+          plans.map((p) => ({
+            id: String(p.id),
+            title: p.title,
+            city: typeof p.city === 'string' ? p.city : (p.city?.slug ?? city),
+          })),
+        ),
+      ),
+    )
+    const seen = new Set<string>()
+    return lists.flat().filter((u) => (seen.has(u.id) ? false : (seen.add(u.id), true)))
+  },
 }
