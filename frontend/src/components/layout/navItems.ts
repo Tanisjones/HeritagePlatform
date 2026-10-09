@@ -81,6 +81,9 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   // Participant side of research (studies I take part in, open campaigns);
   // the study team's area is the 'research-team' account entry.
   { id: 'research', labelKey: 'nav.research', icon: 'research', to: () => '/estudios', tabBar: true, activeFor: ['my-studies', 'study-join', 'research-questionnaire', 'research-campaign-capture'] },
+  // V3 Fase 3: the city's research questions and data stories (lives under
+  // the Investigar tab on phones).
+  { id: 'inquiry', labelKey: 'inquiry.nav.questions', icon: 'research', to: (b) => b.cityPath('/preguntas'), cityScoped: true, tab: 'research', activeFor: ['inquiry-questions', 'inquiry-question', 'inquiry-story', 'inquiry-story-new', 'inquiry-story-edit'] },
 ]
 
 /** The tab bar's last slot: the account hub ("Yo"). */

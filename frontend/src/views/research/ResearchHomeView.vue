@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { studyService } from '@/services/research'
 import { useResearchRole } from '@/composables/useResearchRole'
+import { useCityPath } from '@/composables/useCityPath'
 import { extractApiError } from '@/utils/apiError'
 import AppButton from '@/components/common/AppButton.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
@@ -16,6 +17,8 @@ import type { Study, StudyWrite } from '@/types/research'
 const router = useRouter()
 const { t } = useI18n()
 const { canCreateStudy } = useResearchRole()
+// V3 Fase 3: the city-scoped research questions / data stories.
+const { cityPath } = useCityPath()
 
 const studies = ref<Study[]>([])
 const loading = ref(true)
@@ -106,9 +109,12 @@ onMounted(load)
       </li>
     </ul>
 
-    <p class="text-sm">
+    <p class="text-sm flex flex-wrap gap-x-6">
       <router-link to="/estudios" class="inline-flex min-h-11 items-center text-primary-700 underline">
         {{ t('research.team.home.myParticipations') }}
+      </router-link>
+      <router-link :to="cityPath('/preguntas')" class="inline-flex min-h-11 items-center text-primary-700 underline">
+        {{ t('inquiry.links.questions') }}
       </router-link>
     </p>
   </div>

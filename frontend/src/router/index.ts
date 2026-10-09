@@ -166,6 +166,38 @@ const cityChildren: RouteRecordRaw[] = [
   // ── /Research ──────────────────────────────────────────────────────────
   // ── V3 Fase 1B learning (city-scoped) ──
   ...learningCityChildren,
+  // ── V3 Fase 3 inquiry ("Investigar": questions, data stories) — city-scoped ──
+  {
+    path: 'preguntas',
+    name: 'inquiry-questions',
+    component: () => import('../views/inquiry/QuestionListView.vue'),
+    meta: { cityScope: 'generic' },
+  },
+  {
+    path: 'preguntas/:id',
+    name: 'inquiry-question',
+    component: () => import('../views/inquiry/QuestionDetailView.vue'),
+    meta: { cityScope: 'entity' },
+  },
+  {
+    path: 'historias/nueva',
+    name: 'inquiry-story-new',
+    component: () => import('../views/inquiry/StoryEditView.vue'),
+    meta: { requiresAuth: true, cityScope: 'generic', requiresConcreteCity: true },
+  },
+  {
+    path: 'historias/:id/editar',
+    name: 'inquiry-story-edit',
+    component: () => import('../views/inquiry/StoryEditView.vue'),
+    meta: { requiresAuth: true, cityScope: 'entity', requiresConcreteCity: true },
+  },
+  {
+    path: 'historias/:id',
+    name: 'inquiry-story',
+    component: () => import('../views/inquiry/StoryReaderView.vue'),
+    meta: { cityScope: 'entity' },
+  },
+  // ── /V3 Fase 3 inquiry ──
 ]
 
 const router = createRouter({
@@ -195,6 +227,15 @@ const router = createRouter({
         return target ? { path: target, query: to.query, replace: true } : true
       },
     },
+    // ── V3 Fase 3 inquiry: embeddable visualization (iframe) — outside the
+    // city shell and without the app chrome (meta.bare, see App.vue). ──
+    {
+      path: '/embed/viz/:id',
+      name: 'viz-embed',
+      component: () => import('../views/inquiry/VizEmbedView.vue'),
+      meta: { bare: true, hideTabBar: true },
+    },
+    // ── /V3 Fase 3 inquiry ──
     {
       // The city shell: validates the slug and syncs it into the store before
       // children render. Its children (and the legacy redirects derived from
