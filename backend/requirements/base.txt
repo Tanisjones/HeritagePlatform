@@ -45,3 +45,6 @@ nh3==0.2.18
 # PDF generation for lesson-plan classroom handouts (P.6). Pure-Python (no system
 # libs, unlike weasyprint) — safe for the slim Docker image.
 reportlab==4.2.5
+# reportlab requires chardet with no upper bound; requests 2.32 only supports
+# chardet <6 and warns (RequestsDependencyWarning) on every start otherwise.
+chardet==5.2.0

@@ -153,9 +153,9 @@ MODELTRANSLATION_DEFAULT_LANGUAGE = 'es'
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_DIRS = [
-    BASE_DIR / 'static',
-]
+# backend/static/ is optional (and gitignored): only list it when present, or
+# every start logs staticfiles.W004.
+STATICFILES_DIRS = [d for d in [BASE_DIR / 'static'] if d.is_dir()]
 
 # Media files (User uploads)
 MEDIA_URL = '/media/'

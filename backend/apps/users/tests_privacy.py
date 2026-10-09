@@ -317,3 +317,21 @@ class SentryScrubTest(TestCase):
         self.assertNotIn('ana@example.com', out)
         self.assertNotIn('secreto', out)
         self.assertNotIn('Bearer', out)
+
+
+class PrivacyControllerCheckTest(TestCase):
+    def ids(self):
+        from apps.users.checks import privacy_controller_check
+        return [w.id for w in privacy_controller_check(None)]
+
+    @override_settings(DEBUG=False, PRIVACY_CONTROLLER_NAME='', PRIVACY_CONTACT_EMAIL='')
+    def test_warns_outside_debug_when_unset(self):
+        self.assertEqual(self.ids(), ['users.W001'])
+
+    @override_settings(DEBUG=False, PRIVACY_CONTROLLER_NAME='Ayto.', PRIVACY_CONTACT_EMAIL='dpo@example.org')
+    def test_quiet_when_configured(self):
+        self.assertEqual(self.ids(), [])
+
+    @override_settings(DEBUG=True, PRIVACY_CONTROLLER_NAME='', PRIVACY_CONTACT_EMAIL='')
+    def test_quiet_in_debug(self):
+        self.assertEqual(self.ids(), [])

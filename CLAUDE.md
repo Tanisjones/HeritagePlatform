@@ -114,6 +114,7 @@ Vue SPA ──/api/v1/ (JWT)──▶ Django/DRF ──▶ PostgreSQL + PostGIS
 - **The `X-City`/`?city=` contract is part of the API.** No city context must stay backwards-compatible (unfiltered reads, default-city writes), and detail endpoints must NOT be city-filtered (cross-city deep links). New city-scoped models get a `city` FK + the filter seam in `get_queryset`.
 - **`seed_heritage` and `seed_demo_data` command names are docker-entrypoint dependencies** — `seed_heritage` must stay a working wrapper over `seed_city riobamba` (`scripts/seed_city_engine.py` + `data/cities/riobamba.py`).
 - **Prod artifacts** (`docker-compose.prod.yml`, `.env.prod*`, `docker/`, `redeploy.sh`) — only touch when changing deployment, not features. **Never commit** `.env` / `.env.prod`.
+- **New user-data storage needs a backup.** Backups live outside this repo (`~/projects/servers` → `hosts/contabo/backup/backup-all.sh`: DB, `media/`, `private_media/`). Adding a volume or folder with user data → flag it to the user so it gets added there (see DEPLOY.md).
 
 ## Deploy (summary — full details in DEPLOY.md)
 

@@ -95,8 +95,10 @@ V3 (education, research, AI, inquiry) adds two containers and a few settings.
 `./redeploy.sh` builds and starts everything; migrations run on start.
 
 1. **`.env.prod`** (never in git):
-   - `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL` — the data controller
-     shown at `/privacidad` (it says "pendiente de configurar" until set).
+   - **Required:** `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL` — the
+     data controller shown at `/privacidad` (RGPD). Until set the notice says
+     "pendiente de configurar" and every backend start logs the system-check
+     warning `users.W001` (see `apps/users/checks.py`).
    - `PUBLIC_BASE_URL=https://heritageplatform.ddns.net` — embedded in exported
      SCORM/cmi5 packages.
    - AI (optional; off until set): `AI_PROVIDER=openai_compatible`,
@@ -226,12 +228,18 @@ This mirrors the chatbot's edge vhost; the bare-IP `default_server` (adminweb) a
 - **Seeding:** `SEED_HERITAGE_DATA` / `SEED_DEMO_DATA` are **off** by default in prod. Turn
   `SEED_HERITAGE_DATA=true` on for a first boot if you want demo content, then set it back.
   Never set `SEED_HERITAGE_RESET=true` against real data — it wipes the seeded tables.
-- **DB backups:** data lives in the `postgres_data` named volume. Back it up with
+- **Backups are NOT done by this repo.** On Contabo they run from the separate
+  `servers` repo (`hosts/contabo/backup/backup-all.sh`): the DB (`pg_dump -Fc`,
+  6×/day) plus the `backend_media` and `backend_private_media` volumes (daily).
+  `backend_static` and `ai_models` are regenerated and not backed up.
+  **If a change adds a volume or folder holding user data, say so in the PR /
+  release notes so it gets added to `backup-all.sh`** (`private_media` shipped
+  with V3 without a backup and was only added later). Manual one-off dump:
   `docker compose -p heritageplatform -f docker-compose.prod.yml --env-file .env.prod exec db pg_dump -U $POSTGRES_USER $POSTGRES_DB > backup.sql`.
 - **AI provider:** the backend reads its AI config from `AI_CONFIG_PATH`
   (`/app/backend/config/ai.yaml`). The optional local Ollama container is a **dev-only**
-  profile and is not part of this production stack. To enable AI in production, use
-  **Gemini**: in `ai.yaml` set `provider: gemini` and a Gemini `model:` (e.g.
-  `gemini-2.0-flash`), then put the key in `GEMINI_API_KEY` in `.env.prod` (never in
-  `ai.yaml`). Verify with `GET /api/v1/ai/status/` — it reports `{available, provider,
-  model, reason?}` and will say the key is missing if unset.
+  profile and is not part of this production stack. To enable AI in production, put a
+  Z.ai key in `ZAI_API_KEY` in `.env.prod` (`ai.yaml` defaults to Z.ai GLM,
+  `openai_compatible`). `GEMINI_API_KEY` is only needed if you switch to
+  `AI_PROVIDER=gemini`. Verify with `GET /api/v1/ai/status/` — it reports `{available,
+  provider, model, reason?}` and will say the key is missing if unset.

@@ -5,6 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    // vue-i18n v9 otherwise compiles every message with `new Function`, which a
+    // CSP without 'unsafe-eval' blocks (docker/frontend/nginx.conf). JIT mode
+    // interprets the message AST instead — same output, no eval.
+    __INTLIFY_JIT_COMPILATION__: true,
+  },
   plugins: [
     vue(),
     VitePWA({
