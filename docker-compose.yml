@@ -32,6 +32,8 @@ services:
       # Proxies appending to X-Forwarded-For (frontend nginx): client-IP throttles.
       NUM_PROXIES: ${NUM_PROXIES:-1}
       # Privacy notice: who the data controller is (shown at /privacidad).
+      # "Pregúntale al patrimonio" for signed-out visitors (costs AI tokens).
+      AI_ASK_HERITAGE_ANONYMOUS: ${AI_ASK_HERITAGE_ANONYMOUS:-false}
       PRIVACY_CONTROLLER_NAME: ${PRIVACY_CONTROLLER_NAME:-}
       PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
       # Optional error monitoring (no PII; see config/sentry.py).
