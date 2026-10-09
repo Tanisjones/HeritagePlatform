@@ -23,14 +23,16 @@ const props = withDefaults(
 const { t, locale } = useI18n()
 const route = useRoute()
 const authStore = useAuthStore()
-const { isAvailable: aiAvailable, isKnown: aiKnown, refresh: refreshAi } = useAIAvailability()
+const { isAvailable: aiAvailable, isKnown: aiKnown, refresh: refreshAi, askOpenToVisitors } = useAIAvailability()
 
 const city = computed<string | null>(() => props.citySlug)
 const language = computed(() => String(locale.value || 'es'))
 const ask = useAskHeritage(city, language)
 const { messages, phase, streaming, liveStatus, announcement, sessionExpired } = ask
 
-const signedIn = computed(() => authStore.isAuthenticated)
+// Signed-out visitors may chat when the server opens it (AI_ASK_HERITAGE_ANONYMOUS);
+// their conversation then lives in memory only (no per-user storage key).
+const signedIn = computed(() => authStore.isAuthenticated || askOpenToVisitors.value)
 const loginTarget = computed(() => ({ path: '/login', query: { redirect: route.fullPath } }))
 
 onMounted(() => {

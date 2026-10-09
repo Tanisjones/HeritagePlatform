@@ -180,16 +180,22 @@ export const studyAnalysisService = {
 
 export const studyArmSourcesService = {
   /**
-   * Learning groups linked to the study that the caller can see. The API
-   * lists only the groups the caller OWNS (staff: all), and refuses
-   * non-education-authors with 403 — `visible: false` then.
+   * Learning groups linked to the study, readable by any team role
+   * (`GET /research/studies/{id}/groups/`, no member identities).
+   * `visible: false` when the caller isn't on the team.
    */
   groups: async (study: string): Promise<{ groups: StudyLearningGroup[]; visible: boolean }> => {
     try {
-      const all = await listAll<StudyLearningGroup>('/learning/groups/')
-      return { groups: all.filter((g) => g.study === study), visible: true }
+      const { data } = await api.get<Array<Omit<StudyLearningGroup, 'study' | 'member_count'> & { members: number }>>(
+        `/research/studies/${study}/groups/`,
+      )
+      return {
+        groups: data.map((g) => ({ ...g, study, member_count: g.members })),
+        visible: true,
+      }
     } catch (e) {
-      if ((e as { response?: { status?: number } })?.response?.status === 403) return { groups: [], visible: false }
+      const code = (e as { response?: { status?: number } })?.response?.status
+      if (code === 403 || code === 404) return { groups: [], visible: false }
       throw e
     }
   },

@@ -463,6 +463,8 @@ export type AIBudgetStatus = {
 }
 
 export type AIStatusResponse = {
+  /** Visitors may use "Pregúntale al patrimonio" signed out. */
+  ask_heritage_anonymous?: boolean
   available: boolean
   reason?: string
   provider?: string

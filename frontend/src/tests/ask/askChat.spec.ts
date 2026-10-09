@@ -12,6 +12,7 @@ vi.stubGlobal('localStorage', {
 })
 
 const available = ref<boolean | null>(true)
+const openToVisitors = ref(false)
 vi.mock('@/services/aiAvailability', async () => {
   const { computed } = await import('vue')
   return {
@@ -20,6 +21,7 @@ vi.mock('@/services/aiAvailability', async () => {
       isKnown: computed(() => available.value !== null),
       refresh: vi.fn(),
       markUnavailable: vi.fn(),
+      askOpenToVisitors: computed(() => openToVisitors.value),
     }),
   }
 })
@@ -38,6 +40,7 @@ import { useAuthStore } from '@/stores/auth'
 
 describe('AskHeritageChat', () => {
   beforeEach(() => {
+    openToVisitors.value = false
     backing.clear()
     sessionStorage.clear()
     setActivePinia(createPinia())
@@ -55,6 +58,13 @@ describe('AskHeritageChat', () => {
     expect(JSON.parse(prompt.find('a').attributes('data-to')!)).toEqual({ path: '/login', query: { redirect: '/riobamba/preguntale' } })
     expect(wrapper.find('textarea').exists()).toBe(false)
     expect(wrapper.find('[data-testid="ask-notice"]').text()).toContain('Asistido por IA')
+  })
+
+  it('signed out but opened to visitors by the server: the composer shows', () => {
+    openToVisitors.value = true
+    const wrapper = mount(AskHeritageChat, { props: { citySlug: 'riobamba', cityName: 'Riobamba' } })
+    expect(wrapper.find('[data-testid="ask-signin"]').exists()).toBe(false)
+    expect(wrapper.find('textarea').exists()).toBe(true)
   })
 
   it('AI unavailable: says so', () => {
