@@ -21,6 +21,7 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
+import { primaryImageAlt } from '@/utils/mediaAlt'
 import { useI18n } from 'vue-i18n'
 import { createSearchCommitTracker, trackCatalogueSearch } from '@/composables/useLearningTracker'
 
@@ -64,6 +65,7 @@ const mapMarkers = computed(() =>
         type: item.heritage_type?.name,
         category: item.heritage_category?.name,
         image: item.primary_image || item.images?.[0]?.file || undefined,
+        imageAlt: primaryImageAlt(item, t('a11y.altText.imageOf', { title: item.title })),
       }
     })
     .filter((m): m is NonNullable<typeof m> => m !== null)
@@ -481,11 +483,14 @@ const getResourceType = (item: HeritageItem): string | null => {
         <!-- The link covers image + title; the tag chips below are buttons of
              their own (never nested inside the link). -->
         <router-link :to="{ name: 'heritage-detail', params: { id: item.id } }" class="block rounded-t-lg">
-          <div
+          <img
             v-if="item.primary_image || item.images.length > 0"
-            class="w-full h-40 bg-cover bg-center rounded-t-lg"
-            :style="{ backgroundImage: `url('${item.primary_image || item.images[0]?.file}')` }"
-          ></div>
+            :src="item.primary_image || item.images[0]?.file"
+            :alt="primaryImageAlt(item, t('a11y.altText.imageOf', { title: item.title }))"
+            class="w-full h-40 object-cover rounded-t-lg bg-gray-100"
+            loading="lazy"
+            data-testid="item-card-image"
+          />
           <div v-else class="w-full h-40 bg-gray-200 flex items-center justify-center rounded-t-lg">
              <span class="text-gray-400 text-4xl" aria-hidden="true">🏛️</span>
           </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { markInPlaceNavigation } from '@/composables/useRouteAnnouncer'
 import { LICENSE_OPTIONS } from '@/utils/licenses'
-import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
@@ -48,6 +49,14 @@ const planCitySlug = ref<string | null>(null)
 /** V3 Fase 2 provenance: drafted by the AI unit designer. */
 const aiAssisted = ref(false)
 const isNew = computed(() => !planId.value)
+/** The plan (or the blank new one) is in the form — its city is now known. */
+const planReady = ref(false)
+
+// Stable keys for activities (unsaved ones have no id yet): the list is
+// re-ordered in place, and an index key would hand one activity's DOM —
+// focus included — to another.
+let clientKeySeq = 0
+const newClientKey = () => `new-${++clientKeySeq}`
 
 const ACTIVITY_TYPES: LessonActivityType[] = ['hook', 'explore', 'explain', 'practice', 'assess', 'reflect']
 // V3 Fase 1B: what the learner DOES (the player renders each kind).
@@ -161,7 +170,15 @@ function hydrate(plan: LessonPlan) {
   form.activities = (plan.activities || [])
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((a) => ({ ...a, kind: a.kind ?? 'content', campaign: a.campaign ?? null, visualization: a.visualization ?? null }))
+    .map((a) => ({
+      ...a,
+      kind: a.kind ?? 'content',
+      campaign: a.campaign ?? null,
+      visualization: a.visualization ?? null,
+      _clientKey: a.id ? `id-${a.id}` : newClientKey(),
+    }))
+  planReady.value = true
+  savedSnapshot.value = JSON.stringify(buildPayload())
   savedBankBinding.value = Object.fromEntries(
     form.activities.filter((a) => a.id).map((a) => [a.id as string, a.lom_general ?? null]),
   )
@@ -249,24 +266,39 @@ const planCountry = computed(() => {
   return cityStore.cities.find((c) => c.slug === slug)?.country ?? null
 })
 
+// Only once the plan's country is known (the plan loaded AND the city catalog
+// has it): loading before that showed the browsing city's catalog first, then
+// swapped it. A sequence number drops answers to superseded requests.
+let standardsSeq = 0
 async function loadStandards() {
+  if (!planReady.value || !planCountry.value) return
+  const mine = ++standardsSeq
   try {
-    const params = planCountry.value ? { country: planCountry.value } : undefined
-    standardsCatalog.value = unwrapResults<CurriculumStandard>((await curriculumService.standards(params)).data)
+    const data = (await curriculumService.standards({ country: planCountry.value })).data
+    if (mine !== standardsSeq) return
+    standardsCatalog.value = unwrapResults<CurriculumStandard>(data)
   } catch {
-    standardsCatalog.value = []
+    if (mine === standardsSeq) standardsCatalog.value = []
   }
 }
-watch(planCountry, (next, prev) => {
-  if (next !== prev) loadStandards()
-})
+watch(
+  () => (planReady.value ? planCountry.value : null),
+  (next, prev) => {
+    if (next && next !== prev) void loadStandards()
+  },
+)
+
+// Unsaved changes: the AI alignment reads the SAVED plan, so it is offered on
+// the saved version only.
+const savedSnapshot = ref<string | null>(null)
+const dirty = computed(() => savedSnapshot.value !== null && JSON.stringify(buildPayload()) !== savedSnapshot.value)
 
 // B7: AI-proposed alignment (saved plans only; the teacher picks).
 const alignSuggestions = ref<CurriculumSuggestion[] | null>(null)
 const alignLoading = ref(false)
 const alignError = ref('')
 async function proposeAlignment() {
-  if (!planId.value || alignLoading.value) return
+  if (!planId.value || alignLoading.value || dirty.value) return
   alignLoading.value = true
   alignError.value = ''
   try {
@@ -283,7 +315,6 @@ async function proposeAlignment() {
 
 async function load() {
   refreshAi()
-  loadStandards()
   if (isNew.value) {
     // A.3: "start from a route" — the teach hub links here with the route id.
     const qRoute = route.query.route ? String(route.query.route) : null
@@ -293,6 +324,7 @@ async function load() {
       resolveRouteTitle()
     }
     addActivity()
+    planReady.value = true // the watcher below loads the standards
     void loadVisualizations()
     return
   }
@@ -305,6 +337,7 @@ async function load() {
 
 function addActivity() {
   form.activities.push({
+    _clientKey: newClientKey(),
     order: form.activities.length,
     title: '',
     activity_type: 'explore',
@@ -363,12 +396,23 @@ function onDrop(index: number) {
   reindex()
 }
 // WCAG 2.5.7: dragging must have a single-pointer/keyboard alternative.
-function moveActivity(index: number, delta: -1 | 1) {
+// After a move, focus stays on the moved activity's same arrow (or the other
+// one when that end is reached) and a polite message says where it went.
+const moveAnnouncement = ref('')
+async function moveActivity(index: number, delta: -1 | 1) {
   const target = index + delta
   if (target < 0 || target >= form.activities.length) return
   const [moved] = form.activities.splice(index, 1)
-  if (moved) form.activities.splice(target, 0, moved)
+  if (!moved) return
+  form.activities.splice(target, 0, moved)
   reindex()
+  moveAnnouncement.value = ''
+  await nextTick()
+  moveAnnouncement.value = t('lessonPlans.activityMoved', { n: target + 1, m: form.activities.length })
+  const card = document.querySelector<HTMLElement>(`[data-activity-key="${moved._clientKey}"]`)
+  const same = card?.querySelector<HTMLButtonElement>(`[data-move="${delta < 0 ? 'up' : 'down'}"]`)
+  const other = card?.querySelector<HTMLButtonElement>(`[data-move="${delta < 0 ? 'down' : 'up'}"]`)
+  ;(same && !same.disabled ? same : other)?.focus()
 }
 function reindex() {
   form.activities.forEach((a, i) => (a.order = i))
@@ -456,7 +500,11 @@ async function save(): Promise<LessonPlan | null> {
         }
       }),
     )
-    if (isNew.value) router.replace({ name: 'lesson-plan-edit', params: { id: plan.id } })
+    if (isNew.value) {
+      // Same editor, now addressed by id: not a page change for the announcer.
+      markInPlaceNavigation()
+      router.replace({ name: 'lesson-plan-edit', params: { id: plan.id } })
+    }
     hydrate(plan)
     // Keep drafts that did not make it, still marked unsaved.
     for (const i of failed) {
@@ -502,6 +550,7 @@ async function generateWithAI() {
     })
     if (draft.objectives?.length) form.objectivesText = draft.objectives.join('\n')
     form.activities = (draft.activities || []).map((a, i) => ({
+      _clientKey: newClientKey(),
       order: i,
       title: a.title,
       activity_type: a.activity_type,
@@ -678,11 +727,22 @@ onMounted(load)
           <!-- B7: the AI proposes standards from this country's catalogue. -->
           <div v-if="aiAvailable && planId" class="mb-3 rounded-lg border border-violet-200 bg-violet-50/50 p-3 space-y-2" data-testid="align-ai">
             <div class="flex flex-wrap items-center gap-2">
-              <AppButton size="sm" variant="secondary" :loading="alignLoading" :disabled="alignLoading" @click="proposeAlignment">
+              <AppButton
+                size="sm"
+                variant="secondary"
+                :loading="alignLoading"
+                :disabled="alignLoading || dirty"
+                :aria-describedby="`${uid}-align-saved`"
+                data-testid="align-ai-button"
+                @click="proposeAlignment"
+              >
                 {{ t('lessonPlans.standardsPicker.align') }}
               </AppButton>
               <span class="text-xs text-gray-600">{{ t('lessonPlans.standardsPicker.alignHint') }}</span>
             </div>
+            <p :id="`${uid}-align-saved`" class="text-xs text-gray-700" data-testid="align-ai-saved">
+              {{ dirty ? t('lessonPlans.standardsPicker.alignUnsaved') : t('lessonPlans.standardsPicker.alignSavedVersion') }}
+            </p>
             <ErrorBanner :message="alignError" :retryable="false" dense />
             <p v-if="alignSuggestions && !alignSuggestions.length" class="text-sm text-gray-700" role="status">
               {{ t('lessonPlans.standardsPicker.alignNone') }}
@@ -800,10 +860,12 @@ onMounted(load)
           <AppButton size="sm" variant="secondary" @click="addActivity">{{ t('lessonPlans.addActivity') }}</AppButton>
         </div>
         <p class="text-sm text-gray-500">{{ t('lessonPlans.reorderHint') }}</p>
+        <p class="sr-only" role="status" aria-live="polite" data-testid="activity-move-live">{{ moveAnnouncement }}</p>
 
         <div
           v-for="(activity, index) in form.activities"
-          :key="activity.id || index"
+          :key="activity._clientKey || activity.id || index"
+          :data-activity-key="activity._clientKey"
           class="bg-white rounded-lg shadow-sm p-4 border border-gray-100"
           draggable="true"
           @dragstart="onDragStart(index)"
@@ -817,6 +879,7 @@ onMounted(load)
                 type="button"
                 class="h-11 w-11 inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
                 :disabled="index === 0"
+                data-move="up"
                 :aria-label="t('a11y.moveActivityUp', { n: index + 1 })"
                 @click="moveActivity(index, -1)"
               ><span aria-hidden="true">↑</span></button>
@@ -824,6 +887,7 @@ onMounted(load)
                 type="button"
                 class="h-11 w-11 inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
                 :disabled="index === form.activities.length - 1"
+                data-move="down"
                 :aria-label="t('a11y.moveActivityDown', { n: index + 1 })"
                 @click="moveActivity(index, 1)"
               ><span aria-hidden="true">↓</span></button>

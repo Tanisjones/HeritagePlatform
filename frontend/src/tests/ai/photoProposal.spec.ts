@@ -55,17 +55,24 @@ describe('uploading the draft photos early (no double upload)', () => {
     expect(ids).toEqual(['m-a', 'm-1', 'm-2', 'm-3'])
     expect(media[1]!.mediaId).toBe('m-1')
     expect(media[2]!.mediaId).toBeUndefined() // audio untouched
+    // The ONE provisional upload: no alt text written yet (F4 review #4).
+    expect(upload).toHaveBeenCalledWith(expect.any(File), 'image', { provisional: true })
 
     // The later send (live or outbox replay) skips what is already uploaded.
     const entry: OutboxEntry = {
       id: 'e', createdAt: 0, updatedAt: 0, ownerId: 1, citySlug: 'riobamba', clientUuid: 'u',
-      fields: { title: 'T', ai_assisted: true }, media: media.map((m) => ({ ...m })),
+      // The quick flow requires alt text on every image before it sends.
+      fields: { title: 'T', ai_assisted: true },
+      media: media.map((m) => (m.kind === 'image' ? { ...m, altText: `Foto ${m.localId} del mural` } : { ...m })),
       mediaIds: { images: [], audio: [], video: [], documents: [] }, status: 'pending', attempts: 0,
     }
     const sendUpload = vi.fn(async () => 'late')
     const post = vi.fn(async (_payload: Record<string, unknown>, _city: string | null) => ({ data: {} }))
-    await sendContributionEntry(entry, { upload: sendUpload, post })
+    const setAlt = vi.fn(async () => ({}))
+    await sendContributionEntry(entry, { upload: sendUpload, post, setAlt })
     expect(sendUpload).toHaveBeenCalledTimes(2) // only the audio and the 5th photo
+    // The provisional uploads get their alt PATCHed before the POST.
+    expect(setAlt).toHaveBeenCalledWith('m-1', 'Foto b del mural')
     const payload = post.mock.calls[0]![0]
     expect(payload.images).toEqual(expect.arrayContaining(['m-a', 'm-1', 'm-2', 'm-3']))
     expect(payload.ai_assisted).toBe(true)

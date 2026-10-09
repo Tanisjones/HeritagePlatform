@@ -99,6 +99,8 @@ const loadHeritageItems = async () => {
         type: feature.properties?.heritage_type || 'Unknown',
         category: feature.properties?.heritage_category || 'Unknown',
         image: feature.properties?.primary_image || undefined,
+        // The GeoJSON feed carries no media objects: generic alt.
+        imageAlt: t('a11y.altText.imageOf', { title: feature.properties?.title || feature.title || '' }),
       }
     }).filter((m: any) => m.coordinates[0] !== 0) // Filter out failed parses
 

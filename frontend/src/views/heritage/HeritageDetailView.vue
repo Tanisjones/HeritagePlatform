@@ -24,6 +24,7 @@ import { useI18n } from 'vue-i18n';
 import { trackHeritageItemViewed } from '@/composables/useLearningTracker';
 // V3 Fase 3: "Pregúntale al patrimonio" drawer.
 import AskHeritageLauncher from '@/components/ask/AskHeritageLauncher.vue';
+import { mediaAlt } from '@/utils/mediaAlt';
 
 const { t, te, locale } = useI18n();
 // Shared LOM vocab translator (aliased to keep the template's translateLom calls).
@@ -46,6 +47,8 @@ interface ViewableResource {
     title?: string;
   mimeType?: string;
   text_content?: string;
+  /** Images only: what the <img> announces (alt_text → caption → generic). */
+  alt?: string;
 }
 
 const item = ref<HeritageItem | null>(null);
@@ -110,9 +113,10 @@ const allMedia = computed<ViewableResource[]>(() => {
     if (!item.value) return [];
     
     const media: ViewableResource[] = [];
+    const imageFallback = t('a11y.altText.imageOf', { title: item.value.title });
 
      if (item.value.main_image) {
-      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || t('heritage.detail.mediaTitles.mainImage'), mimeType: item.value.main_image.mime_type });
+      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || t('heritage.detail.mediaTitles.mainImage'), mimeType: item.value.main_image.mime_type, alt: mediaAlt(item.value.main_image, imageFallback) });
     }
     
     if (item.value.video) {
@@ -122,7 +126,7 @@ const allMedia = computed<ViewableResource[]>(() => {
       item.value.audio.forEach(a => media.push({ type: 'audio', url: a.file, id: a.id, title: t('heritage.detail.mediaTitles.audio'), mimeType: a.mime_type }));
     }
     if (item.value.images) {
-      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || t('heritage.detail.mediaTitles.image'), mimeType: i.mime_type }));
+      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || t('heritage.detail.mediaTitles.image'), mimeType: i.mime_type, alt: mediaAlt(i, imageFallback) }));
     }
     if (item.value.documents) {
       item.value.documents.forEach(d => {
@@ -140,7 +144,7 @@ const allMedia = computed<ViewableResource[]>(() => {
     
     // Add primary image if no images in list but primary exists (edge case)
     if (media.filter(m => m.type === 'image').length === 0 && item.value.primary_image) {
-      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: t('heritage.detail.mediaTitles.cover') });
+      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: t('heritage.detail.mediaTitles.cover'), alt: imageFallback });
     }
 
     // Reorder based on Learning Resource Type
@@ -365,7 +369,7 @@ onMounted(fetchHeritageItem);
                   
                   <!-- Image Render -->
                   <div v-else-if="activeMedia.type === 'image'" class="w-full h-full relative">
-                      <img :src="resolveUrl(activeMedia.url)" class="w-full h-full object-contain" :alt="activeMedia.title">
+                      <img :src="resolveUrl(activeMedia.url)" class="w-full h-full object-contain" :alt="activeMedia.alt || activeMedia.title" data-testid="viewer-image">
                   </div>
                   
                   <!-- Document/Text Render -->
@@ -409,20 +413,24 @@ onMounted(fetchHeritageItem);
                   <button 
                     v-for="(media, idx) in allMedia" 
                     :key="idx" 
+                    type="button"
                     @click="selectMedia(media)"
+                    :aria-label="t('heritage.detail.showMedia', { title: media.type === 'image' ? (media.alt || media.title || '') : (media.title || '') })"
+                    :aria-pressed="activeMedia?.id === media.id"
+                    data-testid="media-thumb"
                     class="relative shrink-0 w-24 h-16 rounded-lg overflow-hidden border-2 transition-all duration-200 group"
                     :class="activeMedia?.id === media.id ? 'border-primary-500 ring-2 ring-primary-500/50' : 'border-transparent opacity-60 hover:opacity-100 hover:border-gray-500'"
                   >
                       <!-- Thumbnail Logic -->
-                      <img v-if="media.type === 'image'" :src="media.url" class="w-full h-full object-cover">
+                      <img v-if="media.type === 'image'" :src="media.url" alt="" class="w-full h-full object-cover">
                       <div v-else class="w-full h-full bg-neutral-800 flex items-center justify-center">
-                          <span v-if="media.type === 'video'">🎥</span>
-                          <span v-else-if="media.type === 'audio'">🎵</span>
-                          <span v-else-if="media.type === 'document'">📄</span>
+                          <span v-if="media.type === 'video'" aria-hidden="true">🎥</span>
+                          <span v-else-if="media.type === 'audio'" aria-hidden="true">🎵</span>
+                          <span v-else-if="media.type === 'document'" aria-hidden="true">📄</span>
                       </div>
                       
                       <!-- Type Indicator Overlay -->
-                      <div class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true">
                          <span class="text-white text-xs font-bold capitalize">{{ media.type }}</span>
                       </div>
                   </button>

@@ -1,6 +1,7 @@
 import type { OutboxEntry } from '@/types/contribution';
 import type { OutboxDb } from '@/utils/outboxDb';
 import type { SendResult } from './contributionSender';
+import { imagesMissingAlt } from '@/utils/altText';
 
 /**
  * Offline outbox for contributions (Fase 1) — the queue logic, free of Vue,
@@ -48,10 +49,21 @@ export function newOutboxId(): string {
   return `ob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Entries the given user may see/replay (entries with no owner belong to anyone signed in). */
+const isOwnerless = (entry: OutboxEntry) => entry.ownerId === null || entry.ownerId === undefined;
+
+/**
+ * Entries the given user may see/replay. An owner-less (anonymous) draft is
+ * NEVER attributed to whoever signs in on the device: it belongs to the
+ * signed-out view only, until someone claims it explicitly (`claimable`).
+ */
 export function ownedBy(entry: OutboxEntry, ownerId: number | string | null): boolean {
-  if (ownerId === null || ownerId === undefined) return false;
-  return entry.ownerId === null || String(entry.ownerId) === String(ownerId);
+  if (ownerId === null || ownerId === undefined) return isOwnerless(entry);
+  return !isOwnerless(entry) && String(entry.ownerId) === String(ownerId);
+}
+
+/** Anonymous drafts a signed-in user may be ASKED to claim (never silently). */
+export function claimable(entry: OutboxEntry, ownerId: number | string | null): boolean {
+  return ownerId !== null && ownerId !== undefined && isOwnerless(entry);
 }
 
 export async function replayOutbox(db: OutboxDb, deps: ReplayDeps, options: ReplayOptions = {}): Promise<ReplayReport> {
@@ -69,6 +81,15 @@ export async function replayOutbox(db: OutboxDb, deps: ReplayDeps, options: Repl
     if (options.onlyId && entry.id !== options.onlyId) continue;
     if (entry.status === 'failed' && !options.includeFailed) continue;
     if (entry.status === 'sending' && now() - entry.updatedAt < STALE_SENDING_MS) continue;
+
+    if (imagesMissingAlt(entry.media).length) {
+      // Queued without alt text (older version): never upload it like that.
+      if (entry.status !== 'needs_alt') {
+        await db.put({ ...entry, status: 'needs_alt', lastError: 'needs_alt', updatedAt: now() });
+      }
+      report.failed += 1;
+      continue;
+    }
 
     if (!deps.tokenUsable()) {
       // Don't burn the attempt on a certain 401 (which would also make the
@@ -101,6 +122,11 @@ export async function replayOutbox(db: OutboxDb, deps: ReplayDeps, options: Repl
       await db.put({ ...base, status: 'needs_auth', lastError: 'auth' });
       report.stopped = 'auth';
       break;
+    }
+    if (result.reason === 'needs_alt') {
+      await db.put({ ...base, status: 'needs_alt', lastError: 'needs_alt' });
+      report.failed += 1;
+      continue;
     }
     if (result.reason === 'invalid') {
       await db.put({ ...base, status: 'failed', lastError: result.message || 'invalid' });

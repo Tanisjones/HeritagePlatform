@@ -30,7 +30,7 @@ import { LOM_RESOURCE_TYPES, LOM_DIFFICULTIES, LOM_CONTEXTS } from '@/constants/
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import AltTextField from '@/components/common/AltTextField.vue';
-import { isAltTextValid, normalizeAltText } from '@/utils/altText';
+import { altTextServerError, isAltTextValid, normalizeAltText } from '@/utils/altText';
 import { mediaService } from '@/services/aiAssistants';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
 import ContributionEducationStep, { type EducationalDraft } from '@/components/contribution/ContributionEducationStep.vue';
@@ -366,11 +366,14 @@ const altMissing = computed(() => resourceType.value === 'image' && !!files.imag
  * With required=false (drafts) an empty step 1 passes through — the resource
  * can be added later from "Mis contribuciones". Returns false, with
  * step1Error set, when a required resource is missing or the upload fails.
+ *
+ * A staged IMAGE always needs its alt text, drafts included: required=false
+ * only means "no resource yet is fine", never "upload an image without alt".
  */
 const ensureResourceUploaded = async (required = true): Promise<boolean> => {
   const signature = stagedSignature();
 
-  if (required && signature && altMissing.value) {
+  if (signature && altMissing.value) {
     altTouched.value = true;
     step1Error.value = t('a11y.altText.missing');
     return false;
@@ -425,7 +428,12 @@ const ensureResourceUploaded = async (required = true): Promise<boolean> => {
     const status = err?.response?.status;
     const data = err?.response?.data;
     console.error('Error uploading resource:', err);
-    if (status) {
+    const altError = status === 400 ? altTextServerError(data) : null;
+    if (altError !== null) {
+      // The server refused an image without alternative text.
+      altTouched.value = true;
+      step1Error.value = altError ? `${t('a11y.altText.missing')} (${altError})` : t('a11y.altText.missing');
+    } else if (status) {
       const detail = typeof data === 'string' ? data : '';
       step1Error.value = `${t('contribution.step1.errors.uploadFailedStatus', { status })} ${detail}`.trim();
     } else {
@@ -633,11 +641,25 @@ const submitContribution = async () => {
       }
     }
 
-    toast.error(t('contribution.actions.error'));
+    if (!showAltRejection(error)) toast.error(t('contribution.actions.error'));
   } finally {
     submitting.value = false;
   }
 };
+
+/** 400 `{alt_text: [...]}` on submit/draft → say what is missing, on step 1. */
+function showAltRejection(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: unknown } })?.response;
+  if (response?.status !== 400) return false;
+  const altError = altTextServerError(response.data);
+  if (altError === null) return false;
+  altTouched.value = true;
+  step1Error.value = altError ? `${t('a11y.altText.missing')} (${altError})` : t('a11y.altText.missing');
+  toast.error(step1Error.value);
+  if (!compactMode.value) currentStep.value = 1;
+  window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
+  return true;
+}
 
 // B2 — park the work as a draft (status='draft' server-side, no moderation
 // yet). Minimum viable draft = the step-2 basics; a staged resource uploads
@@ -658,7 +680,7 @@ const saveDraft = async () => {
     window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
   } catch (error) {
     console.error('Error saving draft:', error);
-    toast.error(t('contribution.actions.draftError'));
+    if (!showAltRejection(error)) toast.error(t('contribution.actions.draftError'));
   } finally {
     savingDraft.value = false;
   }

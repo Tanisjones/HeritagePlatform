@@ -241,7 +241,7 @@ function prepareImagesForAi(): Promise<string[]> {
   earlyUploading.value = true;
   earlyUpload = uploadDraftImages(
     media.value,
-    (file, kind) => uploader.uploadFile(file, kind),
+    (file, kind, meta) => uploader.uploadFile(file, kind, meta),
     undefined,
     (m, id) => unsent.add(id, m.localId),
   ).finally(() => {
@@ -375,6 +375,11 @@ async function submit() {
       await queue(entry, 'needs_auth');
       unsent.release(sentIds(entry));
       return void finish('auth');
+    }
+    if (result.reason === 'needs_alt') {
+      // An image lacks its alt text (or the API refused one): back to it.
+      await goTo('capture');
+      return void showErrors(['a11y.altText.missing']);
     }
     submitError.value = result.message
       ? t('contribution.quick.errors.submitFailed', { message: result.message })

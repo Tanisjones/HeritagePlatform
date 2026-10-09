@@ -103,7 +103,8 @@
       "hint": "Describe in one sentence what can be seen, for people who cannot see the image. Don't repeat the title or start with “photo of”.",
       "required": "Write the alternative text (at least 3 characters).",
       "missing": "Every image needs its alternative text before you continue.",
-      "preview": "Preview of image {n}"
+      "preview": "Preview of image {n}",
+      "imageOf": "Image of {title}"
     }
   },
   "privacy": {
@@ -115,7 +116,7 @@
     },
     "export": {
       "title": "Download my data",
-      "description": "A JSON file with your account, your profile and what you have created or recorded on the platform.",
+      "description": "A ZIP file with your data (data.json) and the files you uploaded: your account, your profile and what you have created or recorded on the platform.",
       "button": "Download my data",
       "downloading": "Preparing the download…",
       "done": "Download ready: {file}",
@@ -141,7 +142,7 @@
       "irreversible": "This cannot be undone.",
       "password": "Your password",
       "confirmLabel": "Type {word} to confirm",
-      "confirmHint": "In capitals, exactly: {word}",
+      "confirmHint": "Type {word} (Spanish for “delete”) in capitals, exactly. The word is the same in every language.",
       "submit": "Delete permanently",
       "deleting": "Deleting…",
       "done": "Your account has been deleted. Thank you for taking part.",
@@ -150,6 +151,8 @@
         "wrongPassword": "The password is not correct.",
         "confirmWord": "Type {word} to confirm.",
         "throttled": "Too many attempts. Please try again later.",
+        "soleStudyLead": "We can't delete your account: you are the only lead of a study. Add another lead before deleting it.",
+        "ownsGroups": "We can't delete your account: you still run learning groups with participants. Hand them over or close them before deleting it.",
         "generic": "The account could not be deleted. Please try again later."
       }
     },
@@ -157,6 +160,8 @@
       "title": "Privacy policy",
       "version": "Version {version} · updated {date}",
       "controller": "Data controller: {name}.",
+      "contactOnly": "Privacy contact:",
+      "controllerMissing": "To exercise your data rights, use “Your data” in your profile.",
       "toc": "Contents",
       "error": "The privacy policy could not be loaded.",
       "rightsHint": "You can exercise your rights of access, portability and erasure from",
@@ -206,6 +211,7 @@
       ],
       "contactTitle": "Found a barrier?",
       "contact": "Tell us which page and what the problem is; we will try to fix it or give you the information in another format.",
+      "contactMissing": "No contact address has been published yet. If you find a barrier, tell whoever runs the platform in your city; we will try to fix it or give you the information in another format.",
       "reviewed": "Last reviewed: October 2026."
     }
   },
@@ -931,6 +937,7 @@
         "text": "Text",
         "cover": "Cover image"
       },
+      "showMedia": "Show: {title}",
       "questionBank": {
         "title": "Item question bank",
         "help": "Shared questions for this record. Lesson plans copy them with “Import the record’s questions”.",
@@ -945,6 +952,7 @@
       "emptyDesc": "Be the first to share your observations about this heritage item.",
       "loginReq": "to add your own annotations and contribute to the community knowledge.",
       "loginLink": "Log in",
+      "anonymousAuthor": "Participant",
       "form": {
         "title": "Add Your Annotation",
         "placeholder": "Share your observations, knowledge, or memories about this heritage item...",
@@ -1516,6 +1524,7 @@
         "pending": "Pending",
         "sending": "Sending",
         "needs_auth": "Sign-in required",
+        "needs_alt": "Alt text missing",
         "failed": "Rejected"
       },
       "needsAuth": "Your session has expired: sign in and they'll be sent automatically.",
@@ -1523,7 +1532,14 @@
       "sent": "1 pending contribution was sent. | {count} pending contributions were sent.",
       "untitled": "(untitled)",
       "files": "no files | 1 file | {count} files",
-      "notPersistent": "This browser can't store data: if you close the tab, they'll be lost."
+      "notPersistent": "This browser can't store data: if you close the tab, they'll be lost.",
+      "needsAlt": "A photo has no alternative text and won't be sent without it. Write it under each photo and press “Save and send”.",
+      "saveAlt": "Save and send",
+      "unclaimed": {
+        "title": "Drafts without an account on this device",
+        "help": "They were saved while signed out. They won't be sent with your account unless you confirm they are yours.",
+        "claim": "They're mine: send with my account"
+      }
     }
   },
   "contributePage": {
@@ -2029,6 +2045,7 @@
     "addActivity": "Add activity",
     "reorderHint": "Drag activities to reorder them.",
     "dragToReorder": "Drag to reorder",
+    "activityMoved": "Activity moved to position {n} of {m}",
     "noActivities": "No activities yet. Add the first one.",
     "empty": {
       "title": "No lesson plans yet",
@@ -2141,6 +2158,8 @@
       "alignHint": "Choose among your country's standards; nothing is saved until you save the plan.",
       "alignNone": "The AI found no standards matching the activities.",
       "alignList": "Suggested standards",
+      "alignSavedVersion": "The proposal is based on the last saved version of the plan.",
+      "alignUnsaved": "You have unsaved changes: save the plan so the proposal takes them into account.",
       "add": "Add",
       "added": "Added"
     },
@@ -2599,6 +2618,7 @@
     "answerKeyNote": "includes the answers",
     "noQuestions": "This plan has no questions yet",
     "downloading": "Preparing…",
+    "busy": "A download is already in progress",
     "done": "Download ready: {name}",
     "failed": "The plan could not be exported."
   },

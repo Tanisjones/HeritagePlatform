@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AltTextField from '@/components/common/AltTextField.vue'
-import { isAltTextValid, normalizeAltText } from '@/utils/altText'
+import { altTextServerError, isAltTextValid, normalizeAltText } from '@/utils/altText'
 import { mediaService } from '@/services/aiAssistants'
 import { ref, onMounted, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -57,6 +57,12 @@ const main_image_url = ref<string | null>(null);
 const mainImageAlt = ref('');
 const savedMainImageAlt = ref('');
 const altTouched = ref(false);
+/**
+ * A newly picked main image waits here until "Guardar": it describes a
+ * DIFFERENT picture, so the previous alt text is cleared and the upload
+ * (which the API refuses without alt_text) carries the new one.
+ */
+const pendingImage = ref<File | null>(null);
 
 // Data sources
 const parishes = ref<any[]>([]);
@@ -130,6 +136,11 @@ const handleImageUpload = async (event: Event) => {
   if (!target.files || !target.files[0]) return;
 
   const file = target.files[0];
+  pendingImage.value = file;
+  // New picture → the old description no longer applies.
+  mainImageAlt.value = '';
+  savedMainImageAlt.value = '';
+  altTouched.value = false;
 
   // Preview
   const reader = new FileReader();
@@ -139,15 +150,6 @@ const handleImageUpload = async (event: Event) => {
     }
   };
   reader.readAsDataURL(file);
-
-  // Upload via the shared uploader (manages the `uploadingImage` flag).
-  try {
-     form.main_image = await uploadFile(file, 'image', isAltTextValid(mainImageAlt.value) ? { altText: normalizeAltText(mainImageAlt.value) } : undefined);
-     savedMainImageAlt.value = isAltTextValid(mainImageAlt.value) ? normalizeAltText(mainImageAlt.value) : '';
-  } catch (err) {
-     console.error('Upload failed', err);
-     toast.error(t('common.errorUploading'));
-  }
 };
 
 const save = async () => {
@@ -157,13 +159,30 @@ const save = async () => {
        toast.info(t('common.waitUpload'));
        return;
     }
-    if (form.main_image && !isAltTextValid(mainImageAlt.value)) {
+    if ((form.main_image || pendingImage.value) && !isAltTextValid(mainImageAlt.value)) {
        altTouched.value = true;
        toast.error(t('a11y.altText.missing'));
        return;
     }
     const alt = normalizeAltText(mainImageAlt.value);
-    if (form.main_image && alt !== savedMainImageAlt.value) {
+    if (pendingImage.value) {
+       // Upload via the shared uploader (manages the `uploadingImage` flag).
+       try {
+          form.main_image = await uploadFile(pendingImage.value, 'image', { altText: alt });
+       } catch (err) {
+          console.error('Upload failed', err);
+          const response = (err as { response?: { status?: number; data?: unknown } })?.response;
+          if (response?.status === 400 && altTextServerError(response.data) !== null) {
+             altTouched.value = true;
+             toast.error(t('a11y.altText.missing'));
+          } else {
+             toast.error(t('common.errorUploading'));
+          }
+          return;
+       }
+       pendingImage.value = null;
+       savedMainImageAlt.value = alt;
+    } else if (form.main_image && alt !== savedMainImageAlt.value) {
        await mediaService.update(String(form.main_image), { alt_text: alt });
        savedMainImageAlt.value = alt;
     }
@@ -183,6 +202,11 @@ const save = async () => {
     console.error('Error saving:', err);
     if (err.response && err.response.data) {
         console.error('Validation errors:', err.response.data);
+    }
+    if (err?.response?.status === 400 && altTextServerError(err.response.data) !== null) {
+        altTouched.value = true;
+        toast.error(t('a11y.altText.missing'));
+        return;
     }
     toast.error(t('common.errorSaving'));
   } finally {

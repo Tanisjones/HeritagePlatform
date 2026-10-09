@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { intlLocale } from '@/i18n/locale'
-import { usePrivacyPolicy } from '@/services/privacy'
+import { parsePolicyDate, usePrivacyPolicy } from '@/services/privacy'
 import SafeMarkdown from '@/components/common/SafeMarkdown.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 
@@ -18,10 +18,12 @@ onMounted(() => void load())
 const updated = computed(() => {
   const raw = policy.value?.updated_at
   if (!raw) return ''
-  const d = new Date(raw)
-  return isNaN(d.getTime()) ? raw : d.toLocaleDateString(intlLocale(locale.value), { dateStyle: 'long' })
+  const d = parsePolicyDate(raw)
+  return d ? d.toLocaleDateString(intlLocale(locale.value), { dateStyle: 'long' }) : raw
 })
-const mailto = computed(() => (policy.value?.controller?.contact_email ? `mailto:${policy.value.controller.contact_email}` : ''))
+const controllerName = computed(() => policy.value?.controller?.name?.trim() || '')
+const contactEmail = computed(() => policy.value?.controller?.contact_email?.trim() || '')
+const mailto = computed(() => (contactEmail.value ? `mailto:${contactEmail.value}` : ''))
 </script>
 
 <template>
@@ -44,9 +46,12 @@ const mailto = computed(() => (policy.value?.controller?.contact_email ? `mailto
       <p class="mt-2 text-sm text-gray-600" data-testid="privacy-meta">
         {{ t('privacy.page.version', { version: policy.version, date: updated }) }}
       </p>
-      <p v-if="policy.controller" class="mt-1 text-sm text-gray-700">
-        {{ t('privacy.page.controller', { name: policy.controller.name }) }}
-        <a v-if="mailto" :href="mailto" class="inline-block py-1 font-medium text-primary-700 underline">{{ policy.controller.contact_email }}</a>
+      <!-- No "Responsable del tratamiento: ." with an empty name: a neutral line instead. -->
+      <p class="mt-1 text-sm text-gray-700" data-testid="privacy-controller">
+        <template v-if="controllerName">{{ t('privacy.page.controller', { name: controllerName }) }}</template>
+        <template v-else-if="contactEmail">{{ t('privacy.page.contactOnly') }}</template>
+        <template v-else>{{ t('privacy.page.controllerMissing') }}</template>
+        <a v-if="mailto" :href="mailto" class="inline-block py-1 font-medium text-primary-700 underline">{{ contactEmail }}</a>
       </p>
 
       <nav v-if="policy.sections.length > 2" class="mt-6 rounded-xl border border-gray-200 bg-white p-4" :aria-label="t('privacy.page.toc')">

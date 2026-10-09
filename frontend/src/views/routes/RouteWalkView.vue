@@ -18,6 +18,7 @@ import { useWalkMode } from '@/composables/useWalkMode'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useOfflineRoute } from '@/composables/useOfflineRoute'
 import { resolveMediaUrl } from '@/utils/apiUrl'
+import { primaryImageAlt } from '@/utils/mediaAlt'
 import { roundDistance } from '@/utils/walk'
 import { trapTabKey } from '@/utils/focusTrap'
 import RouteMap from '@/components/routes/RouteMap.vue'
@@ -75,6 +76,12 @@ function photo(stop: RouteStop | null): string {
   return resolveMediaUrl(item?.primary_image || item?.main_image?.file || item?.images?.[0]?.file || '')
 }
 
+/** alt_text → caption → "Imagen de {title}" of the photo shown for a stop. */
+function photoAlt(stop: RouteStop | null): string {
+  const item = stop?.heritage_item
+  return primaryImageAlt(item, t('a11y.altText.imageOf', { title: item?.title ?? '' }))
+}
+
 const distanceText = computed(() => {
   const d = walk.distance.value
   if (d === null) return null
@@ -118,18 +125,34 @@ function closeSheet() {
   void nextTick(() => {
     if (sheetReturnFocus && document.contains(sheetReturnFocus)) sheetReturnFocus.focus()
     sheetReturnFocus = null
+    // The arrival's live message waited for the sheet: say it now, once.
+    if (pendingArrival.value) {
+      announcement.value = pendingArrival.value
+      pendingArrival.value = ''
+    }
   })
 }
 
 // ── live announcements (arrival, not every position update) ──────────────
+// ONE message per arrival. The arrival sheet takes focus and is read as a
+// dialog ("Has llegado" + the stop), so the live region does not speak over
+// it: its message ("…; siguiente: …") is held until the sheet closes. An
+// arrival chained behind an open sheet is announced right away instead.
 const announcement = ref('')
+const pendingArrival = ref('')
 function onArrived(stop: RouteStop) {
   const next = walk.nextStop.value
-  announcement.value = next
+  const message = next
     ? t('walk.announceArrived', { stop: stop.heritage_item?.title ?? '', next: next.heritage_item?.title ?? '' })
     : t('walk.announceFinished', { stop: stop.heritage_item?.title ?? '' })
-  if (sheetStop.value && sheetArrived.value) arrivalQueue.value.push(stop)
-  else void openSheet(stop, true)
+  if (sheetStop.value && sheetArrived.value) {
+    arrivalQueue.value.push(stop)
+    pendingArrival.value = '' // superseded: this message carries the newer "next"
+    announcement.value = message
+    return
+  }
+  pendingArrival.value = message
+  void openSheet(stop, true)
 }
 
 function onArrive() {
@@ -336,7 +359,7 @@ onBeforeUnmount(() => {
             <img
               v-if="photo(walk.nextStop.value)"
               :src="photo(walk.nextStop.value)"
-              alt=""
+              :alt="photoAlt(walk.nextStop.value)"
               class="h-20 w-20 shrink-0 rounded-xl bg-gray-100 object-cover"
               loading="lazy"
             />
@@ -392,13 +415,14 @@ onBeforeUnmount(() => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="walk-sheet-title"
+          :aria-describedby="sheetArrived ? 'walk-sheet-arrived' : undefined"
           tabindex="-1"
           class="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-white p-4 focus:outline-none sm:mx-auto sm:max-w-lg"
           style="padding-bottom: max(1rem, env(safe-area-inset-bottom))"
         >
-          <p v-if="sheetArrived" class="text-sm font-semibold text-green-800">{{ t('walk.youArrived') }}</p>
+          <p v-if="sheetArrived" id="walk-sheet-arrived" class="text-sm font-semibold text-green-800">{{ t('walk.youArrived') }}</p>
           <h2 id="walk-sheet-title" class="break-words font-display text-2xl font-bold text-gray-900">{{ sheetStop.heritage_item?.title }}</h2>
-          <img v-if="photo(sheetStop)" :src="photo(sheetStop)" alt="" class="mt-3 max-h-56 w-full rounded-xl bg-gray-100 object-cover" />
+          <img v-if="photo(sheetStop)" :src="photo(sheetStop)" :alt="photoAlt(sheetStop)" class="mt-3 max-h-56 w-full rounded-xl bg-gray-100 object-cover" />
           <p v-if="sheetStop.arrival_instructions" class="mt-3 rounded-lg bg-primary-50 p-3 text-sm text-primary-950">{{ sheetStop.arrival_instructions }}</p>
           <p class="mt-3 line-clamp-[12] whitespace-pre-line text-gray-700">{{ sheetStop.heritage_item?.description }}</p>
           <div class="mt-4 flex flex-wrap gap-2">

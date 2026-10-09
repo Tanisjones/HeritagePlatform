@@ -10,7 +10,8 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue';
 interface Annotation {
   id: string;
   heritage_item: string;
-  user_email: string;
+  /** Public display name (the API no longer exposes e-mail addresses). */
+  user_name?: string | null;
   content: string;
   created_at: string;
   updated_at: string;

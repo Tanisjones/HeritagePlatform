@@ -1,4 +1,4 @@
-import { normalizeAltText } from '@/utils/altText';
+import { altTextServerError, imagesMissingAlt, isAltTextValid as isAltValid, normalizeAltText } from '@/utils/altText';
 import type { CaptureKind, CapturedMedia, MediaIdLists, OutboxEntry } from '@/types/contribution';
 
 /**
@@ -17,7 +17,7 @@ import type { CaptureKind, CapturedMedia, MediaIdLists, OutboxEntry } from '@/ty
  * I/O is injected; this module has no axios/XHR/Vue imports.
  */
 
-export type SendFailure = 'network' | 'auth' | 'invalid' | 'server';
+export type SendFailure = 'network' | 'auth' | 'invalid' | 'server' | 'needs_alt';
 
 export type SendResult =
   | { ok: true; data: unknown }
@@ -33,6 +33,12 @@ export interface SendProgress {
 export interface UploadMeta {
   /** Alternative text of an image (MediaFile.alt_text). */
   altText?: string;
+  /**
+   * `provisional=true`: the ONLY image upload allowed without alt text — the
+   * photo AI assist uploads before the contributor writes it. The alt is
+   * PATCHed before the contribution is sent (the server checks it then).
+   */
+  provisional?: boolean;
 }
 
 export interface SenderDeps {
@@ -50,16 +56,19 @@ export interface SenderDeps {
 
 /**
  * Map a failure to what the caller should do with the draft:
- *   network → keep it, retry when back online
- *   auth    → keep it, retry after the user signs in again (expired JWT)
- *   invalid → the API rejected the data (400/413/422): needs the user
- *   server  → transient (5xx/429/408): keep it, retry later
+ *   network   → keep it, retry when back online
+ *   auth      → keep it, retry after the user signs in again (expired JWT)
+ *   needs_alt → an image lacks its alternative text (client check, or the
+ *               API's 400 `{alt_text: [...]}`): needs the user to write it
+ *   invalid   → the API rejected the data (400/413/422): needs the user
+ *   server    → transient (5xx/429/408): keep it, retry later
  */
 export function classifySendError(err: unknown): SendFailure {
-  const e = err as { response?: { status?: number }; code?: string } | null;
+  const e = err as { response?: { status?: number; data?: unknown }; code?: string } | null;
   const status = e?.response?.status;
   if (!status) return 'network'; // no response at all: offline, DNS, timeout, aborted
   if (status === 401) return 'auth';
+  if (status === 400 && altTextServerError(e?.response?.data) !== null) return 'needs_alt';
   if (status === 400 || status === 413 || status === 422 || status === 403) return 'invalid';
   return 'server';
 }
@@ -141,6 +150,11 @@ export function newClientUuid(): string {
  * the same user (a retry after a lost response) — both are success.
  */
 export async function sendContributionEntry(entry: OutboxEntry, deps: SenderDeps): Promise<SendResult> {
+  // Never upload (or attach) an image without its alternative text — e.g. an
+  // outbox entry queued by an older version, before alt text was required.
+  if (imagesMissingAlt(entry.media).length) {
+    return { ok: false, reason: 'needs_alt', message: 'needs_alt', error: null };
+  }
   const pending = entry.media.filter((m) => !m.mediaId);
   let index = 0;
   try {
@@ -222,7 +236,10 @@ export async function uploadDraftImages(
   for (const m of images) {
     if (m.mediaId) continue;
     const file = m.blob instanceof File ? m.blob : new File([m.blob], m.name, { type: m.mimeType || m.blob.type });
-    const id = await upload(file, 'image');
+    // The ONE provisional upload: the photo assist runs before the alt is
+    // written (it is PATCHed before the send). Send it when already there.
+    const altText = normalizeAltText(m.altText);
+    const id = await upload(file, 'image', isAltValid(altText) ? { altText } : { provisional: true });
     m.mediaId = id;
     onUploaded?.(m, id);
   }

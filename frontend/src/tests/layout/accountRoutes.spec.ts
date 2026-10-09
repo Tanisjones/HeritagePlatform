@@ -56,4 +56,15 @@ describe('account hub routes', () => {
       expect(router.resolve({ name }).matched.some((r) => r.meta.requiresAuth)).toBe(true)
     }
   })
+
+  it.each([
+    ['/dashboard', 'account.tabs.activity'],
+    ['/dashboard/achievements', 'account.tabs.achievements'],
+    ['/dashboard/profile', 'account.tabs.profile'],
+  ])('%s has its own title and is a tab of the hub (no focus yank on switch)', async (path, titleKey) => {
+    const router = makeRouter()
+    await router.push(path)
+    expect(router.currentRoute.value.meta.titleKey).toBe(titleKey)
+    expect(router.currentRoute.value.meta.tabGroup).toBe('account-hub')
+  })
 })

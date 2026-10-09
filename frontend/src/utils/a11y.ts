@@ -75,3 +75,58 @@ export function waitForHeading(doc: Document = document, timeoutMs = 1500, stepM
     tick()
   })
 }
+
+/**
+ * Watch for the page's h1 with a MutationObserver: `onHeading(h1)` runs as
+ * soon as an h1 with text is in <main> (immediately if it already is), or
+ * `onHeading(null)` once `timeoutMs` passes without one. A slow detail page
+ * whose h1 only renders after its data arrives (seconds later) still gets its
+ * title. Returns a cancel function (a newer navigation took over).
+ */
+export function observeHeading(
+  doc: Document,
+  timeoutMs: number,
+  onHeading: (heading: HTMLElement | null) => void,
+): () => void {
+  let done = false
+  let observer: MutationObserver | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const finish = (heading: HTMLElement | null) => {
+    if (done) return
+    done = true
+    observer?.disconnect()
+    if (timer) clearTimeout(timer)
+    onHeading(heading)
+  }
+  const check = () => {
+    const h1 = pageHeading(doc)
+    if (h1) finish(h1)
+  }
+  check()
+  if (done) return () => undefined
+  if (typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(check)
+    observer.observe(doc.body ?? doc.documentElement, { childList: true, subtree: true, characterData: true })
+  }
+  timer = setTimeout(() => finish(pageHeading(doc)), timeoutMs)
+  return () => {
+    done = true
+    observer?.disconnect()
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * Nobody owns focus: it is on <body>/<html>, nowhere, or on an element that
+ * was removed with the previous page. Only then may the app move it.
+ */
+export function focusIsFree(doc: Document = document): boolean {
+  const active = doc.activeElement as HTMLElement | null
+  return !active || active === doc.body || active === doc.documentElement || !active.isConnected
+}
+
+/** Focus is inside an open modal (a dialog/sheet owns the reading order). */
+export function focusInModal(doc: Document = document): boolean {
+  const active = doc.activeElement as HTMLElement | null
+  return !!active?.closest?.('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')
+}

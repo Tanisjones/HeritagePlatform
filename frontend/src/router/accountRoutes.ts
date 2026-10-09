@@ -21,22 +21,27 @@ export const accountRoutes: RouteRecordRaw[] = [
   {
     path: '/dashboard',
     component: () => import('../views/user/AccountHubView.vue'),
-    meta: { requiresAuth: true },
+    // One page, three tabs: distinct titles, and a tab switch announces the
+    // tab instead of yanking focus to the hub's h1 (useRouteAnnouncer).
+    meta: { requiresAuth: true, tabGroup: 'account-hub' },
     children: [
       {
         path: '',
         name: 'dashboard',
         component: () => import('../views/DashboardView.vue'),
+        meta: { titleKey: 'account.tabs.activity' },
       },
       {
         path: 'achievements',
         name: 'my-progress',
         component: () => import('../views/user/MyProgressView.vue'),
+        meta: { titleKey: 'account.tabs.achievements' },
       },
       {
         path: 'profile',
         name: 'profile',
         component: () => import('../views/user/UserProfileView.vue'),
+        meta: { titleKey: 'account.tabs.profile' },
       },
     ],
   },

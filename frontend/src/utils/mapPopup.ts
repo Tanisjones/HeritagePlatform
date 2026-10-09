@@ -3,6 +3,8 @@ export interface PopupMarker {
   title: string
   category?: string
   image?: string
+  /** Alternative text of the image (alt_text → caption → "Imagen de {title}"). */
+  imageAlt?: string
 }
 
 /**
@@ -22,7 +24,7 @@ export function buildMarkerPopup(
   if (marker.image) {
     const img = document.createElement('img')
     img.src = marker.image
-    img.alt = marker.title
+    img.alt = marker.imageAlt?.trim() || marker.title
     Object.assign(img.style, {
       width: '100%',
       height: '120px',

@@ -32,7 +32,6 @@ async function mountApp(path = '/uno') {
     routes: [
       { path: '/uno', component: Page('Página uno') },
       { path: '/dos', component: Page('Página dos') },
-      { path: '/sin-titulo', component: { template: '<p>Sin encabezado</p>' } },
     ],
   })
   await router.push(path)
@@ -83,7 +82,7 @@ describe('focus and title after navigation', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
-  it('moves focus to the new h1, updates document.title and announces it', async () => {
+  it('moves focus to the new h1 and updates document.title — focus is the one signal', async () => {
     const w = await mountApp()
     await router.push('/dos')
     await flushPromises()
@@ -95,16 +94,10 @@ describe('focus and title after navigation', () => {
     expect(document.title).toBe('Página dos · Plataforma de Patrimonio')
     const live = w.get('[data-testid="route-announcer"]')
     expect(live.attributes('aria-live')).toBe('polite')
-    expect(live.text()).toBe('Página cargada: Página dos · Plataforma de Patrimonio')
-  })
-
-  it('falls back to <main> when the page has no h1', async () => {
-    await mountApp()
-    await router.push('/sin-titulo')
-    await flushPromises()
-    await wait(1700) // waitForHeading gives up after 1.5 s
-    expect(document.activeElement).toBe(document.getElementById(MAIN_ID))
-    expect(document.title).toBe('Plataforma de Patrimonio')
+    // The screen reader reads the focused h1; the live region stays silent
+    // (F4 review #6: one announcement, not two). Late h1s, focus the user
+    // placed, in-place replaces and hub tabs: tests/a11y/routeAnnouncer.spec.ts.
+    expect(live.text()).toBe('')
   })
 
   it('does not move focus on an in-place query change (filters)', async () => {

@@ -15,6 +15,8 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import ResearchFieldInput from '@/components/research/ResearchFieldInput.vue'
 import EvidenceMediaThumb from '@/components/research/EvidenceMediaThumb.vue'
+import AltTextField from '@/components/common/AltTextField.vue'
+import { isAltTextValid, normalizeAltText } from '@/utils/altText'
 import type { AnswerValue, MyFieldEvidence, OpenCampaign, PublicCampaign, PublicStudy } from '@/types/research'
 
 /**
@@ -44,7 +46,11 @@ interface Photo {
   file: File
   preview: string
   mediaId?: string
+  /** Alternative text (WCAG 1.1.1) — required before the photo uploads. */
+  altText: string
 }
+/** Show every photo's missing-alt error after a failed "Enviar". */
+const showAltErrors = ref(false)
 let photoKey = 0
 const photos = ref<Photo[]>([])
 const note = ref('')
@@ -130,7 +136,7 @@ async function onFiles(event: Event) {
     for (const original of files) {
       // Downscale + re-encode on the device (drops EXIF incl. GPS; saves data).
       const file = await downscaleImage(original)
-      photos.value.push({ key: ++photoKey, file, preview: URL.createObjectURL(file) })
+      photos.value.push({ key: ++photoKey, file, preview: URL.createObjectURL(file), altText: '' })
     }
   } finally {
     processing.value -= 1
@@ -196,8 +202,12 @@ async function submit() {
   if (!campaign.value || processing.value) return
   serverError.value = null
   errors.value = validateObservations(fields.value, observations)
-  if (Object.keys(errors.value).length) {
-    serverError.value = t('research.capture.fixErrors')
+  const altMissing = photos.value.some((p) => !isAltTextValid(p.altText))
+  showAltErrors.value = altMissing
+  if (Object.keys(errors.value).length || altMissing) {
+    serverError.value = altMissing && !Object.keys(errors.value).length
+      ? t('a11y.altText.missing')
+      : t('research.capture.fixErrors')
     return
   }
   submitting.value = true
@@ -207,7 +217,7 @@ async function submit() {
       const photo = photos.value[i]!
       if (photo.mediaId) continue
       uploadingIndex.value = i
-      photo.mediaId = await uploadFile(photo.file, 'image')
+      photo.mediaId = await uploadFile(photo.file, 'image', { altText: normalizeAltText(photo.altText) })
     }
     uploadingIndex.value = null
     await evidenceService.submit({
@@ -239,6 +249,7 @@ async function submit() {
 function resetForm() {
   photos.value.forEach((p) => URL.revokeObjectURL(p.preview))
   photos.value = []
+  showAltErrors.value = false
   note.value = ''
   for (const key of Object.keys(observations)) delete observations[key]
   errors.value = {}
@@ -340,8 +351,9 @@ onBeforeUnmount(() => {
           />
           <p v-if="processing" class="text-sm text-gray-600" role="status">{{ t('research.capture.processingPhotos') }}</p>
           <ul v-if="photos.length" class="flex flex-wrap gap-3">
-            <li v-for="(photo, i) in photos" :key="photo.key" class="relative">
-              <img :src="photo.preview" :alt="t('research.capture.photoN', { n: i + 1 })" class="h-24 w-24 rounded-lg object-cover" />
+            <li v-for="(photo, i) in photos" :key="photo.key" class="relative w-full sm:w-64 flex gap-3 items-start" data-testid="evidence-photo">
+              <div class="relative shrink-0">
+              <img :src="photo.preview" :alt="photo.altText.trim() || t('research.capture.photoN', { n: i + 1 })" class="h-24 w-24 rounded-lg object-cover" />
               <span v-if="uploadingIndex === i" class="absolute inset-x-0 bottom-0 rounded-b-lg bg-black/60 text-center text-xs text-white">
                 {{ uploadProgress }}%
               </span>
@@ -355,6 +367,14 @@ onBeforeUnmount(() => {
               >
                 <span class="flex h-7 w-7 items-center justify-center rounded-full bg-white text-gray-800 shadow" aria-hidden="true">×</span>
               </button>
+              </div>
+              <AltTextField
+                v-model="photo.altText"
+                class="flex-1 min-w-0"
+                compact
+                :subject="t('a11y.altText.photoN', { n: i + 1 })"
+                :show-error="showAltErrors"
+              />
             </li>
           </ul>
         </section>

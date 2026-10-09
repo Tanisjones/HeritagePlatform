@@ -4,8 +4,12 @@ import en from './locales/en.json'
 import es from './locales/es.json'
 import ca from './locales/ca.json'
 import {
+    CITY_LANGUAGES_KEY,
     LOCALE_AUTO_KEY,
+    LOCALE_SESSION_KEY,
     LOCALE_STORAGE_KEY,
+    browserLocale,
+    cachedCityLanguage,
     normalizeLocale,
     resolveInitialLocale,
     type LocaleSource,
@@ -35,6 +39,22 @@ const safeSet = (key: string, value: string | null): void => {
     }
 }
 
+const sessionGet = (key: string): string | null => {
+    try {
+        return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(key) : null
+    } catch {
+        return null
+    }
+}
+
+const sessionSet = (key: string, value: string): void => {
+    try {
+        if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, value)
+    } catch {
+        /* storage unavailable — non-fatal */
+    }
+}
+
 const browserLanguages = (): readonly string[] => {
     if (typeof navigator === 'undefined') return []
     if (navigator.languages && navigator.languages.length > 0) return navigator.languages
@@ -44,8 +64,20 @@ const browserLanguages = (): readonly string[] => {
 const initial = resolveInitialLocale({
     stored: safeGet(LOCALE_STORAGE_KEY),
     storedIsAuto: safeGet(LOCALE_AUTO_KEY) === '1',
+    sessionResolved: sessionGet(LOCALE_SESSION_KEY) === '1',
+    cityLanguage: cachedCityLanguage(
+        typeof window !== 'undefined' ? window.location.pathname : null,
+        safeGet('hp_city'),
+        safeGet(CITY_LANGUAGES_KEY)
+    ),
     browserLanguages: browserLanguages(),
 })
+
+/** A supported browser language matched: the city language never applies. */
+const browserMatched = browserLocale(browserLanguages()) !== null
+// The cached city language (or a pick carried over in this session) settles
+// the automatic choice right away — the catalog must not flip it again.
+if (initial.origin === 'city' || initial.origin === 'session') sessionSet(LOCALE_SESSION_KEY, '1')
 
 const i18n = createI18n({
     locale: initial.locale,
@@ -107,12 +139,16 @@ export function isAutomaticLocale(): boolean {
 
 /**
  * The active city speaks `language` (City.default_language from the
- * catalog): adopt it as the UI language unless the user picked one. Ignored
- * for languages the UI does not ship.
+ * catalog): adopt it as the UI language only when the user picked none, no
+ * supported browser language matched, and no automatic pick was settled yet in
+ * this session (so browsing between cities never flips the UI). Ignored for
+ * languages the UI does not ship.
  */
 export function applyCityLanguage(language: string | null | undefined): SupportedLocale | null {
     const target = normalizeLocale(language)
-    if (!target || !localeRef || !isAutomaticLocale()) return null
+    if (!target || !localeRef || !isAutomaticLocale() || browserMatched) return null
+    if (sessionGet(LOCALE_SESSION_KEY) === '1') return null
+    sessionSet(LOCALE_SESSION_KEY, '1')
     if (localeRef.value === target) return null
     nextSource = 'auto'
     localeRef.value = target

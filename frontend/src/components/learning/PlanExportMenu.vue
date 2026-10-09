@@ -139,6 +139,11 @@ async function activate(item: MenuItem) {
     emit('scorm')
     return
   }
+  // One download at a time: say so instead of silently closing.
+  if (downloading.value) {
+    toast.info(t('exports.busy'))
+    return
+  }
   const name = await download(props.planId, item.key, props.planTitle)
   if (name) toast.success(t('exports.done', { name }))
   else if (error.value) toast.error(error.value)

@@ -5,7 +5,10 @@ import api from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { useFileUpload } from '@/composables/useFileUpload';
 import { createOutboxDb, type OutboxDb } from '@/utils/outboxDb';
+import { imagesMissingAlt, normalizeAltText } from '@/utils/altText';
+import { clearApiCache } from '@/utils/swCache';
 import {
+  claimable,
   newOutboxId,
   ownedBy,
   replayOutbox,
@@ -24,7 +27,22 @@ export interface OutboxSummary {
   mediaCount: number;
   citySlug: string | null;
   lastError?: string;
+  /** Images still lacking alternative text (status needs_alt). */
+  missingAlt: { localId: string; name: string }[];
 }
+
+/**
+ * Per-user offline data this app keeps OUTSIDE the outbox, wiped when the
+ * account is deleted (logout already clears the token, the AI conversations,
+ * walk progress and every service-worker cache):
+ *   offlineRoutes    — index of routes downloaded for offline use
+ *                      (composables/useOfflineRoute.ts)
+ *   hp_offline_area  — the area downloaded from Explore (views/ExploreView.vue)
+ *   hp_xapi_queue    — queued research statements (useLearningTracker.ts)
+ * Device preferences (hp_locale*, hp_city, hp_city_languages) are not
+ * personal data and stay.
+ */
+export const DEVICE_USER_KEYS = ['offlineRoutes', 'hp_offline_area', 'hp_xapi_queue'] as const;
 
 export interface EnqueueInput {
   fields: OutboxEntry['fields'];
@@ -56,6 +74,8 @@ export function postContribution(payload: Record<string, unknown>, citySlug: str
 
 export const useOutboxStore = defineStore('outbox', () => {
   const entries = ref<OutboxSummary[]>([]);
+  /** Anonymous drafts on this device a signed-in user may claim (asked, never silent). */
+  const unclaimed = ref<OutboxSummary[]>([]);
   const replaying = ref(false);
   const progress = ref<SendProgress | null>(null);
   const lastReport = ref<ReplayReport | null>(null);
@@ -78,6 +98,7 @@ export const useOutboxStore = defineStore('outbox', () => {
   /** Mine only — another account's queued drafts on a shared device stay hidden. */
   const count = computed(() => entries.value.length);
   const needsAuth = computed(() => entries.value.some((e) => e.status === 'needs_auth'));
+  const needsAltCount = computed(() => entries.value.filter((e) => e.status === 'needs_alt').length);
   const failedCount = computed(() => entries.value.filter((e) => e.status === 'failed').length);
   const uploadPercent = computed(() => uploader.progress.value);
 
@@ -85,21 +106,26 @@ export const useOutboxStore = defineStore('outbox', () => {
     try {
       const all = await getDb().getAll();
       const owner = ownerId();
-      entries.value = all
-        .filter((e) => ownedBy(e, owner))
-        .map((e) => ({
-          id: e.id,
-          title: String(e.fields?.title || ''),
-          createdAt: e.createdAt,
-          status: e.status,
-          mediaCount: e.media.length + Object.values(e.mediaIds ?? {}).reduce((n, l) => n + (l?.length ?? 0), 0),
-          citySlug: e.citySlug,
-          lastError: e.lastError,
-        }));
+      entries.value = all.filter((e) => ownedBy(e, owner)).map(summarize);
+      unclaimed.value = all.filter((e) => claimable(e, owner)).map(summarize);
     } catch (err) {
       console.error('Outbox unavailable:', err);
       entries.value = [];
+      unclaimed.value = [];
     }
+  }
+
+  function summarize(e: OutboxEntry): OutboxSummary {
+    return {
+      id: e.id,
+      title: String(e.fields?.title || ''),
+      createdAt: e.createdAt,
+      status: e.status,
+      mediaCount: e.media.length + Object.values(e.mediaIds ?? {}).reduce((n, l) => n + (l?.length ?? 0), 0),
+      citySlug: e.citySlug,
+      lastError: e.lastError,
+      missingAlt: imagesMissingAlt(e.media).map((m) => ({ localId: m.localId, name: m.name })),
+    };
   }
 
   async function enqueue(input: EnqueueInput): Promise<OutboxEntry> {
@@ -136,21 +162,82 @@ export const useOutboxStore = defineStore('outbox', () => {
   }
 
   /**
+   * "Son mías": the signed-in person explicitly takes over an anonymous draft
+   * found on this device; it then replays under their account.
+   */
+  async function claim(id: string) {
+    const owner = ownerId();
+    if (owner === null) return;
+    const entry = await getDb().get(id);
+    if (!entry || !claimable(entry, owner)) return;
+    await getDb().put({ ...entry, ownerId: owner, updatedAt: Date.now() });
+    await refresh();
+    void replay({ onlyId: id, includeFailed: true });
+  }
+
+  /**
+   * Write the alt text of the images a needs_alt entry lacks (outbox panel);
+   * once none is missing the entry goes back to pending and is sent.
+   */
+  async function setAltTexts(id: string, alts: Record<string, string>): Promise<boolean> {
+    const entry = await getDb().get(id);
+    if (!entry || !ownedBy(entry, ownerId())) return false;
+    const media = entry.media.map((m) => {
+      const alt = alts[m.localId];
+      return alt !== undefined && m.kind === 'image' ? { ...m, altText: normalizeAltText(alt) } : m;
+    });
+    const complete = imagesMissingAlt(media).length === 0;
+    await getDb().put({
+      ...entry,
+      media,
+      status: complete && entry.status === 'needs_alt' ? 'pending' : entry.status,
+      lastError: complete && entry.status === 'needs_alt' ? undefined : entry.lastError,
+      updatedAt: Date.now(),
+    });
+    await refresh();
+    if (complete) void replay({ onlyId: id, includeFailed: true });
+    return complete;
+  }
+
+  /** Object URL of a queued image, so the person can see what to describe. */
+  async function previewUrl(id: string, localId: string): Promise<string | null> {
+    try {
+      const entry = await getDb().get(id);
+      const media = entry?.media.find((m) => m.localId === localId);
+      if (!media || typeof URL === 'undefined' || !URL.createObjectURL) return null;
+      return URL.createObjectURL(media.blob);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Account deleted (privacy "Eliminar mi cuenta"): drop every queued draft of
-   * that user from this device — their media blobs included. Other accounts'
-   * drafts on a shared device stay.
+   * that user from this device — their media blobs included — AND every
+   * anonymous (owner-less) draft, which nobody can attribute safely any more,
+   * plus the per-user offline caches (DEVICE_USER_KEYS, API response cache).
+   * Other accounts' drafts on a shared device stay.
    */
   async function purgeOwner(owner: number | string) {
     try {
       const all = await getDb().getAll();
       for (const e of all) {
-        if (e.ownerId !== null && e.ownerId !== undefined && String(e.ownerId) === String(owner)) {
+        const ownerless = e.ownerId === null || e.ownerId === undefined;
+        if (ownerless || String(e.ownerId) === String(owner)) {
           await getDb().delete(e.id);
         }
       }
     } catch (err) {
       console.error('Outbox purge failed:', err);
     }
+    for (const key of DEVICE_USER_KEYS) {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    await clearApiCache();
     await refresh();
   }
 
@@ -179,8 +266,17 @@ export const useOutboxStore = defineStore('outbox', () => {
    * tabs (Web Locks, where available) so two tabs coming back online don't
    * both post the same draft.
    */
+  // A request that arrives while a replay runs (e.g. "Guardar y enviar" right
+  // after the start-up replay) runs once that one ends instead of being lost.
+  let rerun: ReplayOptions | null = null;
+
   async function replay(options: ReplayOptions = {}): Promise<ReplayReport | null> {
-    if (replaying.value) return null;
+    if (replaying.value) {
+      rerun = rerun
+        ? { includeFailed: !!(rerun.includeFailed || options.includeFailed) }
+        : options;
+      return null;
+    }
     replaying.value = true;
     try {
       const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
@@ -201,6 +297,11 @@ export const useOutboxStore = defineStore('outbox', () => {
       replaying.value = false;
       progress.value = null;
       await refresh();
+      if (rerun) {
+        const next = rerun;
+        rerun = null;
+        void replay(next);
+      }
     }
   }
 
@@ -229,8 +330,10 @@ export const useOutboxStore = defineStore('outbox', () => {
 
   return {
     entries,
+    unclaimed,
     count,
     needsAuth,
+    needsAltCount,
     failedCount,
     replaying,
     progress,
@@ -242,6 +345,9 @@ export const useOutboxStore = defineStore('outbox', () => {
     enqueue,
     remove,
     purgeOwner,
+    claim,
+    setAltTexts,
+    previewUrl,
     replay,
   };
 });

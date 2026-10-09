@@ -32,6 +32,8 @@ export interface MediaFile {
   file_type: string;
   uploaded_at: string;
   caption?: string;
+  /** Alternative text of an image (WCAG 1.1.1), written by the uploader. */
+  alt_text?: string;
   mime_type?: string;
   text_content?: string;
 }

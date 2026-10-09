@@ -103,7 +103,8 @@
       "hint": "Descriu en una frase el que s'hi veu, per a qui no pot veure la imatge. No repeteixis el títol ni comencis amb «foto de».",
       "required": "Escriu el text alternatiu (com a mínim 3 caràcters).",
       "missing": "Cada imatge necessita el seu text alternatiu abans de continuar.",
-      "preview": "Previsualització de la imatge {n}"
+      "preview": "Previsualització de la imatge {n}",
+      "imageOf": "Imatge de {title}"
     }
   },
   "privacy": {
@@ -115,7 +116,7 @@
     },
     "export": {
       "title": "Baixa les meves dades",
-      "description": "Un fitxer JSON amb el teu compte, el teu perfil i el que has creat o registrat a la plataforma.",
+      "description": "Un fitxer ZIP amb les teves dades (data.json) i els fitxers que vas pujar: el teu compte, el teu perfil i el que has creat o registrat a la plataforma.",
       "button": "Baixa les meves dades",
       "downloading": "S'està preparant la baixada…",
       "done": "Baixada a punt: {file}",
@@ -141,7 +142,7 @@
       "irreversible": "Aquesta acció no es pot desfer.",
       "password": "La teva contrasenya",
       "confirmLabel": "Escriu {word} per confirmar",
-      "confirmHint": "En majúscules, exactament: {word}",
+      "confirmHint": "Escriu {word} (en castellà, «eliminar») en majúscules, exactament. La paraula és la mateixa en tots els idiomes.",
       "submit": "Elimina definitivament",
       "deleting": "S'està eliminant…",
       "done": "El teu compte s'ha eliminat. Gràcies per haver-hi participat.",
@@ -150,6 +151,8 @@
         "wrongPassword": "La contrasenya no és correcta.",
         "confirmWord": "Escriu {word} per confirmar.",
         "throttled": "Massa intents. Torna-ho a provar més tard.",
+        "soleStudyLead": "No podem eliminar el teu compte: ets l'única persona responsable d'un estudi. Afegeix una altra persona responsable abans d'eliminar-lo.",
+        "ownsGroups": "No podem eliminar el teu compte: encara gestiones grups d'aprenentatge amb participants. Traspassa'ls o tanca'ls abans d'eliminar-lo.",
         "generic": "No s'ha pogut eliminar el compte. Torna-ho a provar més tard."
       }
     },
@@ -157,6 +160,8 @@
       "title": "Política de privadesa",
       "version": "Versió {version} · actualitzada el {date}",
       "controller": "Responsable del tractament: {name}.",
+      "contactOnly": "Contacte de privacitat:",
+      "controllerMissing": "Per exercir els teus drets sobre les dades, fes servir «Les teves dades» al teu perfil.",
       "toc": "Contingut",
       "error": "No s'ha pogut carregar la política de privadesa.",
       "rightsHint": "Pots exercir els teus drets d'accés, portabilitat i supressió des de",
@@ -206,6 +211,7 @@
       ],
       "contactTitle": "Has trobat una barrera?",
       "contact": "Explica'ns a quina pàgina i quin problema; intentarem resoldre'l o donar-te la informació en un altre format.",
+      "contactMissing": "Encara no hi ha cap adreça de contacte publicada. Si trobes una barrera, comenta-ho a qui gestiona la plataforma a la teva ciutat; intentarem resoldre-ho o donar-te la informació en un altre format.",
       "reviewed": "Darrera revisió: octubre de 2026."
     }
   },
@@ -931,6 +937,7 @@
         "text": "Text",
         "cover": "Imatge de portada"
       },
+      "showMedia": "Mostra: {title}",
       "questionBank": {
         "title": "Banc de preguntes de la fitxa",
         "help": "Preguntes compartides d'aquesta fitxa. Els plans de classe les copien amb «Importa les preguntes de la fitxa».",
@@ -945,6 +952,7 @@
       "emptyDesc": "Sigues el primer a compartir les teves observacions sobre aquest element patrimonial.",
       "loginReq": "per afegir les teves pròpies anotacions i contribuir al coneixement de la comunitat.",
       "loginLink": "Inicia la sessió",
+      "anonymousAuthor": "Participant",
       "form": {
         "title": "Afegeix la teva anotació",
         "placeholder": "Comparteix les teves observacions, coneixements o records sobre aquest element patrimonial...",
@@ -1516,6 +1524,7 @@
         "pending": "Pendent",
         "sending": "Enviant",
         "needs_auth": "Cal iniciar la sessió",
+        "needs_alt": "Falta text alternatiu",
         "failed": "Rebutjada"
       },
       "needsAuth": "La teva sessió ha caducat: inicia la sessió i s'enviaran soles.",
@@ -1523,7 +1532,14 @@
       "sent": "S'ha enviat 1 aportació pendent. | S'han enviat {count} aportacions pendents.",
       "untitled": "(sense títol)",
       "files": "sense fitxers | 1 fitxer | {count} fitxers",
-      "notPersistent": "Aquest navegador no permet desar dades: si tanques la pestanya, es perdran."
+      "notPersistent": "Aquest navegador no permet desar dades: si tanques la pestanya, es perdran.",
+      "needsAlt": "Alguna foto no té text alternatiu i no s'enviarà sense. Escriu-lo sota cada foto i prem «Desa i envia».",
+      "saveAlt": "Desa i envia",
+      "unclaimed": {
+        "title": "Esborranys sense compte en aquest dispositiu",
+        "help": "Es van desar sense haver iniciat la sessió. No s'enviaran amb el teu compte tret que confirmis que són teus.",
+        "claim": "Són meus: envia amb el meu compte"
+      }
     }
   },
   "contributePage": {
@@ -2029,6 +2045,7 @@
     "addActivity": "Afegeix una activitat",
     "reorderHint": "Arrossega les activitats per reordenar-les.",
     "dragToReorder": "Arrossega per reordenar",
+    "activityMoved": "Activitat moguda a la posició {n} de {m}",
     "noActivities": "Encara no hi ha activitats. Afegeix-ne la primera.",
     "empty": {
       "title": "Encara no hi ha plans de classe",
@@ -2141,6 +2158,8 @@
       "alignHint": "Tria entre els estàndards del teu país; no es desa res fins que desis el pla.",
       "alignNone": "La IA no ha trobat estàndards que encaixin amb les activitats.",
       "alignList": "Estàndards proposats",
+      "alignSavedVersion": "La proposta es basa en l'última versió desada del pla.",
+      "alignUnsaved": "Tens canvis sense desar: desa el pla perquè la proposta els tingui en compte.",
       "add": "Afegeix",
       "added": "Afegit"
     },
@@ -2599,6 +2618,7 @@
     "answerKeyNote": "inclou les respostes",
     "noQuestions": "Aquest pla encara no té preguntes",
     "downloading": "S'està preparant…",
+    "busy": "Ja hi ha una baixada en curs",
     "done": "Descàrrega a punt: {name}",
     "failed": "No s'ha pogut exportar el pla."
   },

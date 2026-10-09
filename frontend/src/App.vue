@@ -26,6 +26,7 @@ const { locale, t } = useI18n()
 const { announcement } = useRouteAnnouncer(router, {
   brand: () => t('common.brand'),
   message: (title) => t('a11y.pageChanged', { title }),
+  translate: (key) => t(key),
 })
 
 const currentPath = () => (typeof window !== 'undefined' ? window.location.pathname : '')
@@ -82,9 +83,10 @@ const themeCity = computed(() => {
 
 watch(themeCity, (city) => applyCityTheme(city), { immediate: true })
 
-// F9 — the city's own language becomes the UI language unless the user chose
-// one (i18n/locale.ts documents the order). Only for a concrete city page or
-// an account page with a chosen city, never the gateway or the 'all' mode.
+// F9 — the city's own language becomes the UI language only when the user chose
+// none AND no supported browser language matched, once per session
+// (i18n/locale.ts documents the order). Only for a concrete city page or an
+// account page with a chosen city, never the gateway or the 'all' mode.
 watch(
   () => themeCity.value?.default_language,
   (language) => {

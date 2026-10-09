@@ -202,3 +202,31 @@ describe('walk progress and the session', () => {
     expect(sessionStorage.getItem('hp_walk:7:r1')).toBeNull()
   })
 })
+
+describe('RouteWalkView — one live message per arrival (F4 review #10)', () => {
+  const stubs = { RouteMap: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    sessionStorage.clear()
+    getRoute.mockReset()
+    getRoute.mockImplementation(async () => ({ data: JSON.parse(JSON.stringify(ROUTE)) }))
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: vi.fn(async () => ({ release: vi.fn(async () => undefined), addEventListener: vi.fn() })) } })
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition: vi.fn(() => 1), clearWatch: vi.fn() } })
+  })
+
+  it('the arrival sheet speaks first (focused dialog); the live region waits until it closes', async () => {
+    const wrapper = mount(RouteWalkView, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.find('[data-action="arrived"]').trigger('click')
+    await flushPromises()
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(document.activeElement).toBe(dialog.element)
+    expect(dialog.attributes('aria-describedby')).toBe('walk-sheet-arrived')
+    // Not three voices at once: nothing in the live region while the sheet is read.
+    expect(wrapper.get('[data-testid="walk-live"]').text()).toBe('')
+    await wrapper.find('[data-action="close-sheet"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="walk-live"]').text()).toContain('Parque Maldonado')
+    wrapper.unmount()
+  })
+})

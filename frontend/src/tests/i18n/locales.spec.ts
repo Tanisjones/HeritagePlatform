@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import es from '@/i18n/locales/es.json'
 import en from '@/i18n/locales/en.json'
 import ca from '@/i18n/locales/ca.json'
-import { intlLocale, normalizeLocale, resolveInitialLocale } from '@/i18n/locale'
+import { cachedCityLanguage, intlLocale, normalizeLocale, resolveInitialLocale } from '@/i18n/locale'
 
 type Tree = { [k: string]: string | string[] | Tree }
 
@@ -67,24 +67,39 @@ describe('UI language resolution', () => {
   })
 
   it('1. an explicit choice wins over everything', () => {
-    expect(resolveInitialLocale({ stored: 'en', storedIsAuto: false, cityLanguage: 'ca', browserLanguages: ['es'] })).toEqual({ locale: 'en', source: 'user' })
+    expect(resolveInitialLocale({ stored: 'en', storedIsAuto: false, cityLanguage: 'ca', browserLanguages: ['es'] })).toMatchObject({ locale: 'en', source: 'user' })
   })
 
-  it('2. else the city language (when the UI ships it)', () => {
-    expect(resolveInitialLocale({ stored: null, cityLanguage: 'ca', browserLanguages: ['en-US'] })).toEqual({ locale: 'ca', source: 'auto' })
-    // An automatic earlier pick does not block the city's language.
-    expect(resolveInitialLocale({ stored: 'en', storedIsAuto: true, cityLanguage: 'ca' }).locale).toBe('ca')
-    // A city language the UI lacks falls through to the browser.
-    expect(resolveInitialLocale({ cityLanguage: 'qu', browserLanguages: ['en'] }).locale).toBe('en')
+  it('2. else the first supported browser language — even over the city language', () => {
+    expect(resolveInitialLocale({ browserLanguages: ['fr-FR', 'ca-ES', 'en'] })).toMatchObject({ locale: 'ca', source: 'auto', origin: 'browser' })
+    // An English browser on a Spanish-speaking city stays English (the bug:
+    // the city language flipped it, refetching the catalog mid-load).
+    expect(resolveInitialLocale({ stored: null, cityLanguage: 'es', browserLanguages: ['en-US', 'en'] })).toMatchObject({ locale: 'en', origin: 'browser' })
+    expect(resolveInitialLocale({ stored: 'es', storedIsAuto: true, cityLanguage: 'es', browserLanguages: ['en-US'] }).locale).toBe('en')
   })
 
-  it('3. else the first supported browser language', () => {
-    expect(resolveInitialLocale({ browserLanguages: ['fr-FR', 'ca-ES', 'en'] })).toEqual({ locale: 'ca', source: 'auto' })
+  it('3. else the city language (when the UI ships it), only when no browser language matches', () => {
+    expect(resolveInitialLocale({ stored: null, cityLanguage: 'ca', browserLanguages: ['fr-FR'] })).toMatchObject({ locale: 'ca', source: 'auto', origin: 'city' })
+    // An automatic earlier pick (previous session) does not block the city's language.
+    expect(resolveInitialLocale({ stored: 'es', storedIsAuto: true, cityLanguage: 'ca' }).locale).toBe('ca')
+    // …but within the same session the settled pick is kept (no flip).
+    expect(resolveInitialLocale({ stored: 'es', storedIsAuto: true, sessionResolved: true, cityLanguage: 'ca' })).toMatchObject({ locale: 'es', origin: 'session' })
+    // A city language the UI lacks falls through.
+    expect(resolveInitialLocale({ cityLanguage: 'qu', browserLanguages: ['de'] }).locale).toBe('es')
   })
 
   it('4. else Spanish', () => {
-    expect(resolveInitialLocale({ browserLanguages: ['fr', 'de'] })).toEqual({ locale: 'es', source: 'auto' })
-    expect(resolveInitialLocale({})).toEqual({ locale: 'es', source: 'auto' })
+    expect(resolveInitialLocale({ browserLanguages: ['fr', 'de'] })).toMatchObject({ locale: 'es', source: 'auto', origin: 'default' })
+    expect(resolveInitialLocale({})).toMatchObject({ locale: 'es', source: 'auto' })
+  })
+
+  it('reads the cached city language for the URL (or chosen) city', () => {
+    const map = JSON.stringify({ tarragona: 'ca', riobamba: 'es' })
+    expect(cachedCityLanguage('/tarragona/explore', 'riobamba', map)).toBe('ca')
+    expect(cachedCityLanguage('/dashboard', 'tarragona', map)).toBe('ca')
+    expect(cachedCityLanguage('/', 'tarragona', map)).toBeNull()
+    expect(cachedCityLanguage('/all/explore', 'tarragona', map)).toBeNull()
+    expect(cachedCityLanguage('/tarragona', null, 'not json')).toBeNull()
   })
 
   it('formats dates and numbers with a regional tag per locale', () => {
@@ -98,37 +113,78 @@ describe('UI language resolution', () => {
 
 describe('applyCityLanguage (runtime)', () => {
   const backing = new Map<string, string>()
+  const session = new Map<string, string>()
+  const storage = (m: Map<string, string>) => ({
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, String(v)),
+    removeItem: (k: string) => void m.delete(k),
+    clear: () => m.clear(),
+  })
+  const setBrowser = (langs: string[]) => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(langs)
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(langs[0] ?? '')
+  }
   beforeEach(() => {
     backing.clear()
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => backing.get(k) ?? null,
-      setItem: (k: string, v: string) => void backing.set(k, String(v)),
-      removeItem: (k: string) => void backing.delete(k),
-      clear: () => backing.clear(),
-    })
+    session.clear()
+    vi.stubGlobal('localStorage', storage(backing))
+    vi.stubGlobal('sessionStorage', storage(session))
+    vi.restoreAllMocks()
+    setBrowser(['fr-FR']) // no supported browser language unless a test says so
     vi.resetModules()
   })
 
   const flush = () => new Promise((r) => setTimeout(r, 0))
+  const localeOf = (mod: { default: unknown }) =>
+    ((mod.default as { global: unknown }).global as unknown as { locale: { value: string } }).locale
 
-  it('adopts the city language while the user has not chosen one, and persists it as automatic', async () => {
+  it('adopts the city language when no browser language matches, and persists it as automatic', async () => {
     const mod = await import('@/i18n')
-    const locale = (mod.default.global as unknown as { locale: { value: string } }).locale
+    const locale = localeOf(mod)
     await flush()
+    expect(locale.value).toBe('es')
     expect(mod.isAutomaticLocale()).toBe(true)
+    expect(mod.applyCityLanguage('qu')).toBeNull() // unknown languages are ignored
     expect(mod.applyCityLanguage('ca')).toBe('ca')
     await flush()
     expect(locale.value).toBe('ca')
     expect(backing.get('hp_locale')).toBe('ca')
     expect(backing.get('hp_locale_auto')).toBe('1')
     expect(document.documentElement.lang).toBe('ca')
-    // Unknown languages are ignored.
-    expect(mod.applyCityLanguage('qu')).toBeNull()
+    // Resolved once per session: another city does not flip it back.
+    expect(mod.applyCityLanguage('es')).toBeNull()
+    expect(locale.value).toBe('ca')
+  })
+
+  it('a supported browser language wins over the city language — no flip, no refetch', async () => {
+    setBrowser(['en-US', 'en'])
+    const mod = await import('@/i18n')
+    const locale = localeOf(mod)
+    await flush()
+    expect(locale.value).toBe('en')
+    // Accept-Language is correct from the very first request.
+    expect(backing.get('hp_locale')).toBe('en')
+    expect(mod.applyCityLanguage('es')).toBeNull()
+    expect(locale.value).toBe('en')
+  })
+
+  it('uses the cached city language at startup so the first request is already right', async () => {
+    backing.set('hp_city_languages', JSON.stringify({ tarragona: 'ca' }))
+    window.history.replaceState(null, '', '/tarragona/explore')
+    try {
+      const mod = await import('@/i18n')
+      await flush()
+      expect(localeOf(mod).value).toBe('ca')
+      expect(backing.get('hp_locale')).toBe('ca')
+      expect(mod.applyCityLanguage('ca')).toBeNull()
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('never overrides an explicit choice (the language switcher)', async () => {
     const mod = await import('@/i18n')
-    const locale = (mod.default.global as unknown as { locale: { value: string } }).locale
+    const locale = localeOf(mod)
     await flush()
     const picked = locale.value === 'en' ? 'es' : 'en'
     locale.value = picked // what the header switcher does
@@ -141,7 +197,7 @@ describe('applyCityLanguage (runtime)', () => {
 
   it('choosing the language that is already active still counts as a choice', async () => {
     const mod = await import('@/i18n')
-    const locale = (mod.default.global as unknown as { locale: { value: string } }).locale
+    const locale = localeOf(mod)
     await flush()
     expect(mod.isAutomaticLocale()).toBe(true)
     mod.chooseLocale(locale.value)
@@ -152,7 +208,7 @@ describe('applyCityLanguage (runtime)', () => {
   it('keeps a stored explicit choice across reloads (hp_locale persistence)', async () => {
     backing.set('hp_locale', 'ca')
     const mod = await import('@/i18n')
-    const locale = (mod.default.global as unknown as { locale: { value: string } }).locale
+    const locale = localeOf(mod)
     expect(locale.value).toBe('ca')
     expect(mod.isAutomaticLocale()).toBe(false)
     expect(mod.applyCityLanguage('es')).toBeNull()

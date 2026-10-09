@@ -53,6 +53,8 @@ export interface ActivityQuestion {
 export type QuestionDraftActivity = LessonActivity & {
   _questions?: ActivityQuestion[]
   _questionsDirty?: boolean
+  /** Stable client-side identity (v-for key, focus after a reorder). */
+  _clientKey?: string
   _questionsShowErrors?: boolean
 }
 

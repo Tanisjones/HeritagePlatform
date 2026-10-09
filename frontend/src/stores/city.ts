@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { cityService, setRequestCity, CITY_STORAGE_KEY, ALL_CITIES } from '@/services/api';
 import type { City } from '@/types/city';
 import { clearApiCache } from '@/utils/swCache';
+import { rememberCityLanguages } from '@/i18n/locale';
 
 /**
  * City Store — the multi-city anchor.
@@ -71,21 +72,38 @@ export const useCityStore = defineStore('city', () => {
 
     const heroImageUrl = computed(() => activeCity.value?.hero_image || null);
 
+    // Monotonic request generation: only the newest fetch may commit, and a
+    // superseded fetch hands its callers over to the newer one instead of
+    // resolving early (or clearing the newer request's in-flight slot).
+    let generation = 0;
+
     /**
      * Fetch the city catalog once. Concurrent callers share the in-flight
      * request; `force` re-fetches (retry after a failure, or after the UI
      * locale changed — city name/description are server-translated).
+     *
+     * A forced refresh never clears `loaded`/`cities`: the previous catalog
+     * stays in place (and valid for slug checks) until the new one lands, so a
+     * locale change during the first load can't make CityShellView see "no
+     * catalog" and render the error banner.
      */
     async function load(force = false): Promise<void> {
-        if (force) {
-            loaded.value = false;
-            inflight = null;
+        if (!force) {
+            if (loaded.value) return;
+            if (inflight) return inflight;
         }
-        if (loaded.value) return;
-        if (inflight) return inflight;
-        inflight = (async () => {
+        const gen = ++generation;
+        // eslint-disable-next-line prefer-const -- read inside the async body
+        let request: Promise<void> | null = null;
+        request = (async () => {
             try {
                 const response = await cityService.list();
+                if (gen !== generation) {
+                    // A newer request (e.g. after a locale change) owns the
+                    // result; wait for it so our callers see its outcome.
+                    await settled();
+                    return;
+                }
                 cities.value = Array.isArray(response.data) ? response.data : [];
                 loaded.value = true;
                 loadError.value = false;
@@ -101,15 +119,30 @@ export const useCityStore = defineStore('city', () => {
                     }
                     localStorage.setItem(CITY_STORAGE_KEY, chosenSlug.value as string);
                 }
+                rememberCityLanguages(cities.value);
             } catch {
-                // Catalog unavailable (offline/older backend): keep whatever slug
-                // is persisted and let callers surface a retry.
-                loadError.value = true;
+                if (gen !== generation) {
+                    await settled();
+                    return;
+                }
+                // Catalog unavailable (offline/older backend): keep whatever
+                // catalog/slug we already have and let callers surface a retry
+                // only when there is nothing to show.
+                loadError.value = !loaded.value;
             } finally {
-                inflight = null;
+                // Only the request that owns the slot may release it.
+                if (inflight === request) inflight = null;
             }
         })();
-        return inflight;
+        inflight = request;
+        return request;
+    }
+
+    /** Resolves once no catalog request is in flight (newest one settled). */
+    async function settled(): Promise<void> {
+        while (inflight) {
+            await inflight;
+        }
     }
 
     /** Current document location, including query and hash. */
@@ -173,6 +206,7 @@ export const useCityStore = defineStore('city', () => {
         mapZoom,
         heroImageUrl,
         load,
+        settled,
         setCity,
         adoptSlug,
         releaseUrlCity,

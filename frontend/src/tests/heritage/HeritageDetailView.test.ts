@@ -159,6 +159,41 @@ describe('HeritageDetailView media viewers', () => {
   })
 })
 
+describe('HeritageDetailView — alt text is displayed (F4 review #3)', () => {
+  beforeEach(() => apiGetMock.mockReset())
+
+  it('uses alt_text for the viewer, falls back to caption then a generic label, and labels thumbnail buttons', async () => {
+    apiGetMock.mockResolvedValue({
+      data: {
+        id: 'item-3', title: 'Catedral', description: '', location: { coordinates: [-78.65, -1.67] },
+        heritage_type: { name: 'T' }, heritage_category: { name: 'C' }, parish: { name: 'P' }, address: '',
+        primary_image: null, lom_metadata: { educational: { learning_resource_type: 'simulation' } },
+        main_image: { id: 'm1', file: 'https://example.test/main.jpg', mime_type: 'image/jpeg', alt_text: 'Fachada de piedra con dos torres' },
+        images: [
+          { id: 'i1', file: 'https://example.test/a.jpg', mime_type: 'image/jpeg', caption: 'Detalle del pórtico', alt_text: '' },
+          { id: 'i2', file: 'https://example.test/b.jpg', mime_type: 'image/jpeg' },
+        ],
+        video: [], audio: [], documents: [],
+      },
+    })
+    const wrapper = shallowMount(HeritageDetailView, {
+      global: { stubs: { AnnotationList: true, LomEditor: true, 'router-link': true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="viewer-image"]').attributes('alt')).toBe('Fachada de piedra con dos torres')
+    const thumbs = wrapper.findAll('[data-testid="media-thumb"]')
+    expect(thumbs).toHaveLength(3)
+    // Thumbnails are decorative inside a labelled button.
+    for (const thumb of thumbs) expect(thumb.get('img').attributes('alt')).toBe('')
+    expect(thumbs[0]!.attributes('aria-label')).toBe('heritage.detail.showMedia')
+    await thumbs[1]!.trigger('click')
+    expect(wrapper.get('[data-testid="viewer-image"]').attributes('alt')).toBe('Detalle del pórtico')
+    await thumbs[2]!.trigger('click')
+    // useI18n is mocked to return the key: the generic "Imagen de {title}".
+    expect(wrapper.get('[data-testid="viewer-image"]').attributes('alt')).toBe('a11y.altText.imageOf')
+  })
+})
+
 describe('HeritageDetailView — the item question bank (QuizEditor)', () => {
   const lomItem = {
     id: 'item-2',
