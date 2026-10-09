@@ -328,8 +328,19 @@ export const lessonPlanService = {
 };
 
 // P.6: curated curriculum-standard catalog + lesson-plan rubrics.
+export interface CurriculumSuggestion {
+  id: string
+  code: string
+  subject: string
+  description: string
+  reason: string
+}
+
 export const curriculumService = {
   standards: (params?: Record<string, any>) => api.get('/curriculum-standards/', { params }),
+  /** V3 Fase 4: AI-proposed alignment, chosen from the plan country's catalogue (not saved). */
+  align: (lessonId: string, language?: string) =>
+    api.post<{ suggestions: CurriculumSuggestion[] }>('/ai/assist/curriculum-align/', { lesson: lessonId, language }),
 };
 
 export const rubricService = {

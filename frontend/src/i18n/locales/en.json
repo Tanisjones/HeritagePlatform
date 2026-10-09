@@ -2008,7 +2008,13 @@
       "search": "Search by code or description…",
       "allSubjects": "All subjects",
       "allGrades": "All grade levels",
-      "noMatch": "No standard matches your search."
+      "noMatch": "No standard matches your search.",
+      "align": "Suggest alignment with AI",
+      "alignHint": "Choose among your country's standards; nothing is saved until you save the plan.",
+      "alignNone": "The AI found no standards matching the activities.",
+      "alignList": "Suggested standards",
+      "add": "Add",
+      "added": "Added"
     },
     "filters": {
       "allStandards": "All standards",

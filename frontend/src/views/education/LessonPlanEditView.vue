@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
 import { useCityPath } from '@/composables/useCityPath'
-import { lessonPlanService, aiService, curriculumService, routeService } from '@/services/api'
+import { lessonPlanService, aiService, curriculumService, routeService, type CurriculumSuggestion } from '@/services/api'
 import { activityQuestionService, learningLookupService } from '@/services/learning'
 import { toQuestionPayload, validateQuestions } from '@/utils/questionValidation'
 import { useAsyncAction } from '@/composables/useAsyncAction'
@@ -31,7 +31,7 @@ import type { Visualization } from '@/types/inquiry'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const cityStore = useCityStore()
 const { citySegment } = useCityPath()
 const toast = useToast()
@@ -243,11 +243,41 @@ function onVisualizationChange(a: LessonActivity) {
   a.visualization_title = publicVisualizations.value.find((v) => v.id === a.visualization)?.title ?? null
 }
 
+// B7: a plan aligns only to its own country's curricula (the API enforces it).
+const planCountry = computed(() => {
+  const slug = planCitySlug.value || cityStore.activeCity?.slug || null
+  return cityStore.cities.find((c) => c.slug === slug)?.country ?? null
+})
+
 async function loadStandards() {
   try {
-    standardsCatalog.value = unwrapResults<CurriculumStandard>((await curriculumService.standards()).data)
+    const params = planCountry.value ? { country: planCountry.value } : undefined
+    standardsCatalog.value = unwrapResults<CurriculumStandard>((await curriculumService.standards(params)).data)
   } catch {
     standardsCatalog.value = []
+  }
+}
+watch(planCountry, (next, prev) => {
+  if (next !== prev) loadStandards()
+})
+
+// B7: AI-proposed alignment (saved plans only; the teacher picks).
+const alignSuggestions = ref<CurriculumSuggestion[] | null>(null)
+const alignLoading = ref(false)
+const alignError = ref('')
+async function proposeAlignment() {
+  if (!planId.value || alignLoading.value) return
+  alignLoading.value = true
+  alignError.value = ''
+  try {
+    const { data } = await curriculumService.align(planId.value, String(locale.value || 'es'))
+    alignSuggestions.value = data.suggestions
+    const known = new Set(standardsCatalog.value.map((s) => s.id))
+    if (data.suggestions.some((s) => !known.has(s.id))) await loadStandards()
+  } catch (err) {
+    applyAIError(err, alignError)
+  } finally {
+    alignLoading.value = false
   }
 }
 
@@ -636,6 +666,38 @@ onMounted(load)
             </li>
           </ul>
           <p v-else class="text-xs text-gray-500 mb-2">{{ t('lessonPlans.standardsPicker.empty') }}</p>
+
+          <!-- B7: the AI proposes standards from this country's catalogue. -->
+          <div v-if="aiAvailable && planId" class="mb-3 rounded-lg border border-violet-200 bg-violet-50/50 p-3 space-y-2" data-testid="align-ai">
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton size="sm" variant="secondary" :loading="alignLoading" :disabled="alignLoading" @click="proposeAlignment">
+                {{ t('lessonPlans.standardsPicker.align') }}
+              </AppButton>
+              <span class="text-xs text-gray-600">{{ t('lessonPlans.standardsPicker.alignHint') }}</span>
+            </div>
+            <ErrorBanner :message="alignError" :retryable="false" dense />
+            <p v-if="alignSuggestions && !alignSuggestions.length" class="text-sm text-gray-700" role="status">
+              {{ t('lessonPlans.standardsPicker.alignNone') }}
+            </p>
+            <ul v-else-if="alignSuggestions" class="space-y-2" role="list" :aria-label="t('lessonPlans.standardsPicker.alignList')">
+              <li v-for="s in alignSuggestions" :key="s.id" class="rounded-md bg-white border border-gray-200 p-2 text-sm">
+                <div class="flex flex-wrap items-start gap-2">
+                  <span class="font-semibold text-primary-800">{{ s.code }}</span>
+                  <AiBadge size="xs" />
+                  <span class="flex-grow text-gray-800">{{ s.description }}</span>
+                  <AppButton
+                    size="sm"
+                    :variant="form.standards.includes(s.id) ? 'ghost' : 'secondary'"
+                    :aria-pressed="form.standards.includes(s.id)"
+                    @click="toggleStandard(s.id)"
+                  >
+                    {{ form.standards.includes(s.id) ? t('lessonPlans.standardsPicker.added') : t('lessonPlans.standardsPicker.add') }}
+                  </AppButton>
+                </div>
+                <p v-if="s.reason" class="mt-1 text-xs text-gray-600">{{ s.reason }}</p>
+              </li>
+            </ul>
+          </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
             <input

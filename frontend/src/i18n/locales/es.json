@@ -2008,7 +2008,13 @@
       "search": "Buscar por código o descripción…",
       "allSubjects": "Todas las asignaturas",
       "allGrades": "Todos los niveles",
-      "noMatch": "Ningún estándar coincide con la búsqueda."
+      "noMatch": "Ningún estándar coincide con la búsqueda.",
+      "align": "Proponer alineación con IA",
+      "alignHint": "Elige entre los estándares de tu país; nada se guarda hasta que guardes el plan.",
+      "alignNone": "La IA no encontró estándares que encajen con las actividades.",
+      "alignList": "Estándares propuestos",
+      "add": "Añadir",
+      "added": "Añadido"
     },
     "filters": {
       "allStandards": "Todos los estándares",
