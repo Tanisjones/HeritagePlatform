@@ -89,6 +89,40 @@ git pull
 docker compose -p heritageplatform -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
+## Upgrading an existing deployment to V3 (once)
+
+V3 (education, research, AI, inquiry) adds two containers and a few settings.
+`./redeploy.sh` builds and starts everything; migrations run on start.
+
+1. **`.env.prod`** (never in git):
+   - `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT_EMAIL` — the data controller
+     shown at `/privacidad` (it says "pendiente de configurar" until set).
+   - `PUBLIC_BASE_URL=https://heritageplatform.ddns.net` — embedded in exported
+     SCORM/cmi5 packages.
+   - AI (optional; off until set): `AI_PROVIDER=openai_compatible`,
+     `ZAI_API_KEY=…` (see `backend/config/ai.yaml` for model/base URL).
+     `AI_ASK_HERITAGE_ANONYMOUS=false` keeps "Pregúntale al patrimonio" for
+     signed-in users.
+   - Optional: `SENTRY_DSN` (sends no personal data), `NUM_PROXIES` (default 2:
+     edge nginx + frontend nginx).
+2. **New services** in the `heritageplatform` project: `redis` (stream slots,
+   cache; no ports) and `ai-worker` (transcription jobs; local Whisper only if
+   the image is built with `WITH_TRANSCRIPTION=true`). Same scoped prune rules.
+3. **Edge nginx:** add the `/api/v1/ai/chat/` location (see "Edge nginx" above)
+   before enabling AI, then `sudo nginx -t && sudo systemctl reload nginx`.
+4. **Content** (seeding is off in prod; run once, with a real staff/teacher
+   account as author):
+
+   ```bash
+   B="docker exec -it heritageplatform-backend-1 python manage.py"
+   $B seed_curriculum --all
+   $B seed_learning_units riobamba --author-email <teacher-or-curator@…>
+   $B seed_learning_units tarragona --author-email <teacher-or-curator@…>   # if the city exists
+   $B seed_inquiry riobamba --author-email <…>
+   ```
+5. **Check:** `/api/v1/ai/status/`, `/privacidad`, a unit's "Exportar" menu,
+   and `/embed/viz/<id>` framing (only that path may be framed).
+
 ## Deploy key (GitHub → server, read-only)
 
 A dedicated SSH key authorizes the server to pull this private repo, exactly like the
