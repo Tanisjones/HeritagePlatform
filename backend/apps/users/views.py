@@ -171,7 +171,9 @@ class UserViewSet(viewsets.GenericViewSet):
         item the user authored, and an approved one is a published item.
         """
         user = request.user
-        profile = user.profile
+        # Accounts created outside registration (createsuperuser, admin)
+        # may have no profile yet.
+        profile, _ = UserProfile.objects.get_or_create(user=user)
 
         level = Level.objects.filter(number=profile.level).first()
         badges = (

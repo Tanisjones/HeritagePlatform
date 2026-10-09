@@ -113,3 +113,11 @@ class PrivacyTest(TestCase):
         self.assertIn('dpo@x.test', text)
         self.assertIn('EXIF', text)
         self.assertNotIn('{contact}', text)
+
+
+class DashboardWithoutProfileTest(TestCase):
+    def test_an_account_without_profile_gets_its_dashboard(self):
+        user = User.objects.create_user(email='sinperfil@example.com', password='pw')
+        client = APIClient()
+        client.force_authenticate(user=user)
+        self.assertEqual(client.get('/api/v1/users/dashboard/').status_code, 200)
