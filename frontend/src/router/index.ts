@@ -394,7 +394,8 @@ router.beforeEach(async (to) => {
   if (requiresTeacher) {
     // Same population the server calls an education author: teachers, curators
     // of any city, staff.
-    const isAllowed = authStore.isTeacher || authStore.isCurator || !!authStore.user?.is_staff
+    // (CityRole grants — never the legacy profile role slug 'curator').
+    const isAllowed = authStore.isEducationAuthor
     if (!isAllowed) return { path: '/dashboard' }
   }
 

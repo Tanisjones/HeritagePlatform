@@ -184,18 +184,84 @@ export const MAX_AI_IMAGES = 4;
  * foto" needs server ids before the contribution exists). Each id is written
  * onto the SAME media object the draft holds, so the later send — live or an
  * outbox replay — sees `mediaId` and skips it: nothing is uploaded twice.
- * Resolves the ids of the first MAX_AI_IMAGES photos.
+ * `onUploaded` reports every new upload (the flow tracks them so it can
+ * delete the ones the draft later drops). Resolves the ids of the first
+ * MAX_AI_IMAGES photos.
  */
 export async function uploadDraftImages(
   media: CapturedMedia[],
   upload: SenderDeps['upload'],
   max = MAX_AI_IMAGES,
+  onUploaded?: (media: CapturedMedia, id: string) => void,
 ): Promise<string[]> {
   const images = media.filter((m) => m.kind === 'image').slice(0, max);
   for (const m of images) {
     if (m.mediaId) continue;
     const file = m.blob instanceof File ? m.blob : new File([m.blob], m.name, { type: m.mimeType || m.blob.type });
-    m.mediaId = await upload(file, 'image');
+    const id = await upload(file, 'image');
+    m.mediaId = id;
+    onUploaded?.(m, id);
   }
   return images.map((m) => m.mediaId).filter((id): id is string => !!id);
+}
+
+/**
+ * Copy the server ids a send recorded on its snapshot back onto the draft's
+ * own media (matched by localId), so a retry after a failed POST never
+ * uploads a file again. Returns the media that just got an id.
+ */
+export function syncMediaIds(from: CapturedMedia[], to: CapturedMedia[]): CapturedMedia[] {
+  const byLocal = new Map(from.filter((m) => m.mediaId).map((m) => [m.localId, m.mediaId!]));
+  const synced: CapturedMedia[] = [];
+  for (const m of to) {
+    const id = byLocal.get(m.localId);
+    if (id && m.mediaId !== id) {
+      m.mediaId = id;
+      synced.push(m);
+    }
+  }
+  return synced;
+}
+
+/**
+ * Server media uploaded for a draft but not attached to any contribution yet
+ * (mediaId → localId). The quick flow deletes an entry's file when the draft
+ * drops that capture (removed, draft reset or discarded) and forgets the
+ * entry once a send or the outbox takes the file over.
+ */
+export class UnsentUploads {
+  private readonly ids = new Map<string, string>();
+
+  add(mediaId: string, localId: string): void {
+    this.ids.set(mediaId, localId);
+  }
+
+  get size(): number {
+    return this.ids.size;
+  }
+
+  /** The files whose capture is no longer in the draft (and forget them). */
+  takeOrphans(draft: CapturedMedia[]): string[] {
+    const present = new Set(draft.map((m) => m.localId));
+    const out: string[] = [];
+    for (const [mediaId, localId] of this.ids) {
+      if (!present.has(localId)) {
+        out.push(mediaId);
+        this.ids.delete(mediaId);
+      }
+    }
+    return out;
+  }
+
+  /** A send / the outbox now owns these files: never delete them. */
+  release(mediaIds: Iterable<string>): void {
+    for (const id of mediaIds) this.ids.delete(id);
+  }
+
+  /** Everything still unsent (and forget it) — the draft is being discarded. */
+  takeAll(): string[] {
+    const out = [...this.ids.keys()];
+    this.ids.clear();
+    return out;
+  }
 }

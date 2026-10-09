@@ -9,9 +9,10 @@ const propose = vi.fn()
 vi.mock('@/services/aiAssistants', () => ({
   photoAssistService: { propose: (...a: unknown[]) => propose(...a) },
 }))
+const contributionDraft = vi.fn()
 vi.mock('@/services/api', () => ({
   default: { get: vi.fn(), post: vi.fn(), defaults: { baseURL: '/api/v1' } },
-  aiService: { contributionDraft: vi.fn(), contributionMetadata: vi.fn() },
+  aiService: { contributionDraft: (...a: unknown[]) => contributionDraft(...a), contributionMetadata: vi.fn() },
 }))
 vi.mock('@/services/aiAvailability', () => ({
   useAIAvailability: () => ({ markUnavailable: vi.fn() }),
@@ -114,7 +115,7 @@ describe('WhatStep "Rellenar con IA a partir de la foto"', () => {
     await flushPromises()
 
     expect(prepareImages).toHaveBeenCalledTimes(1)
-    expect(propose).toHaveBeenLastCalledWith({ media: ['m-1'], notes: 'Mural', language: 'es' }, 'riobamba')
+    expect(propose).toHaveBeenLastCalledWith({ media: ['m-1'], notes: 'Mural', language: 'es' }, 'riobamba', expect.any(AbortSignal))
     // Proposals shown, nothing overwritten yet.
     expect(w.find('[data-field="title"]').exists()).toBe(true)
     expect(w.find('[data-field="historical_period"]').exists()).toBe(true)
@@ -143,5 +144,24 @@ describe('WhatStep "Rellenar con IA a partir de la foto"', () => {
     await flushPromises()
     expect(propose).not.toHaveBeenCalled()
     expect(w.text()).toContain('No se pudieron subir las fotos')
+  })
+
+  it('AI calls skip the anonymous retry and report a 401 to the flow (no redirect)', async () => {
+    contributionDraft.mockRejectedValueOnce({ response: { status: 401, data: {} } })
+    const { w } = await mountStep(fields(), [])
+    await w.findAll('button').find((b) => b.text().includes('Sugerir'))!.trigger('click')
+    await flushPromises()
+    expect(contributionDraft).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ skipAnonymousRetry: true }))
+    expect(w.emitted('session-expired')).toHaveLength(1)
+    expect(w.text()).toContain('Tu sesión ha caducado.')
+
+    // An upload 401 too.
+    const prepare = vi.fn(async () => {
+      throw { response: { status: 401 } }
+    })
+    const { w: w2 } = await mountStep(fields(), [photo('a')], prepare)
+    await photoButton(w2).trigger('click')
+    await flushPromises()
+    expect(w2.emitted('session-expired')).toHaveLength(1)
   })
 })

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { authService } from '@/services/api';
 import { clearAllCaches, clearApiCache } from '@/utils/swCache';
+import { clearDesignerConversations } from '@/utils/designerStorage';
 
 /**
  * Auth Store
@@ -33,6 +34,19 @@ export const useAuthStore = defineStore('auth', () => {
         )
     );
     const isTeacher = computed(() => isAuthenticated.value && roleSlug.value === 'teacher');
+    /**
+     * The backend's "education author" (AI authoring, LOM, /teach): a teacher,
+     * a curator of ANY city through a CityRole grant, or staff. Unlike
+     * isCurator it ignores the legacy profile role slug 'curator', which the
+     * API grants nothing for.
+     */
+    const isEducationAuthor = computed(() =>
+        isAuthenticated.value && (
+            !!user.value?.is_staff ||
+            roleSlug.value === 'teacher' ||
+            cityRoles.value.some((assignment) => assignment.role === 'curator')
+        )
+    );
     const isContributor = computed(() => isAuthenticated.value);
     /** Member of ≥1 research study in any role (from /users/me), whatever the
      * profile role — gates the team area (/investigar). */
@@ -67,7 +81,12 @@ export const useAuthStore = defineStore('auth', () => {
         return !!rolePermissions.value?.[permission];
     }
 
+    const userKeyOf = (u: any): string | null => (u?.id !== undefined && u?.id !== null ? String(u.id) : null);
+
     function setAuth(newToken: string, newUser: any) {
+        // Whoever signs in keeps their own AI-designer conversation (an expiry
+        // followed by a re-login), never someone else's.
+        clearDesignerConversations(userKeyOf(newUser));
         signOutReason.value = null;
         token.value = newToken;
         user.value = newUser;
@@ -92,6 +111,7 @@ export const useAuthStore = defineStore('auth', () => {
     // served to the next user.
     function logout() {
         signOutReason.value = 'logout';
+        clearDesignerConversations();
         resetSession();
         void clearAllCaches();
     }
@@ -107,6 +127,9 @@ export const useAuthStore = defineStore('auth', () => {
     function expireSession() {
         if (!token.value && !user.value) return;
         signOutReason.value = 'expired';
+        // Keep only the expiring user's designer conversation: it comes back
+        // when they sign in again.
+        clearDesignerConversations(userKeyOf(user.value));
         resetSession();
         void clearApiCache();
     }
@@ -156,6 +179,7 @@ export const useAuthStore = defineStore('auth', () => {
         isCurator,
         isCuratorOf,
         isTeacher,
+        isEducationAuthor,
         isContributor,
         hasPermission,
         displayName,

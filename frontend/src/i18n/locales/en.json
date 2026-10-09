@@ -295,7 +295,12 @@
       "blocked": "The AI cannot process this content. Review it or continue without assistance.",
       "budgetExceeded": "The monthly AI usage limit has been reached. Please try again next month.",
       "timeout": "The AI took too long to answer. Please try again.",
-      "providerError": "The AI service could not complete this request. Please try again."
+      "providerError": "The AI service could not complete this request. Please try again.",
+      "streamBusy": "You already have a design in progress. Wait for it to finish (or stop it) before sending another message.",
+      "capacity": "The assistant is very busy right now. Please try again in a minute.",
+      "sessionExpired": "Your session has expired. Sign in again to use the AI.",
+      "forbidden": "You don't have permission to use this assistant here.",
+      "badRequest": "The AI could not process this request. Check the data and try again."
     },
     "badge": "AI-assisted",
     "panel": {
@@ -351,7 +356,8 @@
       "createdWithWarnings": "Draft created with {count} warning(s). Review it before publishing.",
       "errors": {
         "create": "The draft could not be created.",
-        "incomplete": "The answer was cut off before it finished. Please try again."
+        "incomplete": "The answer was cut off before it finished. Please try again.",
+        "sessionExpired": "Your session has expired. The conversation has been kept: sign in to continue."
       },
       "status": {
         "search_heritage": "Searching items…",
@@ -377,7 +383,9 @@
         "create": "Create draft",
         "creating": "Creating…",
         "draftNote": "It is saved as a private draft marked \"AI-assisted\"; you can edit everything."
-      }
+      },
+      "login": "Sign in",
+      "sessionExpiredHint": "Your session has expired: sign in to continue this conversation."
     },
     "quiz": {
       "open": "Generate questions with AI",
@@ -434,8 +442,11 @@
       "saved": "Summary saved as a draft.",
       "approved": "Summary approved: it is now visible to everyone.",
       "errors": {
-        "approveForbidden": "Only a curator of this item's city can approve summaries."
-      }
+        "approveForbidden": "Only a curator of this item's city can approve summaries.",
+        "approvedForbidden": "Only a curator of this item's city can change an approved summary."
+      },
+      "proposeDraft": "Propose a draft",
+      "approvedLocked": "This summary is already approved. Only a curator of this item's city can edit or regenerate it."
     },
     "transcribe": {
       "button": "Transcribe",
@@ -450,7 +461,8 @@
       "status": {
         "starting": "Sending…",
         "queued": "Queued: the transcription will start shortly…",
-        "running": "Transcribing… this can take a few minutes."
+        "running": "Transcribing… this can take a few minutes.",
+        "stale": "The transcription is still queued. Come back later to see the result."
       },
       "errors": {
         "forbidden": "You cannot transcribe this file.",
@@ -470,7 +482,8 @@
         "possible_errors": "Possible transcription errors"
       },
       "summaryFailed": "The summary could not be generated; the transcript is available.",
-      "details": "Technical details"
+      "details": "Technical details",
+      "checkAgain": "Check again"
     }
   },
   "myContributions": {
@@ -1120,8 +1133,11 @@
           "button": "Fill in with AI from the photo",
           "uploading": "Uploading the photos…",
           "hint": "The AI looks at your photos and proposes a title, description, period and tags. You decide what to accept.",
-          "uploadFailed": "The photos could not be uploaded. Check the connection and try again."
-        }
+          "uploadFailed": "The photos could not be uploaded. Check the connection and try again.",
+          "notice": "Using it uploads your photos now and sends them to an external AI service to suggest the text.",
+          "waitUpload": "One moment: your photos are being uploaded."
+        },
+        "sessionExpired": "Your session has expired."
       },
       "review": {
         "intro": "Check your contribution before sending it.",
@@ -1160,6 +1176,10 @@
         "needCategory": "Choose a category.",
         "submitFailed": "It couldn't be sent: {message}",
         "generic": "The contribution couldn't be sent. Please try again."
+      },
+      "sessionLost": {
+        "message": "Your session has expired. Save this draft to the outbox and sign in again: it will be sent as soon as you sign in.",
+        "action": "Save to the outbox and sign in again"
       }
     },
     "outbox": {

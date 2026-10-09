@@ -540,17 +540,27 @@ export type AIAssistLessonPlanDraftResponse = {
   activities: AIAssistLessonPlanDraftActivity[]
 }
 
+export interface AIAssistRequestOptions {
+  skipAnonymousRetry?: boolean
+  signal?: AbortSignal
+}
+
 export const aiService = {
   status: async () => {
     const response = await api.get<AIStatusResponse>('/ai/status/')
     return response.data
   },
-  contributionDraft: async (payload: AIAssistContributionDraftRequest) => {
-    const response = await api.post<AIAssistContributionDraftResponse>('/ai/assist/contribution-draft/', payload)
+  /**
+   * `options.skipAnonymousRetry`: the caller owns the 401 UX (the quick
+   * contribution flow parks its in-memory draft before signing in again), so
+   * no anonymous retry and no redirect to /login that would lose it.
+   */
+  contributionDraft: async (payload: AIAssistContributionDraftRequest, options: AIAssistRequestOptions = {}) => {
+    const response = await api.post<AIAssistContributionDraftResponse>('/ai/assist/contribution-draft/', payload, options)
     return response.data
   },
-  contributionMetadata: async (payload: AIAssistContributionMetadataRequest) => {
-    const response = await api.post<AIAssistContributionMetadataResponse>('/ai/assist/contribution-metadata/', payload)
+  contributionMetadata: async (payload: AIAssistContributionMetadataRequest, options: AIAssistRequestOptions = {}) => {
+    const response = await api.post<AIAssistContributionMetadataResponse>('/ai/assist/contribution-metadata/', payload, options)
     return response.data
   },
   curatorReview: async (payload: AIAssistCuratorReviewRequest) => {

@@ -16,6 +16,11 @@ import { useAIAvailability } from '@/services/aiAvailability'
  *   ai_rate_limited /
  *   ai_provider_busy /
  *   ai_budget_exceeded   429  throttled / monthly budget reached
+ *   ai_stream_busy       429  a design stream of this user is already running
+ *   ai_capacity          429  the site is busy (too many streams), try in a minute
+ *
+ * Uncoded statuses: 401 → the session expired, 403 → not allowed, 400 → the
+ * request was rejected (both are per-request, never "the AI is down").
  *
  * The unit-designer stream reports the same `{ detail, code }` as an SSE
  * `error` event (no HTTP status): use resolveAiStreamError / applyAIStreamError.
@@ -61,10 +66,15 @@ export function resolveAiError(err: any, keys: AiErrorKeys = {}): AiErrorResolut
   if (code === 'ai_timeout' || status === 504) return { key: 'ai.errors.timeout', unavailable: false }
   if (code === 'ai_provider_error') return { key: 'ai.errors.providerError', unavailable: false }
   if (code === 'ai_budget_exceeded') return { key: 'ai.errors.budgetExceeded', unavailable: false }
+  if (code === 'ai_stream_busy') return { key: 'ai.errors.streamBusy', unavailable: false }
+  if (code === 'ai_capacity') return { key: 'ai.errors.capacity', unavailable: false }
   // SSE `error` events carry no HTTP status: map the throttling codes by name.
   if (status === 429 || code === 'ai_rate_limited' || code === 'ai_provider_busy') {
     return { key: k.rateLimited, unavailable: false }
   }
+  if (status === 401) return { key: 'ai.errors.sessionExpired', unavailable: false }
+  if (status === 403) return { key: 'ai.errors.forbidden', unavailable: false }
+  if (status === 400) return { key: 'ai.errors.badRequest', unavailable: false }
   return { key: k.generic, unavailable: false }
 }
 

@@ -32,6 +32,10 @@ const auth = vi.hoisted(() => ({
   isCurator: false,
   user: null as null | { is_staff?: boolean },
   curatorOf: [] as string[],
+  // Education author = teacher, curator of ANY city (CityRole grant) or staff.
+  get isEducationAuthor() {
+    return this.isTeacher || this.curatorOf.length > 0 || !!this.user?.is_staff
+  },
   isCuratorOf(slug: string | null) {
     return !!slug && this.curatorOf.includes(slug)
   },
@@ -151,5 +155,51 @@ describe('ItemSummaries component', () => {
     await flushPromises()
     expect(generate).toHaveBeenCalledWith({ heritage_item: 'item-1', level: 'general', language: 'es' }, 'riobamba')
     expect(w.find('[data-testid="summary-draft"]').text()).toContain('Nuevo borrador')
+  })
+
+  it('an APPROVED summary: Editar/Regenerar only for a curator of the item city', async () => {
+    list.mockResolvedValue([summary({ status: 'approved', text: 'Aprobado' })])
+    // A teacher (and a curator of another city) sees it, locked.
+    for (const who of [
+      { isTeacher: true, isCurator: false, user: {}, curatorOf: [] },
+      { isTeacher: false, isCurator: true, user: {}, curatorOf: ['tarragona'] },
+    ]) {
+      Object.assign(auth, who)
+      const w = await mountIt('riobamba')
+      expect(w.find('[data-testid="summary-draft"]').text()).toContain('Aprobado')
+      expect(w.find('[data-action="edit-summary"]').exists()).toBe(false)
+      expect(w.find('[data-action="generate-summary"]').exists()).toBe(false)
+      expect(w.find('[data-testid="summary-locked"]').exists()).toBe(true)
+    }
+    // The item's city curator can edit and regenerate it.
+    Object.assign(auth, { isTeacher: false, isCurator: true, user: {}, curatorOf: ['riobamba'] })
+    const w = await mountIt('riobamba')
+    expect(w.find('[data-action="edit-summary"]').exists()).toBe(true)
+    expect(w.find('[data-action="generate-summary"]').text()).toBe('Regenerar')
+    expect(w.find('[data-testid="summary-locked"]').exists()).toBe(false)
+  })
+
+  it('teachers "Proponer borrador" where no summary exists; a 403 says why', async () => {
+    Object.assign(auth, { isTeacher: true, isCurator: false, user: {}, curatorOf: [] })
+    list.mockResolvedValue([])
+    generate.mockRejectedValueOnce({ response: { status: 403, data: { detail: 'no' } } })
+    const w = await mountIt()
+    const button = w.find('[data-action="generate-summary"]')
+    expect(button.text()).toBe('Proponer borrador')
+    await button.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('Solo un curador de la ciudad de esta ficha puede cambiar un resumen aprobado.')
+
+    Object.assign(auth, { isTeacher: false, isCurator: true, user: {}, curatorOf: ['riobamba'] })
+    const w2 = await mountIt()
+    expect(w2.find('[data-action="generate-summary"]').text()).toBe('Generar resumen')
+  })
+
+  it('the legacy profile role "curator" alone grants no author tools', async () => {
+    Object.assign(auth, { isTeacher: false, isCurator: true, user: {}, curatorOf: [] })
+    list.mockResolvedValue([summary({ status: 'approved' })])
+    const w = await mountIt()
+    expect(w.find('[data-testid="summary-draft"]').exists()).toBe(false)
+    expect(w.find('[data-action="generate-summary"]').exists()).toBe(false)
   })
 })

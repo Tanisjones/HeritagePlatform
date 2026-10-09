@@ -295,7 +295,12 @@
       "blocked": "La IA no puede procesar este contenido. Revíselo o continúe sin asistencia.",
       "budgetExceeded": "Se alcanzó el límite mensual de uso de IA. Inténtelo de nuevo el próximo mes.",
       "timeout": "La IA tardó demasiado en responder. Inténtelo de nuevo.",
-      "providerError": "El servicio de IA no pudo completar esta petición. Inténtelo de nuevo."
+      "providerError": "El servicio de IA no pudo completar esta petición. Inténtelo de nuevo.",
+      "streamBusy": "Ya tienes un diseño en marcha. Espera a que termine (o detenlo) antes de enviar otro mensaje.",
+      "capacity": "El asistente está muy ocupado en este momento. Inténtalo de nuevo en un minuto.",
+      "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión para usar la IA.",
+      "forbidden": "No tienes permiso para usar este asistente aquí.",
+      "badRequest": "La IA no pudo procesar esta petición. Revisa los datos e inténtalo de nuevo."
     },
     "badge": "Asistido por IA",
     "panel": {
@@ -351,7 +356,8 @@
       "createdWithWarnings": "Borrador creado con {count} aviso(s). Revísalo antes de publicarlo.",
       "errors": {
         "create": "No se pudo crear el borrador.",
-        "incomplete": "La respuesta se cortó antes de terminar. Inténtalo de nuevo."
+        "incomplete": "La respuesta se cortó antes de terminar. Inténtalo de nuevo.",
+        "sessionExpired": "Tu sesión ha caducado. La conversación se ha guardado: inicia sesión y podrás seguir."
       },
       "status": {
         "search_heritage": "Buscando fichas…",
@@ -377,7 +383,9 @@
         "create": "Crear borrador",
         "creating": "Creando…",
         "draftNote": "Se guardará como borrador privado marcado «Asistido por IA»; podrás editarlo todo."
-      }
+      },
+      "login": "Iniciar sesión",
+      "sessionExpiredHint": "Tu sesión ha caducado: inicia sesión para seguir con esta conversación."
     },
     "quiz": {
       "open": "Generar preguntas con IA",
@@ -434,8 +442,11 @@
       "saved": "Resumen guardado como borrador.",
       "approved": "Resumen aprobado: ya es visible para todos.",
       "errors": {
-        "approveForbidden": "Solo un curador de la ciudad de esta ficha puede aprobar resúmenes."
-      }
+        "approveForbidden": "Solo un curador de la ciudad de esta ficha puede aprobar resúmenes.",
+        "approvedForbidden": "Solo un curador de la ciudad de esta ficha puede cambiar un resumen aprobado."
+      },
+      "proposeDraft": "Proponer borrador",
+      "approvedLocked": "Este resumen ya está aprobado. Solo un curador de la ciudad de esta ficha puede editarlo o regenerarlo."
     },
     "transcribe": {
       "button": "Transcribir",
@@ -450,7 +461,8 @@
       "status": {
         "starting": "Enviando…",
         "queued": "En cola: la transcripción empezará en breve…",
-        "running": "Transcribiendo… puede tardar unos minutos."
+        "running": "Transcribiendo… puede tardar unos minutos.",
+        "stale": "La transcripción sigue en cola. Vuelve más tarde para ver el resultado."
       },
       "errors": {
         "forbidden": "No puedes transcribir este archivo.",
@@ -470,7 +482,8 @@
         "possible_errors": "Posibles errores de transcripción"
       },
       "summaryFailed": "No se pudo generar el resumen; la transcripción sí está disponible.",
-      "details": "Detalles técnicos"
+      "details": "Detalles técnicos",
+      "checkAgain": "Comprobar de nuevo"
     }
   },
   "myContributions": {
@@ -1120,8 +1133,11 @@
           "button": "Rellenar con IA a partir de la foto",
           "uploading": "Subiendo las fotos…",
           "hint": "La IA mira tus fotos y propone título, descripción, época y etiquetas. Tú decides qué aceptar.",
-          "uploadFailed": "No se pudieron subir las fotos. Comprueba la conexión e inténtalo de nuevo."
-        }
+          "uploadFailed": "No se pudieron subir las fotos. Comprueba la conexión e inténtalo de nuevo.",
+          "notice": "Al usarlo, tus fotos se suben ahora y se envían a un servicio de IA externo para proponer el texto.",
+          "waitUpload": "Espera un momento: se están subiendo las fotos."
+        },
+        "sessionExpired": "Tu sesión ha caducado."
       },
       "review": {
         "intro": "Revisa tu aportación antes de enviarla.",
@@ -1160,6 +1176,10 @@
         "needCategory": "Elige una categoría.",
         "submitFailed": "No se pudo enviar: {message}",
         "generic": "No se pudo enviar la aportación. Inténtalo de nuevo."
+      },
+      "sessionLost": {
+        "message": "Tu sesión ha caducado. Guarda este borrador en la bandeja y vuelve a entrar: se enviará en cuanto inicies sesión.",
+        "action": "Guardar en la bandeja y volver a entrar"
       }
     },
     "outbox": {

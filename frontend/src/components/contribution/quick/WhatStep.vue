@@ -9,9 +9,16 @@
  * photo) asks the parent to upload the photos NOW — the same media objects
  * keep their server ids, so the send pipeline / outbox never uploads them
  * twice — and proposes title, description, period and tags from them.
- * Accepting any AI proposal marks the contribution `ai_assisted`.
+ * Accepting any AI proposal marks the contribution `ai_assisted`. The parent
+ * owns the upload (it blocks navigation while it runs, never uploads a photo
+ * twice and deletes early uploads the draft later drops); the contributor is
+ * told before using it that the photo is uploaded and sent to an external AI.
+ *
+ * Every AI call here skips the anonymous retry: a 401 is reported to the
+ * parent (`session-expired`), which offers to park the draft in the outbox
+ * before signing in again — an axios redirect to /login would lose it.
  */
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { aiService } from '@/services/api';
 import { photoAssistService } from '@/services/aiAssistants';
@@ -43,7 +50,10 @@ const props = defineProps<{
   prepareImages?: () => Promise<string[]>;
   /** City the contribution is filed under (AI grounding). */
   citySlug?: string | null;
+  /** The parent is uploading the draft's photos for the AI right now. */
+  uploadingImages?: boolean;
 }>();
+const emit = defineEmits<{ 'session-expired': [] }>();
 
 const { t, locale } = useI18n();
 const { applyAIError } = useAiError();
@@ -64,24 +74,58 @@ const detailError = ref('');
 const textNote = ref('');
 const detailNote = ref('');
 
+// In-flight AI requests, aborted when the step unmounts.
+const controllers = new Set<AbortController>();
+function track(): AbortController {
+  const c = new AbortController();
+  controllers.add(c);
+  return c;
+}
+onBeforeUnmount(() => {
+  for (const c of controllers) c.abort();
+  controllers.clear();
+});
+
+const isAborted = (err: unknown) => {
+  const e = err as { name?: string; code?: string } | null;
+  return e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED';
+};
+const isUnauthorized = (err: unknown) => (err as { response?: { status?: number } } | null)?.response?.status === 401;
+
+/** Map an AI failure; a 401 goes to the parent (it keeps the draft). */
+function handleAiError(err: unknown, target: { value: string }) {
+  if (isAborted(err)) return;
+  if (isUnauthorized(err)) {
+    target.value = t('contribution.quick.ai.sessionExpired');
+    emit('session-expired');
+    return;
+  }
+  applyAIError(err, target);
+}
+
 async function suggestText() {
   if (textLoading.value) return;
   textError.value = '';
   textNote.value = '';
   textLoading.value = true;
+  const controller = track();
   try {
-    const res = await aiService.contributionDraft({
-      language: String(locale.value || 'es'),
-      title: props.fields.title,
-      description: props.fields.description,
-    });
+    const res = await aiService.contributionDraft(
+      {
+        language: String(locale.value || 'es'),
+        title: props.fields.title,
+        description: props.fields.description,
+      },
+      { skipAnonymousRetry: true, signal: controller.signal },
+    );
     textProposals.value = buildProposals(props.fields, { title: res.title, description: res.description });
     textNote.value = textProposals.value.length
       ? t('contribution.quick.ai.announce', textProposals.value.length)
       : t('contribution.quick.ai.nothing');
   } catch (err) {
-    applyAIError(err, textError);
+    handleAiError(err, textError);
   } finally {
+    controllers.delete(controller);
     textLoading.value = false;
   }
 }
@@ -91,13 +135,17 @@ async function suggestDetails() {
   detailError.value = '';
   detailNote.value = '';
   detailLoading.value = true;
+  const controller = track();
   try {
-    const res = await aiService.contributionMetadata({
-      language: String(locale.value || 'es'),
-      title: props.fields.title,
-      description: props.fields.description,
-      address: props.fields.address,
-    });
+    const res = await aiService.contributionMetadata(
+      {
+        language: String(locale.value || 'es'),
+        title: props.fields.title,
+        description: props.fields.description,
+        address: props.fields.address,
+      },
+      { skipAnonymousRetry: true, signal: controller.signal },
+    );
     detailProposals.value = buildProposals(
       props.fields,
       {
@@ -111,8 +159,9 @@ async function suggestDetails() {
       ? t('contribution.quick.ai.announce', detailProposals.value.length)
       : t('contribution.quick.ai.nothing');
   } catch (err) {
-    applyAIError(err, detailError);
+    handleAiError(err, detailError);
   } finally {
+    controllers.delete(controller);
     detailLoading.value = false;
   }
 }
@@ -127,19 +176,22 @@ const imageCount = computed(() => (props.media ?? []).filter((m) => m.kind === '
 const canUsePhoto = computed(() => imageCount.value > 0 && !!props.prepareImages);
 
 async function suggestFromPhoto() {
-  if (photoLoading.value || !props.prepareImages) return;
+  if (photoLoading.value || props.uploadingImages || !props.prepareImages) return;
   photoError.value = '';
   photoNote.value = '';
   photoLoading.value = true;
   photoPhase.value = 'upload';
+  const controller = track();
   try {
     let ids: string[];
     try {
       ids = await props.prepareImages();
-    } catch {
+    } catch (err) {
+      if (isUnauthorized(err)) return void handleAiError(err, photoError);
       photoError.value = t('contribution.quick.ai.photo.uploadFailed');
       return;
     }
+    if (controller.signal.aborted) return;
     if (!ids.length) {
       photoError.value = t('contribution.quick.ai.photo.uploadFailed');
       return;
@@ -153,6 +205,7 @@ async function suggestFromPhoto() {
         language: String(locale.value || 'es'),
       },
       props.citySlug ?? null,
+      controller.signal,
     );
     photoProposals.value = buildProposals(
       props.fields,
@@ -168,8 +221,9 @@ async function suggestFromPhoto() {
       ? t('contribution.quick.ai.announce', photoProposals.value.length)
       : t('contribution.quick.ai.nothing');
   } catch (err) {
-    applyAIError(err, photoError);
+    handleAiError(err, photoError);
   } finally {
+    controllers.delete(controller);
     photoLoading.value = false;
   }
 }
@@ -222,10 +276,12 @@ const inputClass = (id: string) => [
 <template>
   <div class="space-y-5">
     <div v-if="canUsePhoto" class="space-y-1" data-test="photo-ai">
+      <!-- Said BEFORE the click: the photo leaves the device for an external AI. -->
+      <p class="text-xs text-gray-700 text-right" data-test="photo-ai-notice">{{ t('contribution.quick.ai.photo.notice') }}</p>
       <AiActionButton
         :label="t('contribution.quick.ai.photo.button')"
-        :loading-label="photoPhase === 'upload' ? t('contribution.quick.ai.photo.uploading') : t('contribution.quick.what.suggesting')"
-        :loading="photoLoading"
+        :loading-label="uploadingImages || photoPhase === 'upload' ? t('contribution.quick.ai.photo.uploading') : t('contribution.quick.what.suggesting')"
+        :loading="photoLoading || !!uploadingImages"
         :available="aiAvailable"
         :error="photoError"
         @click="suggestFromPhoto"
@@ -239,7 +295,7 @@ const inputClass = (id: string) => [
       :proposals="photoProposals"
       :format="formatProposal"
       regenerable
-      :regenerating="photoLoading"
+      :regenerating="photoLoading || !!uploadingImages"
       @accept="(f, v) => accept('photo', f, v)"
       @discard="discard('photo', $event)"
       @accept-all="acceptAll('photo')"

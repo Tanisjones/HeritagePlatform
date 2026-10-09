@@ -47,7 +47,16 @@ export interface DesignerUnit {
 export interface DesignerProposal {
   unit: DesignerUnit
   warnings: string[]
+  /**
+   * Server-signed token of this proposal: "Crear borrador" must send it back
+   * (with the unit, edited or not). Absent on conversations saved before it
+   * existed — the server then answers 400 (shown as is). The server also
+   * enforces ≤15 activities, ≤20 questions per activity, ≤100 in total and
+   * points 0–100 on create; its 400 message is shown verbatim.
+   */
+  proposal_token?: string
 }
+
 
 /** Tool names the server reports through `status` events. */
 export type DesignerStatus =

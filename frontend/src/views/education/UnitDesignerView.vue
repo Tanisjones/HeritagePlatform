@@ -19,7 +19,8 @@ import { ALL_CITIES } from '@/services/api'
 import { useAIAvailability } from '@/services/aiAvailability'
 import { useUnitDesigner, statusKey } from '@/composables/useUnitDesigner'
 import { useToast } from '@/composables/useDialogs'
-import { extractApiError } from '@/utils/apiError'
+import { resolveAiError } from '@/composables/useAiError'
+import { firstApiMessage } from '@/utils/apiError'
 import { parseChatText } from '@/utils/chatText'
 import UnitProposalCard from '@/components/ai/UnitProposalCard.vue'
 import AiBadge from '@/components/ai/AiBadge.vue'
@@ -46,7 +47,10 @@ const designCityName = computed(
 
 const language = computed(() => String(locale.value || 'es'))
 const designer = useUnitDesigner(designCity, language)
-const { messages, phase, streaming, liveStatus, createdPlanId, announcement } = designer
+const { messages, phase, streaming, liveStatus, createdPlanId, announcement, sessionExpired } = designer
+
+/** Back here after signing in again (the conversation is kept for the same user). */
+const loginTarget = { path: '/login', query: { redirect: '/teach/disenar' } }
 
 onMounted(() => {
   void refreshAi()
@@ -57,7 +61,10 @@ onMounted(() => {
 const draft = ref('')
 const composerEl = ref<HTMLTextAreaElement | null>(null)
 const changesMode = ref(false)
-const canSend = computed(() => !!draft.value.trim() && phase.value === 'idle' && aiAvailable.value && !!designCity.value)
+const canSend = computed(
+  () =>
+    !!draft.value.trim() && phase.value === 'idle' && aiAvailable.value && !!designCity.value && !sessionExpired.value,
+)
 
 const examples = computed(() => [
   t('ai.designer.examples.one', { city: designCityName.value }),
@@ -125,7 +132,13 @@ async function createDraft() {
     )
     await router.push({ name: 'lesson-plan-edit', params: { id: res.id } })
   } catch (err) {
-    createError.value = extractApiError(err, t('ai.designer.errors.create'))
+    const status = (err as { response?: { status?: number } } | null)?.response?.status
+    if (status === 401) createError.value = t('ai.designer.errors.sessionExpired')
+    // The server's own words for a rejected unit (missing/invalid proposal
+    // token, too many activities or questions, points out of range…).
+    else if (status === 400) createError.value = firstApiMessage(err) ?? t('ai.designer.errors.create')
+    else if (status === 429 || status === 503) createError.value = t(resolveAiError(err).key)
+    else createError.value = firstApiMessage(err) ?? t('ai.designer.errors.create')
   }
 }
 
@@ -176,7 +189,7 @@ const latestProposalMessageId = computed(
           id="designer-city"
           v-model="designCity"
           class="min-h-11 px-3 border border-gray-300 rounded-lg bg-white"
-          :disabled="streaming"
+          :disabled="phase !== 'idle'"
         >
           <option v-for="c in cityStore.cities" :key="c.slug" :value="c.slug">{{ c.name }}</option>
         </select>
@@ -281,7 +294,7 @@ const latestProposalMessageId = computed(
             :actionable="m.id === latestProposalMessageId"
             :creating="phase === 'creating'"
             :created-plan-id="m.id === latestProposalMessageId ? createdPlanId : null"
-            :disabled="streaming"
+            :disabled="streaming || sessionExpired"
             @create="createDraft"
             @request-changes="requestChanges"
             @open="openDraft"
@@ -290,26 +303,42 @@ const latestProposalMessageId = computed(
             v-if="m.proposal && m.id === latestProposalMessageId && createError"
             class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
             role="alert"
+            data-testid="create-error"
           >
             {{ createError }}
+            <RouterLink v-if="sessionExpired" :to="loginTarget" class="ml-1 font-medium underline">
+              {{ t('ai.designer.login') }}
+            </RouterLink>
           </p>
 
+          <!-- Announced once, through the designer-live region (no role=alert here). -->
           <div
             v-if="m.errorKey || m.interrupted"
             class="flex flex-wrap items-center gap-2 text-sm"
             :class="m.errorKey ? 'text-red-700' : 'text-gray-600'"
-            :role="m.errorKey ? 'alert' : undefined"
+            data-testid="turn-error"
           >
             <span>{{ m.errorKey ? t(m.errorKey) : t('ai.designer.stopped') }}</span>
-            <button
-              v-if="m.id === messages[messages.length - 1]?.id"
-              type="button"
-              class="min-h-11 px-3 rounded-lg border border-gray-300 text-gray-800 font-medium hover:bg-gray-50 disabled:opacity-50"
-              :disabled="!aiAvailable"
-              @click="designer.retry()"
-            >
-              {{ t('ai.designer.retry') }}
-            </button>
+            <template v-if="m.id === messages[messages.length - 1]?.id">
+              <RouterLink
+                v-if="sessionExpired"
+                :to="loginTarget"
+                class="inline-flex items-center min-h-11 px-3 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700"
+                data-action="login"
+              >
+                {{ t('ai.designer.login') }}
+              </RouterLink>
+              <button
+                v-else
+                type="button"
+                class="min-h-11 px-3 rounded-lg border border-gray-300 text-gray-800 font-medium hover:bg-gray-50 disabled:opacity-50"
+                :disabled="!aiAvailable || phase !== 'idle'"
+                data-action="retry"
+                @click="designer.retry()"
+              >
+                {{ t('ai.designer.retry') }}
+              </button>
+            </template>
           </div>
         </div>
       </li>
@@ -334,7 +363,7 @@ const latestProposalMessageId = computed(
           maxlength="6000"
           class="flex-1 min-h-11 px-3 py-2 border border-gray-300 rounded-xl bg-white focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-y"
           :placeholder="changesMode ? t('ai.designer.changesPlaceholder') : t('ai.designer.placeholder')"
-          :disabled="!aiAvailable"
+          :disabled="!aiAvailable || sessionExpired"
           aria-describedby="designer-input-hint"
           @keydown="onComposerKey"
         ></textarea>
@@ -357,7 +386,9 @@ const latestProposalMessageId = computed(
           {{ t('ai.designer.send') }}
         </button>
       </div>
-      <p id="designer-input-hint" class="mt-1 text-xs text-gray-500">{{ t('ai.designer.inputHint') }}</p>
+      <p id="designer-input-hint" class="mt-1 text-xs" :class="sessionExpired ? 'text-red-700' : 'text-gray-500'">
+        {{ sessionExpired ? t('ai.designer.sessionExpiredHint') : t('ai.designer.inputHint') }}
+      </p>
     </form>
   </div>
 </template>

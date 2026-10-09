@@ -2,10 +2,12 @@
 /**
  * ItemSummaries — the heritage item explained at three levels (Fácil /
  * General / Avanzado) in the UI language. Everyone sees APPROVED summaries
- * (fallback: the item's description). Education authors (teachers, curators,
- * staff) also get the drafts and "Generar resumen" per level and language;
- * a curator of the item's city can edit and "Aprobar" it. Editing sends a
- * summary back to draft (server rule), so it must be approved again.
+ * (fallback: the item's description). Education authors (teachers, curators
+ * of any city via a CityRole grant, staff) also get the drafts and can
+ * propose / regenerate / edit a DRAFT per level and language. An APPROVED
+ * summary is the curators' (server rule: 403 otherwise): only a curator of the
+ * ITEM's city sees Editar / Regenerar on it, and "Aprobar" on a draft.
+ * Editing sends a summary back to draft, so it must be approved again.
  *
  * Renders nothing for the public when there is no approved summary in their
  * language — the description above already says everything there is.
@@ -23,6 +25,7 @@ import {
   SUMMARY_LEVELS,
   baseLanguage,
   canApproveSummary,
+  canChangeSummary,
   findSummary,
   hasApprovedIn,
   summaryForDisplay,
@@ -46,7 +49,9 @@ const { isAvailable: aiAvailable, refresh: refreshAi } = useAIAvailability()
 const { aiErrorMessage } = useAiError()
 const { confirm } = useConfirm()
 
-const canAuthor = computed(() => !!auth.isTeacher || !!auth.isCurator || !!auth.user?.is_staff)
+// Same population the API calls an education author (never the legacy
+// profile role slug 'curator', which grants nothing server-side).
+const canAuthor = computed(() => !!auth.isEducationAuthor)
 const isItemCurator = computed(() => !!auth.isCuratorOf?.(props.citySlug ?? null))
 
 const summaries = ref<ItemSummary[]>([])
@@ -77,6 +82,16 @@ const display = computed(() => summaryForDisplay(summaries.value, level.value, u
 // --- author tools ---------------------------------------------------------------
 const current = computed(() => findSummary(summaries.value, level.value, authorLanguage.value))
 const canApprove = computed(() => canApproveSummary(current.value, isItemCurator.value))
+/** An approved summary only a curator of the item's city may change. */
+const locked = computed(() => !canChangeSummary(current.value, isItemCurator.value))
+const generateLabel = computed(() =>
+  current.value
+    ? t('ai.summaries.regenerate')
+    : isItemCurator.value
+      ? t('ai.summaries.generate')
+      : t('ai.summaries.proposeDraft'),
+)
+const forbidden = (err: unknown) => (err as { response?: { status?: number } } | null)?.response?.status === 403
 const busy = ref<'generate' | 'save' | 'approve' | null>(null)
 const error = ref('')
 const note = ref('')
@@ -89,7 +104,7 @@ watch([level, authorLanguage], () => {
 })
 
 async function generate() {
-  if (busy.value) return
+  if (busy.value || locked.value) return
   if (current.value) {
     const ok = await confirm({
       title: t('ai.summaries.regenerateTitle'),
@@ -109,13 +124,14 @@ async function generate() {
     summaries.value = upsertSummary(summaries.value, s)
     note.value = t('ai.summaries.generated')
   } catch (err) {
-    error.value = aiErrorMessage(err)
+    error.value = forbidden(err) ? t('ai.summaries.errors.approvedForbidden') : aiErrorMessage(err)
   } finally {
     busy.value = null
   }
 }
 
 function startEdit() {
+  if (locked.value) return
   editText.value = current.value?.text ?? ''
   editing.value = true
 }
@@ -130,7 +146,7 @@ async function saveEdit() {
     editing.value = false
     note.value = t('ai.summaries.saved')
   } catch (err) {
-    error.value = extractApiError(err, t('common.errorSaving'))
+    error.value = forbidden(err) ? t('ai.summaries.errors.approvedForbidden') : extractApiError(err, t('common.errorSaving'))
   } finally {
     busy.value = null
   }
@@ -245,7 +261,7 @@ async function approve() {
         </template>
         <template v-else>
           <button
-            v-if="current"
+            v-if="current && !locked"
             type="button"
             class="min-h-11 px-4 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
             data-action="edit-summary"
@@ -254,6 +270,7 @@ async function approve() {
             {{ t('ai.proposal.edit') }}
           </button>
           <button
+            v-if="!locked"
             type="button"
             class="min-h-11 px-4 rounded-lg bg-violet-700 text-white text-sm font-semibold hover:bg-violet-800 disabled:opacity-50"
             :disabled="busy !== null || !aiAvailable"
@@ -261,7 +278,7 @@ async function approve() {
             data-action="generate-summary"
             @click="generate"
           >
-            {{ current ? t('ai.summaries.regenerate') : t('ai.summaries.generate') }}
+            {{ generateLabel }}
           </button>
           <button
             v-if="canApprove"
@@ -276,6 +293,7 @@ async function approve() {
         </template>
       </div>
       <p v-if="current?.status === 'draft' && !isItemCurator" class="text-xs text-gray-600">{{ t('ai.summaries.needsCurator') }}</p>
+      <p v-if="locked" class="text-xs text-gray-600" data-testid="summary-locked">{{ t('ai.summaries.approvedLocked') }}</p>
     </AiPanel>
   </section>
 </template>
