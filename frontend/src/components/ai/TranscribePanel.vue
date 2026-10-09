@@ -1,19 +1,25 @@
 <script setup lang="ts">
 /**
- * TranscribePanel — "Transcribir" for one audio/video MediaFile, shown to its
- * uploader or to a curator reviewing it. Queues a background job (local
- * transcription on the server — the audio never goes to the AI provider —
- * then an AI summary of the text), polls it every 3 s and shows the
- * transcript plus the summary (topics, people, places, dates) with copy
- * buttons. The server may not have transcription installed: that failure is
- * explained, not shown as a crash.
+ * TranscribePanel — "Transcribir" for one audio/video MediaFile. Only
+ * education authors (teachers, curators of any city, staff) may queue a job
+ * (403 otherwise), so the button is hidden for everyone else. Queues a
+ * background job (local transcription on the server — the audio never goes to
+ * the AI provider; the text sent for the summary has ID numbers, phones and
+ * emails replaced by "[dato oculto]"), polls it every 3 s (bounded: after 20
+ * min it says "sigue en cola, vuelve más tarde") and shows the transcript plus
+ * the summary with copy buttons. On mount it reattaches to the caller's newest
+ * job for this media instead of queueing another one. The transcript lives
+ * only in the job result (never on the public media record). The server may
+ * not have transcription installed: that failure is explained, not shown as
+ * a crash.
  */
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAiJob } from '@/composables/useAiJob'
 import { useAIAvailability } from '@/services/aiAvailability'
 import { useAiError } from '@/composables/useAiError'
 import { useToast } from '@/composables/useDialogs'
+import { useAuthStore } from '@/stores/auth'
 import { extractApiError } from '@/utils/apiError'
 import { copyText } from '@/utils/clipboard'
 import type { TranscriptSummary } from '@/types/ai'
@@ -22,7 +28,7 @@ import AiActionButton from '@/components/common/AiActionButton.vue'
 
 const props = defineProps<{
   mediaId: string
-  /** A transcript already stored on the media (`text_content`). */
+  /** A legacy transcript stored on the media (`text_content`) before jobs kept it. */
   existingText?: string | null
 }>()
 
@@ -30,12 +36,20 @@ const { t } = useI18n()
 const toast = useToast()
 const { isAvailable: aiAvailable } = useAIAvailability()
 const { aiErrorMessage } = useAiError()
-const { job, status, active, starting, startError, pollError, start } = useAiJob()
+const auth = useAuthStore()
+const { job, status, active, starting, attaching, startError, pollError, stale, start, attach, resume } = useAiJob()
+
+/** Same rule as the API's education author. */
+const canTranscribe = computed(() => !!auth.isEducationAuthor)
+onMounted(() => {
+  if (canTranscribe.value) void attach(props.mediaId)
+})
 
 const started = computed(() => starting.value || !!job.value || !!startError.value)
 
 const statusText = computed(() => {
   if (starting.value) return t('ai.transcribe.status.starting')
+  if (stale.value) return ''
   if (status.value === 'queued') return t('ai.transcribe.status.queued')
   if (status.value === 'running') return t('ai.transcribe.status.running')
   return ''
@@ -98,7 +112,7 @@ function run() {
     </details>
 
     <AiActionButton
-      v-if="aiAvailable && (!started || (!active && !starting && status !== 'done'))"
+      v-if="canTranscribe && aiAvailable && !attaching && (!started || (!active && !starting && status !== 'done'))"
       :label="existingText ? t('ai.transcribe.again') : t('ai.transcribe.button')"
       :loading-label="t('ai.transcribe.status.starting')"
       :loading="starting"
@@ -110,10 +124,20 @@ function run() {
     <AiPanel
       v-if="started"
       :title="t('ai.transcribe.title')"
-      :loading="starting || active"
+      :loading="starting || (active && !stale && !pollError)"
       :loading-text="statusText"
       :error="errorText"
+      :note="stale ? t('ai.transcribe.status.stale') : null"
     >
+      <button
+        v-if="(stale || pollError) && active"
+        type="button"
+        class="min-h-11 px-3 rounded-lg border border-gray-300 text-sm font-medium hover:bg-gray-50"
+        data-action="check-again"
+        @click="resume"
+      >
+        {{ t('ai.transcribe.checkAgain') }}
+      </button>
       <template v-if="status === 'done'">
         <p v-if="!transcript" class="text-sm text-gray-700">{{ t('ai.transcribe.empty') }}</p>
         <section v-else class="rounded-lg bg-white border border-violet-200 p-3 space-y-2">

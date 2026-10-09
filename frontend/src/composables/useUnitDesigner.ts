@@ -1,5 +1,7 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { unitDesignerService } from '@/services/aiAssistants'
+import { useAuthStore } from '@/stores/auth'
+import { DESIGNER_STORAGE_PREFIX, designerStorageKey } from '@/utils/designerStorage'
 import { isAbortError, type SSEMessage } from '@/services/aiStream'
 import { resolveAiError, resolveAiStreamError } from '@/composables/useAiError'
 import { useAIAvailability } from '@/services/aiAvailability'
@@ -23,8 +25,15 @@ import type {
  * that carried a proposal is sent back with the proposal's essence, so the
  * model edits ITS unit instead of starting over.
  *
- * The conversation is kept in sessionStorage per city (the catalogue the
- * model grounds on is the city's), so a reload doesn't lose it.
+ * The conversation is kept in sessionStorage per signed-in user AND city
+ * (the catalogue the model grounds on is the city's), so a reload doesn't
+ * lose it and another user of the same tab never sees it. The auth store
+ * purges it on logout (utils/designerStorage). An expired session (401) keeps
+ * it: the same user gets it back after signing in again.
+ *
+ * One stream at a time (the server refuses a second one with
+ * `ai_stream_busy`); leaving the page aborts the stream in flight and saves
+ * that turn as interrupted.
  */
 
 export interface DesignerChatMessage {
@@ -44,8 +53,16 @@ export interface DesignerChatMessage {
 
 export interface DesignerDeps {
   chat: typeof unitDesignerService.chat
-  create: (unit: DesignerUnit, citySlug?: string | null) => Promise<DesignerCreateResponse>
+  create: (
+    unit: DesignerUnit,
+    proposalToken: string | null | undefined,
+    citySlug?: string | null,
+  ) => Promise<DesignerCreateResponse>
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+  /** The signed-in user's id (storage owner); null when signed out. */
+  userKey: Ref<string | null>
+  /** Why the last session ended (auth store): a logout wipes the chat, an expiry keeps it. */
+  signOutReason: Ref<'logout' | 'expired' | null>
 }
 
 export type DesignerPhase = 'idle' | 'streaming' | 'creating'
@@ -56,9 +73,9 @@ export interface DesignerAnnouncement {
   text?: string
 }
 
-export const DESIGNER_STORAGE_PREFIX = 'hp_unit_designer:'
+export { DESIGNER_STORAGE_PREFIX }
 const MAX_MESSAGES = 20
-const MAX_MESSAGE_CHARS = 6000
+export const MAX_MESSAGE_CHARS = 6000
 const MAX_TOTAL_CHARS = 28000
 export const PROPOSAL_MARKER = '[Propuesta mostrada al docente]'
 
@@ -68,34 +85,77 @@ export function statusKey(tool: string): string {
   return known.includes(tool) ? `ai.designer.status.${tool}` : 'ai.designer.status.working'
 }
 
+/** How much assistant prose is kept next to a proposal essence. */
+const PROSE_RESERVE = 1500
+const ESSENCE_INSTRUCTIONS_CHARS = 160
+const ESSENCE_PROMPT_CHARS = 200
+
 /**
- * The proposal as the model needs to see it again on "Pedir cambios": the
- * unit with ids (so it keeps the same items/routes), instructions trimmed and
- * questions reduced to their prompts — bounded to fit one message.
+ * Compact views of a unit, from richest to leanest. The ids always stay (so
+ * the model edits the SAME items/routes); what goes first when it doesn't fit
+ * is the question prompts, then the instructions snippet, then the rest of
+ * the prose fields.
  */
-export function proposalEssence(proposal: DesignerProposal): string {
-  const u = proposal.unit
-  const essence = {
+function essenceAt(u: DesignerUnit, tier: number): Record<string, unknown> {
+  if (tier >= 4) {
+    return {
+      title: u.title.slice(0, 200),
+      activities: u.activities.map((a) => ({
+        title: a.title.slice(0, 80),
+        heritage_item_id: a.heritage_item_id,
+        route_id: a.route_id,
+      })),
+    }
+  }
+  const lean = tier >= 3
+  return {
     title: u.title,
-    summary: u.summary,
+    ...(lean ? {} : { summary: (u.summary || '').slice(0, 300) }),
     subject: u.subject,
     grade_level: u.grade_level,
     estimated_total_minutes: u.estimated_total_minutes,
-    objectives: u.objectives,
-    activities: u.activities.map((a) => ({
-      title: a.title,
-      activity_type: a.activity_type,
-      kind: a.kind,
-      duration_minutes: a.duration_minutes,
-      heritage_item_id: a.heritage_item_id,
-      heritage_item_title: a.heritage_item_title,
-      route_id: a.route_id,
-      route_title: a.route_title,
-      instructions: htmlToText(a.instructions).slice(0, 300),
-      questions: a.questions.map((q) => q.prompt),
-    })),
+    objectives: lean ? u.objectives.map((o) => o.slice(0, 120)) : u.objectives,
+    activities: u.activities.map((a) => {
+      const out: Record<string, unknown> = {
+        title: lean ? a.title.slice(0, 120) : a.title,
+        activity_type: a.activity_type,
+        kind: a.kind,
+        duration_minutes: a.duration_minutes,
+        heritage_item_id: a.heritage_item_id,
+        route_id: a.route_id,
+      }
+      if (!lean) {
+        out.heritage_item_title = a.heritage_item_title
+        out.route_title = a.route_title
+      }
+      if (tier < 2) out.instructions = htmlToText(a.instructions).slice(0, ESSENCE_INSTRUCTIONS_CHARS)
+      if (tier < 1) out.questions = a.questions.map((q) => String(q.prompt ?? '').slice(0, ESSENCE_PROMPT_CHARS))
+      return out
+    }),
   }
-  return `${PROPOSAL_MARKER}\n${JSON.stringify(essence)}`.slice(0, MAX_MESSAGE_CHARS)
+}
+
+/**
+ * The proposal as the model needs to see it again on "Pedir cambios": the
+ * unit's structure with ids, short instructions and question prompts — never
+ * longer than `budget` and never a JSON cut in half: when it doesn't fit, the
+ * prompts go first, then the instructions, then the long prose.
+ */
+export function proposalEssence(proposal: DesignerProposal, budget = MAX_MESSAGE_CHARS): string {
+  for (let tier = 0; tier <= 4; tier++) {
+    const text = `${PROPOSAL_MARKER}\n${JSON.stringify(essenceAt(proposal.unit, tier))}`
+    if (text.length <= budget) return text
+  }
+  return `${PROPOSAL_MARKER}\n${JSON.stringify({ title: proposal.unit.title.slice(0, 200) })}`
+}
+
+/** An assistant turn on the wire: its prose (trimmed) + the proposal essence (whole). */
+function assistantWire(m: DesignerChatMessage): string {
+  const prose = m.content.trim()
+  if (!m.proposal) return prose.slice(0, MAX_MESSAGE_CHARS)
+  const essence = proposalEssence(m.proposal, MAX_MESSAGE_CHARS - 2 - Math.min(prose.length, PROSE_RESERVE))
+  const room = Math.max(0, MAX_MESSAGE_CHARS - 2 - essence.length)
+  return [prose.slice(0, room), essence].filter(Boolean).join('\n\n')
 }
 
 /** The `messages[]` the API takes: bounded, empty turns dropped, proposals summarised. */
@@ -106,10 +166,8 @@ export function buildHistory(messages: DesignerChatMessage[]): DesignerWireMessa
       if (m.content.trim()) wire.push({ role: 'user', content: m.content.slice(0, MAX_MESSAGE_CHARS) })
       continue
     }
-    const parts = [m.content.trim()]
-    if (m.proposal) parts.push(proposalEssence(m.proposal))
-    const content = parts.filter(Boolean).join('\n\n')
-    if (content) wire.push({ role: 'assistant', content: content.slice(0, MAX_MESSAGE_CHARS) })
+    const content = assistantWire(m)
+    if (content) wire.push({ role: 'assistant', content })
   }
   let bounded = wire.slice(-MAX_MESSAGES)
   const total = (list: DesignerWireMessage[]) => list.reduce((n, m) => n + m.content.length, 0)
@@ -131,6 +189,19 @@ function defaultStorage(): DesignerDeps['storage'] {
   }
 }
 
+/** The signed-in user + sign-out reason from the auth store (inert without Pinia). */
+function authSession(): Pick<DesignerDeps, 'userKey' | 'signOutReason'> {
+  try {
+    const auth = useAuthStore()
+    return {
+      userKey: computed(() => (auth.user?.id !== undefined && auth.user?.id !== null ? String(auth.user.id) : null)),
+      signOutReason: computed(() => auth.signOutReason),
+    }
+  } catch {
+    return { userKey: ref(null), signOutReason: ref(null) }
+  }
+}
+
 interface Persisted {
   v: 1
   messages: DesignerChatMessage[]
@@ -145,22 +216,29 @@ export function useUnitDesigner(
   const chat = deps.chat ?? unitDesignerService.chat
   const create = deps.create ?? unitDesignerService.create
   const storage = deps.storage === undefined ? defaultStorage() : deps.storage
+  const session = deps.userKey ? { userKey: deps.userKey, signOutReason: deps.signOutReason ?? ref(null) } : authSession()
   const { markUnavailable } = useAIAvailability()
 
   const messages = ref<DesignerChatMessage[]>([])
   const phase = ref<DesignerPhase>('idle')
   const createdPlanId = ref<string | null>(null)
   const announcement = ref<DesignerAnnouncement>({})
+  /** The session ended with a 401: keep the chat, send nothing until the user signs in again. */
+  const sessionExpired = ref(false)
+  /** Whose conversation this is (latched: an expiry doesn't hand it to "nobody"). */
+  let owner: string | null = session.userKey.value
   let controller: AbortController | null = null
+  let currentTurn: DesignerChatMessage | null = null
 
-  const storageKey = () => `${DESIGNER_STORAGE_PREFIX}${citySlug.value || 'default'}`
+  const storageKey = () => (owner ? designerStorageKey(owner, citySlug.value) : null)
 
   function load() {
     messages.value = []
     createdPlanId.value = null
-    if (!storage) return
+    const key = storageKey()
+    if (!storage || !key) return
     try {
-      const raw = storage.getItem(storageKey())
+      const raw = storage.getItem(key)
       if (!raw) return
       const data = JSON.parse(raw) as Persisted
       if (data?.v !== 1 || !Array.isArray(data.messages)) return
@@ -173,12 +251,14 @@ export function useUnitDesigner(
   }
 
   function persist() {
-    if (!storage) return
+    const key = storageKey()
+    // Signed out from the start: nothing is written (no owner to give it back to).
+    if (!storage || !key) return
     try {
-      if (!messages.value.length && !createdPlanId.value) storage.removeItem(storageKey())
+      if (!messages.value.length && !createdPlanId.value) storage.removeItem(key)
       else
         storage.setItem(
-          storageKey(),
+          key,
           JSON.stringify({ v: 1, messages: messages.value, createdPlanId: createdPlanId.value } satisfies Persisted),
         )
     } catch {
@@ -193,6 +273,42 @@ export function useUnitDesigner(
   })
   watch([messages, createdPlanId], persist, { deep: true })
 
+  watch(session.userKey, (next) => {
+    if (next === owner) {
+      if (next) sessionExpired.value = false // the same user signed back in
+      return
+    }
+    stop()
+    if (next === null) {
+      if (session.signOutReason.value === 'logout') {
+        // Explicit sign-out (shared device): forget it here too, not only in storage.
+        owner = null
+        clearConversation()
+      } else {
+        // Expired: keep it on screen and in storage for the same user.
+        sessionExpired.value = true
+      }
+      return
+    }
+    // Someone (else) signed in: their own conversation, if any.
+    owner = next
+    sessionExpired.value = false
+    load()
+  })
+
+  // Leaving the page mid-stream: abort it and save the turn as interrupted
+  // (the persist watcher dies with this scope, so write it now).
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      if (controller && currentTurn) {
+        currentTurn.pending = false
+        currentTurn.interrupted = true
+        persist()
+      }
+      controller?.abort()
+    })
+  }
+
   const lastAssistant = computed(() => [...messages.value].reverse().find((m) => m.role === 'assistant') ?? null)
   const latestProposal = computed<DesignerProposal | null>(
     () => [...messages.value].reverse().find((m) => m.proposal)?.proposal ?? null,
@@ -206,7 +322,8 @@ export function useUnitDesigner(
 
   async function send(text: string): Promise<void> {
     const content = text.trim()
-    if (!content || phase.value !== 'idle') return
+    // One stream at a time; nothing goes out unauthenticated after a 401.
+    if (!content || phase.value !== 'idle' || sessionExpired.value) return
     messages.value.push({
       id: newId(), role: 'user', content, statuses: [], proposal: null, errorKey: null, pending: false, interrupted: false,
     })
@@ -216,6 +333,7 @@ export function useUnitDesigner(
     })
     // Mutate through the reactive array so every change re-renders.
     const turn = messages.value[messages.value.length - 1]!
+    currentTurn = turn
     phase.value = 'streaming'
     announcement.value = { key: 'ai.designer.thinking' }
     controller = new AbortController()
@@ -238,6 +356,7 @@ export function useUnitDesigner(
             turn.proposal = {
               unit: data.unit as DesignerUnit,
               warnings: Array.isArray(data.warnings) ? (data.warnings as string[]) : [],
+              ...(typeof data.proposal_token === 'string' ? { proposal_token: data.proposal_token } : {}),
             }
             createdPlanId.value = null
           }
@@ -262,10 +381,16 @@ export function useUnitDesigner(
         onEvent,
       })
       // The stream closed without `done`/`error` (proxy cut, server restart).
-      if (!finished && !turn.errorKey) turn.errorKey = 'ai.designer.errors.incomplete'
+      // A proposal that already arrived is complete and valid: keep it (an
+      // "incomplete" error would make "Reintentar" throw it away).
+      if (!finished && !turn.errorKey && !turn.proposal) turn.errorKey = 'ai.designer.errors.incomplete'
     } catch (err) {
+      const status = (err as { response?: { status?: number } } | null)?.response?.status
       if (isAbortError(err)) turn.interrupted = true
-      else {
+      else if (status === 401) {
+        turn.errorKey = 'ai.designer.errors.sessionExpired'
+        sessionExpired.value = true
+      } else if (!turn.proposal) {
         const { key, unavailable } = resolveAiError(err)
         turn.errorKey = key
         if (unavailable) markUnavailable()
@@ -273,6 +398,7 @@ export function useUnitDesigner(
     } finally {
       turn.pending = false
       controller = null
+      currentTurn = null
       phase.value = 'idle'
       announcement.value = turn.errorKey
         ? { key: turn.errorKey }
@@ -291,7 +417,7 @@ export function useUnitDesigner(
 
   /** Retry the last user message after a failure / stop (drops that failed turn). */
   async function retry(): Promise<void> {
-    if (phase.value !== 'idle') return
+    if (phase.value !== 'idle' || sessionExpired.value) return
     const last = messages.value[messages.value.length - 1]
     if (!last || last.role !== 'assistant' || (!last.errorKey && !last.interrupted)) return
     messages.value.pop()
@@ -308,20 +434,28 @@ export function useUnitDesigner(
     if (!proposal || phase.value !== 'idle') return null
     phase.value = 'creating'
     try {
-      const res = await create(proposal.unit, citySlug.value)
+      // The (possibly edited) unit travels with the token of the proposal it came from.
+      const res = await create(proposal.unit, proposal.proposal_token ?? null, citySlug.value)
       createdPlanId.value = res.id
       return res
+    } catch (err) {
+      if ((err as { response?: { status?: number } } | null)?.response?.status === 401) sessionExpired.value = true
+      throw err
     } finally {
       phase.value = 'idle'
     }
   }
 
-  /** "Nueva conversación". */
-  function reset() {
-    stop()
+  function clearConversation() {
     messages.value = []
     createdPlanId.value = null
     announcement.value = {}
+  }
+
+  /** "Nueva conversación". */
+  function reset() {
+    stop()
+    clearConversation()
   }
 
   return {
@@ -332,6 +466,7 @@ export function useUnitDesigner(
     latestProposal,
     createdPlanId,
     announcement,
+    sessionExpired,
     send,
     stop,
     retry,

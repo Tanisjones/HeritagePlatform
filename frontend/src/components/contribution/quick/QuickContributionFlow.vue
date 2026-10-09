@@ -15,20 +15,30 @@
  * file, then POST with all media ids. When offline — or the network drops
  * mid-way — the whole draft (blobs included) goes to the IndexedDB outbox and
  * is replayed automatically; an expired session parks it until sign-in.
+ *
+ * V3 Fase 2 early uploads ("Rellenar con IA a partir de la foto"): the flow
+ * owns them — navigation and "Enviar" wait while they run, a photo is never
+ * uploaded twice (in-flight dedupe + ids synced back from every send
+ * snapshot), and a file the draft drops (photo removed, draft reset or
+ * abandoned) is deleted from the server. A 401 from an AI call offers to park
+ * the in-memory draft in the outbox (needs_auth) before signing in again.
  */
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useOnline } from '@vueuse/core';
 import api, { ALL_CITIES } from '@/services/api';
 import { useAIAvailability } from '@/services/aiAvailability';
+import { mediaService } from '@/services/aiAssistants';
 import { useCityStore } from '@/stores/city';
 import { useAuthStore } from '@/stores/auth';
 import { postContribution, useOutboxStore } from '@/stores/outbox';
 import { useFileUpload } from '@/composables/useFileUpload';
 import {
+  UnsentUploads,
   newClientUuid,
   sendContributionEntry,
+  syncMediaIds,
   uploadDraftImages,
   type SendProgress,
 } from '@/services/contributionSender';
@@ -50,6 +60,7 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue';
 
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const cityStore = useCityStore();
 const outbox = useOutboxStore();
 const auth = useAuthStore();
@@ -172,6 +183,7 @@ async function showErrors(errors: string[]) {
 }
 
 function next() {
+  if (earlyUploading.value) return;
   const errors = validateStep(step.value, draftState.value);
   if (errors.length) return void showErrors(errors);
   const i = stepIndex.value;
@@ -179,6 +191,7 @@ function next() {
 }
 
 function back() {
+  if (earlyUploading.value) return;
   const i = stepIndex.value;
   if (i > 0) void goTo(QUICK_STEPS[i - 1]!);
 }
@@ -203,12 +216,82 @@ function contributionCity(): string | null {
   return slug && slug !== ALL_CITIES ? slug : null;
 }
 
+// --- early uploads (V3 Fase 2) ------------------------------------------------
+/** Uploaded for this draft, not attached to a contribution yet. */
+const unsent = new UnsentUploads();
+const earlyUploading = ref(false);
+let earlyUpload: Promise<string[]> | null = null;
+let unmounted = false;
+
+/** Best effort: the uploader may delete their own unattached media. */
+function deleteUploads(ids: string[]) {
+  for (const id of ids) void mediaService.remove(id).catch(() => undefined);
+}
+
 /**
  * "Rellenar con IA a partir de la foto": upload the photos now (ids land on
- * the draft's own media objects, so the send / outbox skips them later).
+ * the draft's own media objects, so the send / outbox skips them later). A
+ * second call while one runs ("Regenerar") shares it instead of uploading again.
  */
 function prepareImagesForAi(): Promise<string[]> {
-  return uploadDraftImages(media.value, (file, kind) => uploader.uploadFile(file, kind));
+  if (earlyUpload) return earlyUpload;
+  earlyUploading.value = true;
+  earlyUpload = uploadDraftImages(
+    media.value,
+    (file, kind) => uploader.uploadFile(file, kind),
+    undefined,
+    (m, id) => unsent.add(id, m.localId),
+  ).finally(() => {
+    earlyUploading.value = false;
+    earlyUpload = null;
+    // A photo dropped while its upload was in flight is an orphan already.
+    deleteUploads(unmounted ? unsent.takeAll() : unsent.takeOrphans(media.value));
+  });
+  return earlyUpload;
+}
+
+// A capture removed from the draft takes its early upload with it.
+watch(
+  () => media.value.map((m) => m.localId).join('|'),
+  () => deleteUploads(unsent.takeOrphans(media.value)),
+);
+
+/** Leaving the page discards the in-memory draft: its unsent uploads too. */
+onBeforeUnmount(() => {
+  unmounted = true;
+  deleteUploads(unsent.takeAll());
+});
+
+const sentIds = (entry: OutboxEntry) => entry.media.map((m) => m.mediaId).filter((id): id is string => !!id);
+
+// --- session lost during an AI call ------------------------------------------
+const sessionLost = ref(false);
+const parking = ref(false);
+// The owner is captured while signed in: a 401 resets the auth store.
+let lastOwnerId: number | string | null = auth.user?.id ?? null;
+watch(
+  () => auth.user?.id,
+  (id) => {
+    if (id !== undefined && id !== null) lastOwnerId = id;
+  },
+);
+
+/** "Guardar en la bandeja y volver a entrar": the outbox sends it after sign-in. */
+async function parkAndSignIn() {
+  if (parking.value) return;
+  parking.value = true;
+  try {
+    if (earlyUpload) await earlyUpload.catch(() => undefined);
+    const entry = snapshotEntry();
+    await queue(entry, 'needs_auth');
+    unsent.release(sentIds(entry));
+    await router.push(loginTarget.value);
+  } catch (err) {
+    console.error('Draft could not be stored before signing in:', err);
+    submitError.value = t('contribution.quick.errors.generic');
+  } finally {
+    parking.value = false;
+  }
 }
 
 // Idempotency key for this draft: the same one for every attempt (live send,
@@ -224,11 +307,12 @@ function snapshotEntry(): OutboxEntry {
     createdAt: now,
     updatedAt: now,
     // Captured before the send: a 401 resets the auth store mid-flight.
-    ownerId: auth.user?.id ?? null,
+    ownerId: auth.user?.id ?? lastOwnerId,
     citySlug: contributionCity(),
     clientUuid: draftClientUuid,
     fields: plainFields as unknown as OutboxEntry['fields'],
-    media: media.value.map((m) => ({ ...m })),
+    // Own copies (ids the send writes land here, then are synced back).
+    media: media.value.map((m) => ({ ...toRaw(m) })),
     mediaIds: { images: [], audio: [], video: [], documents: [] },
     status: 'pending',
     attempts: 0,
@@ -248,7 +332,7 @@ async function queue(entry: OutboxEntry, status: 'pending' | 'needs_auth') {
 }
 
 async function submit() {
-  if (sending.value) return;
+  if (sending.value || earlyUploading.value) return;
   const errors = validateStep('review', draftState.value);
   if (errors.length) {
     const target = firstInvalidStep(draftState.value);
@@ -262,6 +346,7 @@ async function submit() {
   try {
     if (!online.value || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       await queue(entry, 'pending');
+      unsent.release(sentIds(entry));
       return void finish('queued');
     }
     const result = await sendContributionEntry(entry, {
@@ -269,13 +354,22 @@ async function submit() {
       post: postContribution,
       onProgress: (p) => (sendProgress.value = p),
     });
-    if (result.ok) return void finish('sent');
+    // Whatever was uploaded during this attempt stays uploaded: a retry must
+    // not send those files again, and dropping one later must delete it.
+    for (const m of syncMediaIds(entry.media, media.value)) unsent.add(m.mediaId!, m.localId);
+    if (result.ok) {
+      unsent.release(sentIds(entry));
+      deleteUploads(unsent.takeAll()); // sent without them
+      return void finish('sent');
+    }
     if (result.reason === 'network') {
       await queue(entry, 'pending');
+      unsent.release(sentIds(entry));
       return void finish('queued');
     }
     if (result.reason === 'auth') {
       await queue(entry, 'needs_auth');
+      unsent.release(sentIds(entry));
       return void finish('auth');
     }
     submitError.value = result.message
@@ -300,6 +394,8 @@ async function finish(result: Exclude<Outcome, null>) {
 }
 
 function reset() {
+  deleteUploads(unsent.takeAll());
+  sessionLost.value = false;
   draftClientUuid = newClientUuid();
   Object.assign(fields, emptyFields());
   Object.assign(where, emptyWhere());
@@ -312,7 +408,10 @@ function reset() {
 
 const loginTarget = computed(() => ({ path: '/login', query: { redirect: route?.fullPath || '/' } }));
 
-defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
+defineExpose({
+  step, goTo, next, back, submit, reset, fields, media, textOnly, outcome,
+  earlyUploading, prepareImagesForAi, sessionLost, parkAndSignIn,
+});
 </script>
 
 <template>
@@ -407,6 +506,23 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           </ul>
         </div>
 
+        <div
+          v-if="sessionLost"
+          class="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 space-y-2"
+          data-test="session-lost"
+        >
+          <p>{{ t('contribution.quick.sessionLost.message') }}</p>
+          <button
+            type="button"
+            class="min-h-11 px-4 rounded-lg bg-primary-600 text-white font-semibold hover:bg-primary-700 disabled:opacity-50"
+            :disabled="parking"
+            data-test="park-and-login"
+            @click="parkAndSignIn"
+          >
+            {{ t('contribution.quick.sessionLost.action') }}
+          </button>
+        </div>
+
         <CaptureStep
           v-if="step === 'capture'"
           v-model:media="media"
@@ -425,6 +541,8 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           :media="media"
           :prepare-images="prepareImagesForAi"
           :city-slug="contributionCity()"
+          :uploading-images="earlyUploading"
+          @session-expired="sessionLost = true"
         />
         <ReviewStep
           v-else
@@ -462,6 +580,10 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
         </div>
       </div>
 
+      <p v-if="earlyUploading" class="px-4 sm:px-6 pb-2 text-sm text-gray-700" data-test="early-uploading">
+        {{ t('contribution.quick.ai.photo.waitUpload') }}
+      </p>
+
       <!-- Sticky action bar: thumbs reach it on a phone -->
       <div
         class="sticky bottom-0 z-10 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 flex items-center gap-3"
@@ -471,7 +593,7 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           v-if="stepIndex > 0"
           type="button"
           class="min-h-12 px-5 rounded-xl border border-gray-300 text-gray-800 font-semibold hover:bg-gray-50 disabled:opacity-50"
-          :disabled="sending"
+          :disabled="sending || earlyUploading"
           @click="back"
         >
           {{ t('contribution.quick.back') }}
@@ -480,7 +602,7 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           v-if="step !== 'review'"
           type="submit"
           class="ml-auto min-h-12 px-6 flex-1 sm:flex-none rounded-xl bg-primary-600 text-white font-bold hover:bg-primary-700 disabled:opacity-50"
-          :disabled="step === 'capture' && (recording || processing)"
+          :disabled="earlyUploading || (step === 'capture' && (recording || processing))"
           data-test="next"
         >
           {{ t('contribution.quick.next') }}
@@ -489,7 +611,7 @@ defineExpose({ step, goTo, next, submit, fields, media, textOnly, outcome });
           v-else
           type="submit"
           class="ml-auto min-h-12 px-6 flex-1 sm:flex-none rounded-xl bg-green-600 text-white font-bold hover:bg-green-700 disabled:opacity-60 inline-flex items-center justify-center gap-2"
-          :disabled="sending"
+          :disabled="sending || earlyUploading"
           data-test="submit"
         >
           <BaseSpinner v-if="sending" class="h-5 w-5" />

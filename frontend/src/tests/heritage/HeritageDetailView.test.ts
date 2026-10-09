@@ -39,7 +39,15 @@ vi.mock('@/services/api', () => ({
 
 // The detail view now reads the auth store to gate LOM editing; stub a
 // non-privileged, unauthenticated user so the media-viewer test stays focused.
-const authState = vi.hoisted(() => ({ isCurator: false, isTeacher: false, user: null as null | { is_staff?: boolean } }))
+const authState = vi.hoisted(() => ({
+  isCurator: false,
+  isTeacher: false,
+  user: null as null | { is_staff?: boolean },
+  // The view gates on the education-author rule (teacher / city curator / staff).
+  get isEducationAuthor() {
+    return this.isCurator || this.isTeacher || !!this.user?.is_staff
+  },
+}))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => authState,
 }))

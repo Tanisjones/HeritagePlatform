@@ -29,10 +29,9 @@ const route = useRoute();
 const authStore = useAuthStore();
 const { cityPath } = useCityPath();
 
-// Curators, teachers and staff can author the educational (LOM) layer inline.
-const canEditLom = computed(() =>
-  authStore.isCurator || authStore.isTeacher || !!authStore.user?.is_staff
-);
+// Education authors (teachers, curators of any city via a CityRole grant,
+// staff) author the educational (LOM) layer inline, AI assists included.
+const canEditLom = computed(() => authStore.isEducationAuthor);
 const lomEditing = ref(false);
 // The item's shared assessment bank (LOM questions) — edited on demand.
 const quizBankOpen = ref(false);

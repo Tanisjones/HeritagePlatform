@@ -11,6 +11,7 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { routeService, teacherService, lessonPlanService, educationService } from '@/services/api';
 import { useCityStore } from '@/stores/city';
+import { useAIAvailability } from '@/services/aiAvailability';
 import { useCityPath } from '@/composables/useCityPath';
 import { useAsyncAction } from '@/composables/useAsyncAction';
 import { unwrapResults } from '@/utils/pagination';
@@ -28,6 +29,8 @@ const router = useRouter();
 const { cityPath } = useCityPath();
 const cityStore = useCityStore();
 const { lom: lomLabel } = useLomLabels();
+// The AI designer CTAs only show when the AI actually answers.
+const { isAvailable: aiAvailable, refresh: refreshAi } = useAIAvailability();
 
 const routes = ref<HeritageRoute[]>([]);
 // H.3: unified fetch via the V1 composable.
@@ -112,6 +115,7 @@ onMounted(() => {
   fetchRoutes();
   fetchMyPlans();
   fetchSuggested();
+  void refreshAi();
 });
 </script>
 
@@ -124,6 +128,7 @@ onMounted(() => {
       <div class="mt-4 flex flex-wrap items-center gap-4">
         <!-- V3 Fase 2: the AI unit designer, next to the manual "new plan" -->
         <RouterLink
+          v-if="aiAvailable"
           :to="{ name: 'unit-designer' }"
           class="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-violet-700 text-white font-semibold hover:bg-violet-800"
           data-testid="teach-designer-link"
@@ -159,7 +164,7 @@ onMounted(() => {
         <BaseSpinner class="h-6 w-6 text-primary-600" />
       </div>
       <EmptyState v-else-if="myPlans.length === 0" :title="t('teach.noPlans')" compact>
-        <RouterLink :to="{ name: 'unit-designer' }" class="inline-flex items-center px-4 py-2 mr-2 rounded-lg bg-violet-700 text-white text-sm font-medium hover:bg-violet-800">
+        <RouterLink v-if="aiAvailable" :to="{ name: 'unit-designer' }" class="inline-flex items-center px-4 py-2 mr-2 rounded-lg bg-violet-700 text-white text-sm font-medium hover:bg-violet-800">
           ✦ {{ t('ai.designer.cta') }}
         </RouterLink>
         <RouterLink :to="{ name: 'lesson-plan-new' }" class="inline-flex items-center px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700">

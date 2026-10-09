@@ -7,6 +7,9 @@
  * in arbitrary chunks, so a block can be split across reads and one read can
  * carry several blocks.
  *
+ * The server sends SSE comment lines (`: ping`) every ~15 s while the model
+ * works, so proxies don't close an idle connection; they are ignored here.
+ *
  * Wire format (text/event-stream):
  *
  *   event: delta
@@ -91,6 +94,8 @@ export function createSSEParser(onEvent: (message: SSEMessage) => void): SSEPars
   }
 }
 
+export const STREAM_ACCEPT = 'text/event-stream, application/json'
+
 /** An HTTP failure before the stream started, axios-shaped so useAiError works. */
 export interface StreamHttpError {
   response: { status: number; data: unknown }
@@ -119,7 +124,10 @@ export async function streamSSE(options: StreamOptions): Promise<void> {
   const headers: Record<string, string> = {
     ...buildApiHeaders(),
     'Content-Type': 'application/json',
-    Accept: 'text/event-stream',
+    // The stream itself is text/event-stream; errors raised before it starts
+    // (403/429/400/503) come back as JSON {detail, code}. Both must be
+    // acceptable or DRF's content negotiation answers 406.
+    Accept: STREAM_ACCEPT,
   }
   const query = options.citySlug ? `?city=${encodeURIComponent(options.citySlug)}` : ''
   const response = await fetchFn(`${apiBaseUrl()}${options.path}${query}`, {

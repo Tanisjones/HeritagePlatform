@@ -26,4 +26,21 @@ describe('/teach/disenar', () => {
     expect(router.currentRoute.value.path).toBe('/login')
     expect(router.currentRoute.value.query.redirect).toBe('/teach/disenar')
   })
+
+  it("admits education authors only — the legacy profile role 'curator' is not one", async () => {
+    vi.stubGlobal('caches', { keys: async () => [], delete: async () => true })
+    const { default: router } = await import('@/router')
+    const { pinia } = await import('@/pinia')
+    const { useAuthStore } = await import('@/stores/auth')
+    const auth = useAuthStore(pinia)
+
+    auth.setAuth('jwt', { id: 1, profile: { role: { slug: 'curator' } }, city_roles: [] })
+    await router.push('/teach/disenar')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+
+    auth.setAuth('jwt', { id: 1, city_roles: [{ city: { id: 1, slug: 'riobamba', name: 'Riobamba' }, role: 'curator' }] })
+    await router.push('/teach/disenar')
+    expect(router.currentRoute.value.path).toBe('/teach/disenar')
+    auth.logout()
+  })
 })

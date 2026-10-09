@@ -54,6 +54,15 @@ export function canApproveSummary(summary: ItemSummary | null, isCuratorOfItemCi
   return !!summary && summary.status === 'draft' && isCuratorOfItemCity
 }
 
+/**
+ * Edit / regenerate: a draft (or a missing summary) is any education author's
+ * to work on; an APPROVED one only a curator of the item's city may change
+ * (the API answers 403 to anyone else).
+ */
+export function canChangeSummary(summary: ItemSummary | null, isCuratorOfItemCity: boolean): boolean {
+  return !summary || summary.status !== 'approved' || isCuratorOfItemCity
+}
+
 /** Put the server's copy of a summary in the list (replace by id, or by level+language). */
 export function upsertSummary(list: ItemSummary[], summary: ItemSummary): ItemSummary[] {
   const rest = list.filter(

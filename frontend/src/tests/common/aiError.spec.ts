@@ -27,6 +27,9 @@ describe('resolveAiError', () => {
     [504, 'ai_timeout', 'ai.errors.timeout'],
     // Coded per-request errors stay per-request even behind a status rewrite.
     [503, 'ai_provider_error', 'ai.errors.providerError'],
+    // Unit-designer stream guards (JSON before the stream starts).
+    [429, 'ai_stream_busy', 'ai.errors.streamBusy'],
+    [429, 'ai_capacity', 'ai.errors.capacity'],
   ])('%i %s → %s, AI stays enabled', (status, code, key) => {
     expect(resolveAiError(httpError(status, { detail: 'x', code }))).toEqual({ key, unavailable: false })
   })
@@ -36,6 +39,10 @@ describe('resolveAiError', () => {
     expect(resolveAiError(httpError(429)).key).toBe('ai.rateLimited')
     expect(resolveAiError(httpError(502)).key).toBe('ai.genericError')
     expect(resolveAiError(new Error('Network Error'))).toEqual({ key: 'ai.genericError', unavailable: false })
+    // Uncoded 401/403/400 are specific, per-request messages — not the generic one.
+    expect(resolveAiError(httpError(401, { detail: 'x' }))).toEqual({ key: 'ai.errors.sessionExpired', unavailable: false })
+    expect(resolveAiError(httpError(403, { detail: 'x' }))).toEqual({ key: 'ai.errors.forbidden', unavailable: false })
+    expect(resolveAiError(httpError(400, { messages: ['x'] }))).toEqual({ key: 'ai.errors.badRequest', unavailable: false })
   })
 
   it('honours caller key overrides', () => {
@@ -50,7 +57,7 @@ describe('resolveAiError', () => {
   })
 
   it('every specific key exists in both locales', () => {
-    for (const name of ['inputTooLarge', 'outputTruncated', 'invalidOutput', 'blocked', 'budgetExceeded', 'timeout', 'providerError']) {
+    for (const name of ['inputTooLarge', 'outputTruncated', 'invalidOutput', 'blocked', 'budgetExceeded', 'timeout', 'providerError', 'streamBusy', 'capacity', 'sessionExpired', 'forbidden', 'badRequest']) {
       expect((es as any).ai.errors[name]).toBeTruthy()
       expect((en as any).ai.errors[name]).toBeTruthy()
     }

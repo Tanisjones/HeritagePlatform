@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createSSEParser, streamSSE, isAbortError, type SSEMessage } from '@/services/aiStream'
-import { resolveAiStreamError } from '@/composables/useAiError'
+import { createSSEParser, streamSSE, isAbortError, STREAM_ACCEPT, type SSEMessage } from '@/services/aiStream'
+import { resolveAiError, resolveAiStreamError } from '@/composables/useAiError'
 
 const backing = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -103,6 +103,9 @@ describe('streamSSE', () => {
     const headers = init.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer jwt-1')
     expect(headers['X-City']).toBe('riobamba')
+    // text/event-stream alone was answered 406 by DRF; JSON errors must be acceptable too.
+    expect(headers.Accept).toBe('text/event-stream, application/json')
+    expect(STREAM_ACCEPT).toContain('application/json')
     expect(JSON.parse(String(init.body))).toEqual({ messages: [{ role: 'user', content: 'hola' }] })
     expect(events).toEqual([
       { event: 'delta', data: { text: 'Hola' } },
@@ -117,6 +120,29 @@ describe('streamSSE', () => {
     await expect(
       streamSSE({ path: '/x/', body: {}, onEvent: () => {}, fetchImpl: fetchImpl as unknown as typeof fetch }),
     ).rejects.toEqual({ response: { status: 503, data: { detail: 'off', code: 'ai_unavailable' } } })
+  })
+
+  it('ignores the server keep-alive comments (": ping") between events', async () => {
+    const fetchImpl = vi.fn(async () =>
+      streamingResponse([': ping\n\n', 'event: delta\ndata: {"text":"A"}\n\n: ping\n', '\n: ping\n\nevent: done\ndata: {}\n\n']),
+    )
+    const events: SSEMessage[] = []
+    await streamSSE({ path: '/x/', body: {}, onEvent: (m) => events.push(m), fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(events).toEqual([
+      { event: 'delta', data: { text: 'A' } },
+      { event: 'done', data: {} },
+    ])
+  })
+
+  it.each([
+    [429, 'ai_stream_busy', 'ai.errors.streamBusy'],
+    [429, 'ai_capacity', 'ai.errors.capacity'],
+    [403, undefined, 'ai.errors.forbidden'],
+    [400, undefined, 'ai.errors.badRequest'],
+  ])('a %i JSON body before the stream (%s) maps to %s', async (status, code, key) => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ detail: 'x', ...(code ? { code } : {}) }), { status }))
+    const err = await streamSSE({ path: '/x/', body: {}, onEvent: () => {}, fetchImpl: fetchImpl as unknown as typeof fetch }).catch((e) => e)
+    expect(resolveAiError(err).key).toBe(key)
   })
 
   it('a 401 on an authenticated stream forgets the session', async () => {

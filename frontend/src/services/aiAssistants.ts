@@ -39,9 +39,20 @@ export const unitDesignerService = {
       signal: options.signal,
       onEvent: options.onEvent,
     }),
-  /** Accept a proposal → a DRAFT lesson plan (ai_assisted). */
-  create: async (unit: DesignerUnit, citySlug?: string | null) =>
-    (await api.post<DesignerCreateResponse>('/ai/unit-designer/create/', { unit }, cityParams(citySlug))).data,
+  /**
+   * Accept a proposal → a DRAFT lesson plan (ai_assisted). The server only
+   * accepts a unit it proposed: `proposal_token` comes from the `proposal`
+   * event. A 401 is the caller's to handle (no anonymous retry, no redirect —
+   * the designer shows its own "session expired" state).
+   */
+  create: async (unit: DesignerUnit, proposalToken: string | null | undefined, citySlug?: string | null) =>
+    (
+      await api.post<DesignerCreateResponse>(
+        '/ai/unit-designer/create/',
+        { unit, proposal_token: proposalToken ?? '' },
+        { ...cityParams(citySlug), skipAnonymousRetry: true },
+      )
+    ).data,
 }
 
 export const quizGeneratorService = {
@@ -66,13 +77,34 @@ export const itemSummaryService = {
 }
 
 export const photoAssistService = {
-  propose: async (payload: PhotoProposalRequest, citySlug?: string | null) =>
-    (await api.post<PhotoProposalResponse>('/ai/assist/contribution-from-photo/', payload, cityParams(citySlug)))
-      .data,
+  /**
+   * `media` must be the caller's own uploads, not attached to a published
+   * item (400 otherwise). The quick flow owns the 401 UX (it parks the draft
+   * before sending the user to sign in), so no anonymous retry / redirect.
+   */
+  propose: async (payload: PhotoProposalRequest, citySlug?: string | null, signal?: AbortSignal) =>
+    (
+      await api.post<PhotoProposalResponse>('/ai/assist/contribution-from-photo/', payload, {
+        ...cityParams(citySlug),
+        signal,
+        skipAnonymousRetry: true,
+      })
+    ).data,
+}
+
+/** Early uploads the uploader abandons (photo removed, draft discarded). */
+export const mediaService = {
+  remove: async (id: string) => {
+    await api.delete(`/media/${id}/`, { skipAnonymousRetry: true })
+  },
 }
 
 export const aiJobService = {
+  /** Education authors only (teacher, curator of any city, staff) — 403 otherwise. */
   transcribe: async (media: string, language?: string) =>
     (await api.post<AiJob>('/ai/jobs/', { kind: 'transcribe', media, ...(language ? { language } : {}) })).data,
   get: async (id: string, signal?: AbortSignal) => (await api.get<AiJob>(`/ai/jobs/${id}/`, { signal })).data,
+  /** The caller's jobs for one media file, newest first. */
+  listForMedia: async (media: string, signal?: AbortSignal) =>
+    unwrapResults<AiJob>((await api.get('/ai/jobs/', { params: { media }, signal })).data),
 }

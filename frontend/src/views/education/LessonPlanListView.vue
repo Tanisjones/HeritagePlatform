@@ -8,6 +8,7 @@ import { useCityPath } from '@/composables/useCityPath'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { unwrapResults } from '@/utils/pagination'
 import { useConfirm, useToast } from '@/composables/useDialogs'
+import { useAIAvailability } from '@/services/aiAvailability'
 import type { LessonPlan, LessonPlanAdaptation, CurriculumStandard } from '@/types/heritage'
 import type { City } from '@/types/city'
 import AppButton from '@/components/common/AppButton.vue'
@@ -147,9 +148,13 @@ const statusClass: Record<string, string> = {
   archived: 'bg-gray-100 text-gray-500',
 }
 
+// The AI designer CTA only shows when the AI actually answers.
+const { isAvailable: aiAvailable, refresh: refreshAi } = useAIAvailability()
+
 onMounted(() => {
   load()
   loadStandards()
+  void refreshAi()
 })
 </script>
 
@@ -163,6 +168,7 @@ onMounted(() => {
       <div class="flex flex-wrap gap-2 justify-end">
         <!-- V3 Fase 2: start from the AI unit designer -->
         <RouterLink
+          v-if="aiAvailable"
           :to="{ name: 'unit-designer' }"
           class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
           data-testid="plans-designer-link"
@@ -210,6 +216,7 @@ onMounted(() => {
     >
       <div class="flex flex-wrap justify-center gap-2">
         <RouterLink
+          v-if="aiAvailable"
           :to="{ name: 'unit-designer' }"
           class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
         >
