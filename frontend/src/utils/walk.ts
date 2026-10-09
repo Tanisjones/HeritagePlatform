@@ -3,7 +3,7 @@
  * next stop, the arrival rule and battery-aware geolocation options.
  * Coordinates are GeoJSON `[lng, lat]` (utils/geo.ts).
  */
-import { haversineMeters, type LngLat } from '@/utils/geo'
+import { haversineMeters, parsePoint, type LngLat } from '@/utils/geo'
 import type { RouteStop } from '@/types/heritage'
 
 /** Auto-arrival radius around the next stop. */
@@ -16,10 +16,10 @@ export const WALK_METERS_PER_MINUTE = 75
 export type CompassPoint = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
 
 export function stopLngLat(stop: RouteStop | null | undefined): LngLat | null {
-  const c = stop?.heritage_item?.location?.coordinates
-  if (!c || c.length !== 2) return null
-  const [lng, lat] = c
-  return Number.isFinite(lng) && Number.isFinite(lat) ? [lng as number, lat as number] : null
+  // The routes API sends EWKT ("SRID=4326;POINT (lng lat)"); GeoJSON is
+  // accepted too. parsePoint handles both and returns [lat, lng].
+  const point = parsePoint(stop?.heritage_item?.location as Parameters<typeof parsePoint>[0])
+  return point ? [point[1], point[0]] : null
 }
 
 export function distanceMeters(from: LngLat | null, to: LngLat | null): number | null {

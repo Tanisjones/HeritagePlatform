@@ -6,6 +6,7 @@ import {
   isArrival,
   nextPendingStop,
   roundDistance,
+  stopLngLat,
   walkGeolocationOptions,
   walkingMinutes,
 } from '@/utils/walk'
@@ -39,6 +40,13 @@ const ROUTE: HeritageRoute = {
 } as HeritageRoute
 
 describe('walk helpers', () => {
+  it('reads stop locations as the API sends them (EWKT) and as GeoJSON', () => {
+    const stop = (location: unknown) => ({ heritage_item: { location } }) as never
+    expect(stopLngLat(stop('SRID=4326;POINT (-78.6502 -1.6738)'))).toEqual([-78.6502, -1.6738])
+    expect(stopLngLat(stop({ type: 'Point', coordinates: [-78.65, -1.67] }))).toEqual([-78.65, -1.67])
+    expect(stopLngLat(stop(null))).toBeNull()
+  })
+
   it('bearing and compass point', () => {
     expect(Math.round(bearingDegrees(ORIGIN, [ORIGIN[0], ORIGIN[1] + 0.01]))).toBe(0)
     expect(Math.round(bearingDegrees(ORIGIN, [ORIGIN[0] + 0.01, ORIGIN[1]]))).toBe(90)
