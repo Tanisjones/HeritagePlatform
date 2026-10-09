@@ -179,7 +179,7 @@ onMounted(load)
         class="bg-white border border-gray-200 rounded-lg p-4 space-y-3"
       >
         <div class="flex items-center gap-3">
-          <span class="text-sm text-gray-400">#{{ index + 1 }}</span>
+          <span class="text-sm text-gray-500">#{{ index + 1 }}</span>
           <select
             v-model="q.question_type"
             class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
@@ -215,7 +215,7 @@ onMounted(load)
               class="flex-grow px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
               :placeholder="t('quiz.optionPlaceholder')"
             />
-            <button type="button" class="text-gray-400 hover:text-red-600" @click="removeChoice(q, ci)">✕</button>
+            <button type="button" class="text-gray-500 hover:text-red-600" @click="removeChoice(q, ci)">✕</button>
           </div>
           <button type="button" class="text-sm text-primary-600 hover:underline" @click="addChoice(q)">
             + {{ t('quiz.addOption') }}

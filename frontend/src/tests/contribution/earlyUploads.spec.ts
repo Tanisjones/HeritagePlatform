@@ -46,7 +46,7 @@ vi.mock('@/services/api', () => ({
   setRequestCity: vi.fn(),
 }))
 vi.mock('@/services/aiAssistants', () => ({
-  mediaService: { remove: (id: string) => io.remove(id) },
+  mediaService: { remove: (id: string) => io.remove(id), update: async () => undefined },
   photoAssistService: { propose: (...a: unknown[]) => io.propose(...a) },
 }))
 vi.mock('@/services/aiAvailability', async () => {
@@ -87,6 +87,8 @@ const photo = (localId: string, mediaId?: string): CapturedMedia => ({
   mimeType: 'image/jpeg',
   size: 10,
   mediaId,
+  // Images need alternative text before they can be sent (WCAG 1.1.1).
+  altText: `Foto de prueba ${localId}`,
 })
 
 describe('early-upload bookkeeping helpers', () => {

@@ -5,7 +5,8 @@ import type { QuickContributionFields } from '@/types/contribution';
  * component feeds it the draft and renders the returned i18n keys, so the
  * rules are unit-tested without mounting anything.
  *
- *   capture → at least one file, OR the contributor chose "Solo texto"
+ *   capture → at least one file, OR the contributor chose "Solo texto";
+ *             every image has its alternative text
  *   where   → a valid point; a parish when the city has parishes
  *   what    → title, description, type and category (the API's required set)
  *   review  → all of the above
@@ -21,6 +22,8 @@ export interface QuickDraftState {
   recording?: boolean;
   /** Images still being downscaled. */
   processing?: boolean;
+  /** Images without (valid) alternative text — each needs one (WCAG 1.1.1). */
+  imagesWithoutAlt?: number;
   fields: Pick<QuickContributionFields, 'title' | 'description' | 'heritage_type' | 'heritage_category' | 'parish' | 'location'>;
   /** False for cities without parishes (admin-created): the select is hidden, not required. */
   parishesAvailable: boolean;
@@ -42,6 +45,7 @@ export function validateStep(step: QuickStep, state: QuickDraftState): string[] 
       if (state.recording) errors.push(`${P}.stillRecording`);
       else if (state.processing) errors.push(`${P}.stillProcessing`);
       else if (state.mediaCount === 0 && !state.textOnly) errors.push(`${P}.needCapture`);
+      if (state.imagesWithoutAlt) errors.push('a11y.altText.missing');
       break;
     case 'where':
       if (!validPoint(state.fields.location)) errors.push(`${P}.needLocation`);

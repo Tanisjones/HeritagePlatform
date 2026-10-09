@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import { useMapChrome } from '@/composables/useMapChrome'
+import { useI18n } from 'vue-i18n'
 
 /**
  * LocationPickerMap — a single-point map on raw Leaflet, replacing the three
@@ -29,6 +31,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ 'update:latlng': [value: [number, number]] }>()
+const { t } = useI18n()
 
 // Fix Leaflet's default marker icon under bundlers (the classic broken-image bug).
 const DefaultIcon = L.icon({
@@ -62,7 +65,7 @@ function init() {
     maxZoom: 19,
   }).addTo(map)
   const canDrag = props.draggable && !props.readonly
-  marker = L.marker(props.latlng, { icon: DefaultIcon, draggable: canDrag, autoPan: canDrag }).addTo(map)
+  marker = L.marker(props.latlng, { icon: DefaultIcon, draggable: canDrag, autoPan: canDrag, title: t('a11y.locationMarker'), alt: t('a11y.locationMarker') }).addTo(map)
   chrome.attach(map)
 
   if (canDrag) {

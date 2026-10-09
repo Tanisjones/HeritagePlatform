@@ -377,7 +377,7 @@ async function importBank() {
           />
           <button
             type="button"
-            class="min-w-[44px] min-h-[44px] text-gray-400 hover:text-red-600"
+            class="min-w-[44px] min-h-[44px] text-gray-500 hover:text-red-600"
             :aria-label="t('learning.questions.removeChoice', { n: ci + 1 })"
             @click="removeChoice(q, ci)"
           >✕</button>

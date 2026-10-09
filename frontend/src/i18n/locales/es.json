@@ -81,6 +81,134 @@
     "allCities": "Todas las ciudades",
     "cityTitle": "Ciudad"
   },
+  "a11y": {
+    "skipToContent": "Saltar al contenido",
+    "pageChanged": "Página cargada: {title}",
+    "results": "Resultados",
+    "searchItems": "Buscar elementos patrimoniales",
+    "searchRoutes": "Buscar rutas",
+    "sortBy": "Ordenar por",
+    "typeFilter": "Tipo de patrimonio",
+    "viewMode": "Forma de ver los resultados",
+    "contentKind": "Tipo de contenido",
+    "locationMarker": "Ubicación seleccionada",
+    "notificationsUnread": "Notificaciones: {n} sin leer",
+    "moveActivityUp": "Subir la actividad {n}",
+    "moveActivityDown": "Bajar la actividad {n}",
+    "altText": {
+      "label": "Texto alternativo",
+      "labelFor": "Texto alternativo de {subject}",
+      "photoN": "la foto {n}",
+      "placeholder": "p. ej. Fachada de piedra de la catedral con dos torres",
+      "hint": "Describe en una frase lo que se ve, para quien no puede ver la imagen. No repitas el título ni empieces con «foto de».",
+      "required": "Escribe el texto alternativo (al menos 3 caracteres).",
+      "missing": "Cada imagen necesita su texto alternativo antes de continuar.",
+      "preview": "Vista previa de la imagen {n}"
+    }
+  },
+  "privacy": {
+    "policyLink": "Política de privacidad",
+    "registerNotice": "Al crear una cuenta tratamos tus datos según nuestra",
+    "panel": {
+      "title": "Tus datos",
+      "intro": "Puedes descargar una copia de tus datos o eliminar tu cuenta cuando quieras. Más información en la"
+    },
+    "export": {
+      "title": "Descargar mis datos",
+      "description": "Un archivo JSON con tu cuenta, tu perfil y lo que has creado o registrado en la plataforma.",
+      "button": "Descargar mis datos",
+      "downloading": "Preparando la descarga…",
+      "done": "Descarga lista: {file}",
+      "error": "No se pudieron descargar tus datos. Inténtalo de nuevo."
+    },
+    "delete": {
+      "sectionTitle": "Eliminar mi cuenta",
+      "sectionDescription": "Borra tu cuenta y tus datos personales de forma definitiva.",
+      "open": "Eliminar mi cuenta…",
+      "title": "¿Eliminar tu cuenta?",
+      "intro": "Antes de confirmar, revisa qué se borra y qué se conserva.",
+      "deletedTitle": "Se elimina",
+      "keptTitle": "Se conserva",
+      "effects": {
+        "account": "Tu cuenta y tu perfil (nombre, correo, preferencias, logros).",
+        "research": "Tu participación en estudios: se retira y se borran tus datos de investigación.",
+        "groups": "Los grupos de aprendizaje que creaste, con sus tareas.",
+        "personal": "Tus notificaciones, tus intentos de cuestionarios y el historial de conversaciones con la IA.",
+        "drafts": "Tus preguntas, visualizaciones e historias privadas o en borrador, y los borradores guardados en este dispositivo.",
+        "contributions": "Las fichas de patrimonio y las unidades didácticas publicadas: son contenido público con licencia abierta (CC), así que se mantienen, pero ya no muestran tu nombre.",
+        "inquiry": "Las preguntas, visualizaciones e historias públicas: se mantienen bajo «Cuenta eliminada»."
+      },
+      "irreversible": "Esta acción no se puede deshacer.",
+      "password": "Tu contraseña",
+      "confirmLabel": "Escribe {word} para confirmar",
+      "confirmHint": "En mayúsculas, exactamente: {word}",
+      "submit": "Eliminar definitivamente",
+      "deleting": "Eliminando…",
+      "done": "Tu cuenta se ha eliminado. Gracias por haber participado.",
+      "errors": {
+        "passwordRequired": "Escribe tu contraseña.",
+        "wrongPassword": "La contraseña no es correcta.",
+        "confirmWord": "Escribe {word} para confirmar.",
+        "throttled": "Demasiados intentos. Prueba más tarde.",
+        "generic": "No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde."
+      }
+    },
+    "page": {
+      "title": "Política de privacidad",
+      "version": "Versión {version} · actualizada el {date}",
+      "controller": "Responsable del tratamiento: {name}.",
+      "toc": "Contenido",
+      "error": "No se pudo cargar la política de privacidad.",
+      "rightsHint": "Puedes ejercer tus derechos de acceso, portabilidad y supresión desde",
+      "rightsLink": "Tus datos (en tu perfil)"
+    }
+  },
+  "legal": {
+    "footerNav": "Información legal",
+    "privacy": "Privacidad",
+    "licensesLink": "Licencias",
+    "accessibilityLink": "Accesibilidad",
+    "contact": "Contacto",
+    "newWindow": "(se abre en una ventana nueva)",
+    "licenses": {
+      "title": "Licencias",
+      "intro": "Lo que se publica en la plataforma es patrimonio compartido: cada ficha, imagen o unidad indica bajo qué licencia se puede reutilizar.",
+      "contentTitle": "Contenido aportado",
+      "content": "Quien aporta un contenido elige su licencia. Las licencias Creative Commons permiten reutilizarlo citando la autoría; «Todos los derechos reservados» o una licencia sin especificar no permiten reutilizarlo sin permiso.",
+      "readLicense": "Leer la licencia",
+      "noReuse": "Reutilización solo con permiso",
+      "attributionTitle": "Cómo citar",
+      "attribution": "Cita el título, la autoría que aparece en la ficha («Atribución»), la plataforma y la licencia, con un enlace a la ficha original.",
+      "mapsTitle": "Mapas",
+      "maps": "Los mapas usan datos y teselas de"
+    },
+    "accessibility": {
+      "title": "Accesibilidad",
+      "intro": "Queremos que cualquier persona pueda explorar, aprender y aportar patrimonio, también con lector de pantalla, solo con teclado, con zoom o desde el móvil.",
+      "statusTitle": "Estado de cumplimiento",
+      "status": "La plataforma tiene como objetivo las Pautas de Accesibilidad para el Contenido Web (WCAG) 2.2, nivel AA. Es parcialmente conforme: las limitaciones conocidas se indican abajo.",
+      "measuresTitle": "Qué hemos hecho",
+      "measures": [
+        "Enlace «Saltar al contenido» y foco visible en todos los controles.",
+        "Al cambiar de página, el foco va al título y el lector de pantalla lo anuncia.",
+        "Controles de al menos 44 × 44 píxeles en la navegación y en los botones de icono.",
+        "Etiquetas en los formularios y mensajes de error asociados a cada campo.",
+        "Texto alternativo obligatorio al subir imágenes.",
+        "Se respeta la preferencia de reducir el movimiento.",
+        "Interfaz en español, inglés y catalán."
+      ],
+      "limitationsTitle": "Limitaciones conocidas",
+      "limitations": [
+        "Los mapas interactivos no son del todo utilizables con teclado o lector de pantalla; la misma información está en las listas.",
+        "Algunos gráficos de las historias con datos solo tienen como alternativa una tabla.",
+        "Los paquetes SCORM descargados y parte del contenido aportado por la comunidad pueden no cumplir todas las pautas.",
+        "Algunas pantallas de gestión (moderación, equipos de investigación) aún no se han revisado a fondo."
+      ],
+      "contactTitle": "¿Has encontrado una barrera?",
+      "contact": "Cuéntanos en qué página y qué problema; intentaremos resolverlo o darte la información en otro formato.",
+      "reviewed": "Última revisión: octubre de 2026."
+    }
+  },
   "home": {
     "hero": {
       "title": "Descubre el Patrimonio Cultural de {city}",

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 /**
  * TeacherResourcesView.vue  (route: /teach, guard: requiresTeacher)
  *
@@ -24,7 +25,7 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import AiBadge from '@/components/ai/AiBadge.vue';
 import { useI18n } from 'vue-i18n';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const { cityPath } = useCityPath();
 const cityStore = useCityStore();
@@ -108,7 +109,7 @@ const exportRoute = async (route: HeritageRoute) => {
 function formatDate(value?: string): string {
   if (!value) return '';
   const dt = new Date(value);
-  return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString();
+  return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString(intlLocale(locale.value));
 }
 
 onMounted(() => {
@@ -190,7 +191,7 @@ onMounted(() => {
             <span v-if="plan.grade_level">· {{ plan.grade_level }}</span>
             <span>· {{ plan.activities.length }} {{ t('lessonPlans.activitiesCount') }}</span>
           </div>
-          <p class="mt-2 text-xs text-gray-400">{{ t('teach.updated') }} {{ formatDate(plan.updated_at) }}</p>
+          <p class="mt-2 text-xs text-gray-500">{{ t('teach.updated') }} {{ formatDate(plan.updated_at) }}</p>
         </RouterLink>
       </div>
     </section>
@@ -216,11 +217,11 @@ onMounted(() => {
     </section>
 
     <section class="bg-white shadow-sm border border-gray-200 rounded-xl p-5 md:p-6 mb-6">
-      <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('teach.format') }}</label>
-      <select v-model="selectedFormat" class="rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
+      <label for="teach-format" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('teach.format') }}</label>
+      <select id="teach-format" v-model="selectedFormat" aria-describedby="teach-format-help" class="min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
         <option v-for="f in formats" :key="f.value" :value="f.value">{{ t(f.labelKey) }}</option>
       </select>
-      <p class="text-xs text-gray-500 mt-2">{{ t('teach.formatHelp') }}</p>
+      <p id="teach-format-help" class="text-xs text-gray-500 mt-2">{{ t('teach.formatHelp') }}</p>
     </section>
 
     <section>

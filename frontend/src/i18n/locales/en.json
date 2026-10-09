@@ -81,6 +81,134 @@
     "allCities": "All cities",
     "cityTitle": "City"
   },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "pageChanged": "Page loaded: {title}",
+    "results": "Results",
+    "searchItems": "Search heritage items",
+    "searchRoutes": "Search routes",
+    "sortBy": "Sort by",
+    "typeFilter": "Heritage type",
+    "viewMode": "How to show the results",
+    "contentKind": "Content type",
+    "locationMarker": "Selected location",
+    "notificationsUnread": "Notifications: {n} unread",
+    "moveActivityUp": "Move activity {n} up",
+    "moveActivityDown": "Move activity {n} down",
+    "altText": {
+      "label": "Alternative text",
+      "labelFor": "Alternative text for {subject}",
+      "photoN": "photo {n}",
+      "placeholder": "e.g. Stone façade of the cathedral with two towers",
+      "hint": "Describe in one sentence what can be seen, for people who cannot see the image. Don't repeat the title or start with “photo of”.",
+      "required": "Write the alternative text (at least 3 characters).",
+      "missing": "Every image needs its alternative text before you continue.",
+      "preview": "Preview of image {n}"
+    }
+  },
+  "privacy": {
+    "policyLink": "Privacy policy",
+    "registerNotice": "When you create an account we process your data as described in our",
+    "panel": {
+      "title": "Your data",
+      "intro": "You can download a copy of your data or delete your account at any time. More information in the"
+    },
+    "export": {
+      "title": "Download my data",
+      "description": "A JSON file with your account, your profile and what you have created or recorded on the platform.",
+      "button": "Download my data",
+      "downloading": "Preparing the download…",
+      "done": "Download ready: {file}",
+      "error": "Your data could not be downloaded. Please try again."
+    },
+    "delete": {
+      "sectionTitle": "Delete my account",
+      "sectionDescription": "Permanently erase your account and your personal data.",
+      "open": "Delete my account…",
+      "title": "Delete your account?",
+      "intro": "Before confirming, check what is erased and what is kept.",
+      "deletedTitle": "Erased",
+      "keptTitle": "Kept",
+      "effects": {
+        "account": "Your account and profile (name, email, preferences, achievements).",
+        "research": "Your participation in studies: it is withdrawn and your research data erased.",
+        "groups": "The learning groups you created, with their assignments.",
+        "personal": "Your notifications, quiz attempts and AI conversation history.",
+        "drafts": "Your private or draft questions, visualizations and stories, and the drafts saved on this device.",
+        "contributions": "Published heritage items and teaching units: they are public, openly licensed (CC) content, so they stay, but no longer show your name.",
+        "inquiry": "Public questions, visualizations and stories: they stay under “Deleted account”."
+      },
+      "irreversible": "This cannot be undone.",
+      "password": "Your password",
+      "confirmLabel": "Type {word} to confirm",
+      "confirmHint": "In capitals, exactly: {word}",
+      "submit": "Delete permanently",
+      "deleting": "Deleting…",
+      "done": "Your account has been deleted. Thank you for taking part.",
+      "errors": {
+        "passwordRequired": "Enter your password.",
+        "wrongPassword": "The password is not correct.",
+        "confirmWord": "Type {word} to confirm.",
+        "throttled": "Too many attempts. Please try again later.",
+        "generic": "The account could not be deleted. Please try again later."
+      }
+    },
+    "page": {
+      "title": "Privacy policy",
+      "version": "Version {version} · updated {date}",
+      "controller": "Data controller: {name}.",
+      "toc": "Contents",
+      "error": "The privacy policy could not be loaded.",
+      "rightsHint": "You can exercise your rights of access, portability and erasure from",
+      "rightsLink": "Your data (in your profile)"
+    }
+  },
+  "legal": {
+    "footerNav": "Legal information",
+    "privacy": "Privacy",
+    "licensesLink": "Licences",
+    "accessibilityLink": "Accessibility",
+    "contact": "Contact",
+    "newWindow": "(opens in a new window)",
+    "licenses": {
+      "title": "Licences",
+      "intro": "What is published on the platform is shared heritage: every item, image or unit states the licence under which it can be reused.",
+      "contentTitle": "Contributed content",
+      "content": "Whoever contributes content chooses its licence. Creative Commons licences allow reuse with credit; “All rights reserved” or an unspecified licence do not allow reuse without permission.",
+      "readLicense": "Read the licence",
+      "noReuse": "Reuse only with permission",
+      "attributionTitle": "How to credit",
+      "attribution": "Cite the title, the credit shown on the item (“Attribution”), the platform and the licence, with a link to the original item.",
+      "mapsTitle": "Maps",
+      "maps": "The maps use data and tiles from"
+    },
+    "accessibility": {
+      "title": "Accessibility",
+      "intro": "We want everyone to be able to explore, learn about and contribute heritage, including with a screen reader, keyboard only, zoom or on a phone.",
+      "statusTitle": "Compliance status",
+      "status": "The platform targets the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. It is partially conformant: known limitations are listed below.",
+      "measuresTitle": "What we have done",
+      "measures": [
+        "A “Skip to content” link and visible focus on every control.",
+        "When the page changes, focus moves to its title and screen readers announce it.",
+        "Controls of at least 44 × 44 pixels in the navigation and icon buttons.",
+        "Labelled form fields, with error messages tied to each field.",
+        "Alternative text is required when uploading images.",
+        "The “reduce motion” preference is respected.",
+        "Interface in Spanish, English and Catalan."
+      ],
+      "limitationsTitle": "Known limitations",
+      "limitations": [
+        "Interactive maps are not fully usable with a keyboard or screen reader; the same information is in the lists.",
+        "Some charts in data stories only have a table as their alternative.",
+        "Downloaded SCORM packages and some community-contributed content may not meet every guideline.",
+        "Some management screens (moderation, research teams) have not been fully reviewed yet."
+      ],
+      "contactTitle": "Found a barrier?",
+      "contact": "Tell us which page and what the problem is; we will try to fix it or give you the information in another format.",
+      "reviewed": "Last reviewed: October 2026."
+    }
+  },
   "home": {
     "hero": {
       "title": "Discover the Cultural Heritage of {city}",

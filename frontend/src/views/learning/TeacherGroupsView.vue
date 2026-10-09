@@ -318,7 +318,7 @@ onMounted(() => {
         </div>
 
         <div class="mt-3 flex flex-wrap gap-2">
-          <AppButton size="sm" variant="ghost" class="min-h-[44px]" :aria-expanded="!!expanded[group.id]" @click="toggleMembers(group)">
+          <AppButton size="sm" variant="ghost" class="min-h-[44px]" :aria-expanded="!!expanded[group.id]" :aria-controls="`group-members-${group.id}`" @click="toggleMembers(group)">
             {{ expanded[group.id] ? t('learning.groups.hideMembers') : t('learning.groups.showMembers') }}
           </AppButton>
           <AppButton size="sm" variant="ghost" class="min-h-[44px]" :loading="busyId === group.id" @click="toggleOpen(group)">
@@ -335,7 +335,7 @@ onMounted(() => {
           </AppButton>
         </div>
 
-        <div v-if="expanded[group.id]" class="mt-3">
+        <div v-if="expanded[group.id]" :id="`group-members-${group.id}`" class="mt-3">
           <div v-if="members[group.id] === 'loading'" class="py-3"><BaseSpinner class="h-5 w-5 text-primary-600" /></div>
           <p v-else-if="members[group.id] === 'error'" class="text-sm text-red-600">{{ t('common.errorGeneric') }}</p>
           <template v-else-if="Array.isArray(members[group.id])">

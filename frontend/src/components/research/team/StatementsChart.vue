@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fillDailySeries } from '@/utils/researchForms'
@@ -20,7 +21,7 @@ const barW = W / 30
 
 function label(day: string) {
   try {
-    return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale.value === 'en' ? 'en-GB' : 'es-ES', {
+    return new Date(`${day}T00:00:00Z`).toLocaleDateString(intlLocale(locale.value), {
       day: 'numeric', month: 'short', timeZone: 'UTC',
     })
   } catch {

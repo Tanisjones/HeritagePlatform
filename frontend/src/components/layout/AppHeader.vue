@@ -9,6 +9,8 @@ import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import NavIcon from './NavIcon.vue'
 import { useNav } from './useNav'
 import { useI18n } from 'vue-i18n'
+import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@/i18n/locale'
+import { chooseLocale } from '@/i18n'
 
 /**
  * App header. Every link comes from navItems.ts (via useNav), shared with the
@@ -26,7 +28,7 @@ const cityStore = useCityStore()
 const route = useRoute()
 const { t, locale } = useI18n()
 const { noCityContext, primary, accountGroups, overflow, isActive } = useNav()
-const LOCALES = ['es', 'en'] as const
+const LOCALES = SUPPORTED_LOCALES
 
 const onCityChange = (event: Event) => {
   const slug = (event.target as HTMLSelectElement).value
@@ -100,7 +102,7 @@ onUnmounted(() => {
   <header class="bg-white shadow-md relative z-50 pt-[env(safe-area-inset-top)]">
     <nav class="container mx-auto px-4 h-14 md:h-16 flex items-center justify-between gap-3">
       <!-- Logo -->
-      <RouterLink to="/" class="flex items-center gap-2 min-w-0 shrink">
+      <RouterLink to="/" class="flex items-center gap-2 min-w-0 min-h-11 shrink rounded-lg">
         <!-- C3: the active city's logo, when it has one -->
         <img
           v-if="!noCityContext && cityStore.activeCity?.logo"
@@ -122,7 +124,7 @@ onUnmounted(() => {
           <RouterLink
             v-if="link.action"
             :to="link.to"
-            class="ml-1 inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
+            class="ml-1 inline-flex items-center gap-1 px-3 py-2 min-h-11 rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
             :aria-current="isActive(link) ? 'page' : undefined"
           >
             <NavIcon :name="link.icon" class="h-4 w-4" />
@@ -131,10 +133,10 @@ onUnmounted(() => {
           <RouterLink
             v-else
             :to="link.to"
-            class="px-2 lg:px-3 py-2 rounded-lg transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
+            class="items-center min-h-11 px-2 lg:px-3 py-2 rounded-lg transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
             :class="[
               isActive(link) ? 'text-primary-700 bg-primary-50' : 'text-gray-700 hover:text-primary-600',
-              link.tabBar ? '' : 'hidden lg:inline-flex',
+              link.tabBar ? 'inline-flex' : 'hidden lg:inline-flex',
             ]"
             :aria-current="isActive(link) ? 'page' : undefined"
           >
@@ -161,11 +163,12 @@ onUnmounted(() => {
 
         <!-- Desktop (lg+): language; below lg it lives in the "more" menu -->
         <select
-          v-model="locale"
+          :value="locale"
           :aria-label="t('common.language')"
-          class="hidden lg:block bg-transparent border-none text-gray-700 font-medium focus:ring-2 focus:ring-primary-500 rounded-lg cursor-pointer py-1 pl-2 pr-7"
+          @change="chooseLocale(($event.target as HTMLSelectElement).value)"
+          class="hidden lg:block min-h-11 bg-transparent border-none text-gray-700 font-medium focus:ring-2 focus:ring-primary-500 rounded-lg cursor-pointer py-1 pl-2 pr-7"
         >
-          <option v-for="code in LOCALES" :key="code" :value="code">{{ code.toUpperCase() }}</option>
+          <option v-for="code in LOCALES" :key="code" :value="code" :lang="code" :title="LOCALE_NAMES[code]">{{ code.toUpperCase() }}</option>
         </select>
 
         <NotificationBell v-if="authStore.isAuthenticated" />
@@ -175,9 +178,8 @@ onUnmounted(() => {
           <button
             id="user-menu-button"
             type="button"
-            class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            class="flex items-center gap-2 px-3 py-2 min-h-11 rounded-lg hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             :aria-expanded="userDropdownOpen ? 'true' : 'false'"
-            aria-haspopup="menu"
             aria-controls="user-menu-dropdown"
             @click="userDropdownOpen = !userDropdownOpen"
           >
@@ -191,7 +193,6 @@ onUnmounted(() => {
           <div
             v-if="userDropdownOpen"
             id="user-menu-dropdown"
-            role="menu"
             class="absolute right-0 mt-2 w-60 bg-white rounded-lg shadow-lg py-1 border border-gray-100 z-50"
           >
             <template v-for="(group, gi) in accountGroups" :key="gi">
@@ -200,8 +201,7 @@ onUnmounted(() => {
                 v-for="link in group"
                 :key="link.id"
                 :to="link.to"
-                role="menuitem"
-                class="flex items-center gap-3 px-4 py-2 text-sm hover:bg-gray-50 hover:text-primary-600"
+                class="flex items-center gap-3 px-4 py-2 min-h-11 text-sm hover:bg-gray-50 hover:text-primary-600"
                 :class="isActive(link) ? 'text-primary-700 font-semibold' : 'text-gray-700'"
                 :aria-current="isActive(link) ? 'page' : undefined"
               >
@@ -212,8 +212,7 @@ onUnmounted(() => {
             <div class="border-t border-gray-100 my-1" role="separator"></div>
             <button
               type="button"
-              role="menuitem"
-              class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-red-50 hover:text-red-600"
+              class="block w-full text-left px-4 py-2 min-h-11 text-sm text-gray-700 hover:bg-red-50 hover:text-red-600"
               @click="logout"
             >
               {{ t('nav.logout') }}
@@ -223,13 +222,13 @@ onUnmounted(() => {
         <template v-else>
           <RouterLink
             to="/login"
-            class="hidden md:inline-flex px-3 py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium whitespace-nowrap"
+            class="hidden md:inline-flex items-center min-h-11 px-3 py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium whitespace-nowrap"
           >
             {{ t('nav.login') }}
           </RouterLink>
           <RouterLink
             to="/register"
-            class="hidden xl:inline-flex px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium whitespace-nowrap"
+            class="hidden xl:inline-flex items-center min-h-11 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium whitespace-nowrap"
           >
             {{ t('nav.signup') }}
           </RouterLink>
@@ -279,7 +278,9 @@ onUnmounted(() => {
                   class="min-h-11 min-w-11 px-3 rounded-lg border font-semibold uppercase"
                   :class="locale === code ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200 text-gray-600'"
                   :aria-pressed="locale === code ? 'true' : 'false'"
-                  @click="locale = code"
+                  :aria-label="LOCALE_NAMES[code]"
+                  :lang="code"
+                  @click="chooseLocale(code)"
                 >
                   {{ code }}
                 </button>

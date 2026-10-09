@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollBehaviorPreference } from '@/utils/a11y'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -69,7 +70,7 @@ async function submit() {
   errors.value = validateAnswers(items.value, answers)
   const firstInvalid = items.value.find((item) => errors.value[item.code])
   if (firstInvalid) {
-    document.getElementById(`q-${firstInvalid.code}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    document.getElementById(`q-${firstInvalid.code}`)?.scrollIntoView?.({ behavior: scrollBehaviorPreference(), block: 'center' })
     return
   }
   submitting.value = true

@@ -428,7 +428,7 @@ const filterLabel = (k: string) => (te(`inquiry.filters.${k}`) ? t(`inquiry.filt
           <div v-for="i in range[1]" :key="i">
             <label :for="`${uid}-dim-${i}`" class="block text-xs text-gray-600 mb-0.5">
               {{ i === 1 ? t('inquiry.builder.dimFirst') : t('inquiry.builder.dimSecond') }}
-              <span v-if="i > range[0]" class="text-gray-400">({{ t('inquiry.builder.optional') }})</span>
+              <span v-if="i > range[0]" class="text-gray-500">({{ t('inquiry.builder.optional') }})</span>
             </label>
             <select
               :id="`${uid}-dim-${i}`"

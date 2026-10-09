@@ -27,7 +27,7 @@ defineProps<{
       <div class="flex-1">
         <RouterLink
           :to="{ name: 'heritage-detail', params: { id: stop.heritage_item.id } }"
-          class="text-gray-900 font-medium hover:text-primary-700"
+          class="inline-flex items-center min-h-11 text-gray-900 font-medium underline decoration-gray-300 underline-offset-2 hover:text-primary-700"
         >
           {{ stop.heritage_item.title }}
         </RouterLink>

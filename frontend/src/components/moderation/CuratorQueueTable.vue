@@ -184,14 +184,17 @@ const isMine = (item: CuratorQueueItem) =>
             <input
               v-if="isDecidable(item)"
               type="checkbox"
-              class="rounded border-gray-300"
+              class="h-5 w-5 rounded border-gray-300"
+              :aria-label="t('curatorQueue.bulk.selectItem', { title: item.title })"
               :checked="selectedSet.has(item.id)"
               @change="toggleRow(item.id)"
             />
           </td>
           <td class="px-4 py-3">
             <div class="font-medium text-gray-900 flex items-center gap-2">
-              <span>{{ item.title }}</span>
+              <!-- The whole row is clickable for pointers; this button is the
+                   keyboard/screen-reader way in (rows are not focusable). -->
+              <button type="button" class="text-left hover:underline focus-visible:underline" @click.stop="emit('select', item.id)">{{ item.title }}</button>
               <!-- C1: which city the item belongs to, when the queue is unscoped -->
               <span
                 v-if="cityStore.isAllCities && item.city"
@@ -222,7 +225,7 @@ const isMine = (item: CuratorQueueItem) =>
             >
               {{ t('curatorQueue.table.assignToMe') }}
             </button>
-            <span v-else class="text-xs text-gray-400">—</span>
+            <span v-else class="text-xs text-gray-500">—</span>
           </td>
           <td class="px-4 py-3 text-sm text-gray-700">{{ item.flags_open ?? 0 }}</td>
           <td class="px-4 py-3 text-sm text-gray-700">{{ item.total_score ?? '—' }}</td>

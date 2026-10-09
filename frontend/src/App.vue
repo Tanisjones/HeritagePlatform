@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppHeader from './components/layout/AppHeader.vue'
 import AppFooter from './components/layout/AppFooter.vue'
@@ -12,11 +12,21 @@ import { useCityStore } from '@/stores/city'
 import { ALL_SEGMENT } from '@/router/cityContext'
 import { applyCityTheme } from '@/utils/cityTheme'
 import { EMBED_ROUTE_NAME, isEmbedPath, isFramed } from '@/utils/framing'
+import { MAIN_ID, skipToMain } from '@/utils/a11y'
+import { useRouteAnnouncer } from '@/composables/useRouteAnnouncer'
+import { applyCityLanguage } from '@/i18n'
 
 const authStore = useAuthStore()
 const cityStore = useCityStore()
 const route = useRoute()
+const router = useRouter()
 const { locale, t } = useI18n()
+
+// Page title + focus + announcement after every navigation (WCAG 2.4.2/2.4.3).
+const { announcement } = useRouteAnnouncer(router, {
+  brand: () => t('common.brand'),
+  message: (title) => t('a11y.pageChanged', { title }),
+})
 
 const currentPath = () => (typeof window !== 'undefined' ? window.location.pathname : '')
 
@@ -72,9 +82,20 @@ const themeCity = computed(() => {
 
 watch(themeCity, (city) => applyCityTheme(city), { immediate: true })
 
+// F9 — the city's own language becomes the UI language unless the user chose
+// one (i18n/locale.ts documents the order). Only for a concrete city page or
+// an account page with a chosen city, never the gateway or the 'all' mode.
+watch(
+  () => themeCity.value?.default_language,
+  (language) => {
+    if (!quiet()) applyCityLanguage(language)
+  },
+  { immediate: true }
+)
+
 // Mobile bottom tab bar: on everywhere except routes that opt out
 // (meta.hideTabBar — e.g. the projector-style classroom view). The <html>
-// class feeds --hp-tabbar-space (style.css), which pads <main> and lifts
+// class feeds --hp-tabbar-space (style.css), which pads the app shell and lifts
 // toasts so nothing hides behind the bar.
 const showTabBar = computed(
   () => !bare.value && !framedBlocked.value && !route.matched.some((record) => record.meta.hideTabBar)
@@ -90,18 +111,21 @@ watch(
   <main v-if="framedBlocked" class="flex min-h-dvh items-center justify-center bg-white p-4" data-testid="framed-blocked">
     <a :href="platformHref" target="_top" class="text-primary-700 underline font-semibold">{{ t('embed.openPlatform') }}</a>
   </main>
-  <main v-else-if="bare" class="min-w-0">
+  <main v-else-if="bare" :id="MAIN_ID" tabindex="-1" class="min-w-0">
     <RouterView />
   </main>
-  <div v-else class="flex flex-col min-h-dvh">
+  <div v-else class="flex flex-col min-h-dvh pb-[var(--hp-tabbar-space)]">
+    <a :href="`#${MAIN_ID}`" class="hp-skip-link" data-testid="skip-link" @click="skipToMain($event)">{{ t('a11y.skipToContent') }}</a>
     <AppHeader />
     <OfflineBanner />
-    <main class="flex-grow min-w-0 pb-[var(--hp-tabbar-space)]">
+    <main :id="MAIN_ID" tabindex="-1" class="flex-grow min-w-0">
       <RouterView />
     </main>
     <AppFooter />
     <BottomTabBar v-if="showTabBar" />
     <AppDialogHost />
+    <!-- Route changes (useRouteAnnouncer): one polite region for the whole app. -->
+    <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="route-announcer">{{ announcement }}</p>
   </div>
 </template>
 

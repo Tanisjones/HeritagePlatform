@@ -249,6 +249,23 @@ const router = createRouter({
     // Legacy unprefixed content URLs → the persisted city context (old
     // bookmarks and any stray hardcoded pushes keep working).
     ...makeLegacyRedirects(legacyPathsFrom(cityChildren)),
+    // ── V3 Fase 4: legal pages (top-level; the backend reserves these slugs) ──
+    {
+      path: '/privacidad',
+      name: 'privacy',
+      component: () => import('../views/legal/PrivacyPolicyView.vue'),
+    },
+    {
+      path: '/accesibilidad',
+      name: 'accessibility',
+      component: () => import('../views/legal/AccessibilityView.vue'),
+    },
+    {
+      path: '/licencias',
+      name: 'licenses',
+      component: () => import('../views/legal/LicensesView.vue'),
+    },
+    // ── /V3 Fase 4 legal ──
     {
       path: '/login',
       name: 'login',

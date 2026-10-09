@@ -10,6 +10,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'

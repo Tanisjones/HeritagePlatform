@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollBehaviorPreference } from '@/utils/a11y'
 /**
  * UnitDesignerView.vue  (route: /teach/disenar, guard: requiresTeacher)
  *
@@ -97,7 +98,7 @@ async function requestChanges() {
   changesMode.value = true
   await nextTick()
   composerEl.value?.focus()
-  composerEl.value?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  composerEl.value?.scrollIntoView?.({ block: 'center', behavior: scrollBehaviorPreference() })
 }
 
 // Keep the newest turn in view while it streams.

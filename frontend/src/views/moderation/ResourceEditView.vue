@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AltTextField from '@/components/common/AltTextField.vue'
+import { isAltTextValid, normalizeAltText } from '@/utils/altText'
+import { mediaService } from '@/services/aiAssistants'
 import { ref, onMounted, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { resourceService } from '@/services/api'; // Ensure this matches existing exports
@@ -50,6 +53,10 @@ const form = reactive({
 const formLocation = ref(cityDefaultLatLng());
 const zoom = ref(13);
 const main_image_url = ref<string | null>(null);
+// WCAG 1.1.1 — the main image's alternative text (required before saving a new image).
+const mainImageAlt = ref('');
+const savedMainImageAlt = ref('');
+const altTouched = ref(false);
 
 // Data sources
 const parishes = ref<any[]>([]);
@@ -89,6 +96,8 @@ const fetchData = async () => {
        // Since DetailSerializer returns object
        form.main_image = item.main_image.id;
        main_image_url.value = item.main_image.file;
+       mainImageAlt.value = item.main_image.alt_text || '';
+       savedMainImageAlt.value = mainImageAlt.value;
     }
 
     if (item.location && item.location.coordinates) {
@@ -133,7 +142,8 @@ const handleImageUpload = async (event: Event) => {
 
   // Upload via the shared uploader (manages the `uploadingImage` flag).
   try {
-     form.main_image = await uploadFile(file, 'image');
+     form.main_image = await uploadFile(file, 'image', isAltTextValid(mainImageAlt.value) ? { altText: normalizeAltText(mainImageAlt.value) } : undefined);
+     savedMainImageAlt.value = isAltTextValid(mainImageAlt.value) ? normalizeAltText(mainImageAlt.value) : '';
   } catch (err) {
      console.error('Upload failed', err);
      toast.error(t('common.errorUploading'));
@@ -146,6 +156,16 @@ const save = async () => {
     if (uploadingImage.value) {
        toast.info(t('common.waitUpload'));
        return;
+    }
+    if (form.main_image && !isAltTextValid(mainImageAlt.value)) {
+       altTouched.value = true;
+       toast.error(t('a11y.altText.missing'));
+       return;
+    }
+    const alt = normalizeAltText(mainImageAlt.value);
+    if (form.main_image && alt !== savedMainImageAlt.value) {
+       await mediaService.update(String(form.main_image), { alt_text: alt });
+       savedMainImageAlt.value = alt;
     }
     // Clean payload
     const payload = { ...form };
@@ -182,7 +202,7 @@ onMounted(fetchData);
     <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
       <h1 class="text-xl font-bold text-gray-800">{{ t('moderation.resources.editTitle') }}</h1>
       <button @click="cancel" class="text-gray-500 hover:text-gray-700">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
@@ -212,13 +232,14 @@ onMounted(fetchData);
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('common.mainImage') }}</label>
             <div class="flex items-center space-x-6">
                 <div v-if="main_image_url" class="relative h-32 w-32 rounded-lg overflow-hidden bg-gray-100 border border-gray-200 shadow-sm flex-shrink-0">
-                    <img :src="main_image_url" class="h-full w-full object-cover" />
+                    <img :src="main_image_url" :alt="mainImageAlt.trim() || t('a11y.altText.preview', { n: 1 })" class="h-full w-full object-cover" />
                 </div>
                 <div class="flex-1">
-                    <input type="file" accept="image/*" @change="handleImageUpload" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100" />
-                    <p class="mt-1 text-xs text-gray-500" v-if="uploadingImage">{{ t('common.loading') }}</p>
+                    <input type="file" accept="image/*" :aria-label="t('common.mainImage')" @change="handleImageUpload" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100" />
+                    <p class="mt-1 text-xs text-gray-500" v-if="uploadingImage" role="status">{{ t('common.loading') }}</p>
                 </div>
             </div>
+            <AltTextField v-if="main_image_url" v-model="mainImageAlt" v-model:touched="altTouched" class="mt-3" />
         </div>
 
         <div>

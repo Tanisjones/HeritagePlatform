@@ -89,7 +89,7 @@ onMounted(load)
     <template v-else>
       <!-- header -->
       <header class="mb-6">
-        <button class="text-sm text-primary-600 hover:underline mb-2" @click="router.back()">
+        <button type="button" class="inline-flex items-center min-h-11 text-sm text-primary-700 hover:underline mb-2" @click="router.back()">
           ← {{ t('common.back') }}
         </button>
         <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -170,13 +170,13 @@ onMounted(load)
               <span class="flex-shrink-0 w-7 h-7 rounded-full bg-primary-600 text-white text-sm flex items-center justify-center">{{ index + 1 }}</span>
               <h3 class="font-semibold text-gray-900">{{ a.title }}</h3>
               <span class="px-2 py-0.5 rounded-full bg-secondary-100 text-secondary-800 text-xs">{{ t(`lessonPlans.activityTypes.${a.activity_type}`) }}</span>
-              <span v-if="a.duration_minutes" class="ml-auto text-xs text-gray-400">{{ a.duration_minutes }} {{ t('lessonPlans.fields.minutes') }}</span>
+              <span v-if="a.duration_minutes" class="ml-auto text-xs text-gray-500">{{ a.duration_minutes }} {{ t('lessonPlans.fields.minutes') }}</span>
             </div>
             <!-- instructions are sanitized server-side (nh3); safe to render as HTML -->
             <div v-if="a.instructions" class="prose prose-sm max-w-none text-gray-700" v-html="a.instructions"></div>
             <div v-if="activityLink(a)" class="mt-3">
-              <RouterLink :to="activityLink(a)!.to" class="inline-flex items-center gap-1 text-sm text-primary-600 hover:underline">
-                🔗 {{ activityLink(a)!.label }}
+              <RouterLink :to="activityLink(a)!.to" class="inline-flex items-center gap-1 min-h-11 text-sm text-primary-700 hover:underline">
+                <span aria-hidden="true">🔗</span> {{ activityLink(a)!.label }}
               </RouterLink>
             </div>
             <!-- A.5: a bound quiz surfaces on the sheet (questions live in the LOM layer) -->

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollBehaviorPreference } from '@/utils/a11y'
 /**
  * ContributionForm.vue
  * 
@@ -28,6 +29,9 @@ import { classifyLiveSubmitError, newClientUuid } from '@/services/contributionS
 import { LOM_RESOURCE_TYPES, LOM_DIFFICULTIES, LOM_CONTEXTS } from '@/constants/lomVocab';
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
+import AltTextField from '@/components/common/AltTextField.vue';
+import { isAltTextValid, normalizeAltText } from '@/utils/altText';
+import { mediaService } from '@/services/aiAssistants';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
 import ContributionEducationStep, { type EducationalDraft } from '@/components/contribution/ContributionEducationStep.vue';
 import { QuillEditor } from '@vueup/vue-quill'
@@ -350,6 +354,12 @@ const stagedSignature = (): string => {
 };
 
 const uploadedSignature = ref('');
+// WCAG 1.1.1 — the staged image's alternative text (required to continue) and
+// the value the server already has for the uploaded file.
+const imageAltText = ref('');
+const uploadedAltText = ref('');
+const altTouched = ref(false);
+const altMissing = computed(() => resourceType.value === 'image' && !!files.images[0] && !isAltTextValid(imageAltText.value));
 
 /**
  * Upload the staged resource (file or narrative text) unless it's already up.
@@ -359,6 +369,26 @@ const uploadedSignature = ref('');
  */
 const ensureResourceUploaded = async (required = true): Promise<boolean> => {
   const signature = stagedSignature();
+
+  if (required && signature && altMissing.value) {
+    altTouched.value = true;
+    step1Error.value = t('a11y.altText.missing');
+    return false;
+  }
+  const altText = resourceType.value === 'image' ? normalizeAltText(imageAltText.value) : '';
+  if (signature && signature === uploadedSignature.value && altText && altText !== uploadedAltText.value) {
+    // Same file, alt text written/edited after it went up: patch it.
+    const id = contribution.images?.[0];
+    if (id) {
+      try {
+        await mediaService.update(String(id), { alt_text: altText });
+        uploadedAltText.value = altText;
+      } catch {
+        step1Error.value = t('contribution.step1.errors.uploadFailed');
+        return false;
+      }
+    }
+  }
 
   if (!signature) {
     if (!required) return true;
@@ -380,7 +410,8 @@ const ensureResourceUploaded = async (required = true): Promise<boolean> => {
       contribution.video = [];
     } else {
       const file = stagedFile()!;
-      const id = await uploadOneFile(file, resourceType.value);
+      const id = await uploadOneFile(file, resourceType.value, altText ? { altText } : undefined);
+      uploadedAltText.value = altText;
       contribution.images = resourceType.value === 'image' ? [id] : [];
       contribution.audio = resourceType.value === 'audio' ? [id] : [];
       contribution.video = resourceType.value === 'video' ? [id] : [];
@@ -442,6 +473,9 @@ const clearAllMedia = () => {
   contribution.video = [];
   contribution.documents = [];
   uploadedSignature.value = '';
+  imageAltText.value = '';
+  uploadedAltText.value = '';
+  altTouched.value = false;
 };
 
 const setResourceType = (nextType: ContributionResourceType) => {
@@ -551,7 +585,7 @@ const submitContribution = async () => {
     if (compactMode.value) {
       const ok = await ensureResourceUploaded();
       if (!ok) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
         return;
       }
     }
@@ -562,7 +596,7 @@ const submitContribution = async () => {
     sessionExpired.value = false;
     draftSaved.value = false;
     submittedSuccess.value = true;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
   } catch (error) {
     console.error('Error submitting contribution:', error);
 
@@ -592,7 +626,7 @@ const submitContribution = async () => {
         sessionExpired.value = expired;
         draftSaved.value = false;
         submittedSuccess.value = true;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
         return;
       } catch (queueError) {
         console.error('Could not store the contribution on this device:', queueError);
@@ -614,14 +648,14 @@ const saveDraft = async () => {
   try {
     const ok = await ensureResourceUploaded(false);
     if (!ok) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
       return;
     }
     await api.post('/contributions/', { ...buildPayload(), save_as_draft: true });
     draftSaved.value = true;
     queuedOffline.value = false;
     submittedSuccess.value = true;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
   } catch (error) {
     console.error('Error saving draft:', error);
     toast.error(t('contribution.actions.draftError'));
@@ -849,10 +883,10 @@ const compactValid = computed(() =>
         :class="sessionExpired ? 'bg-amber-100' : 'bg-green-100'"
         aria-hidden="true"
       >
-        <svg v-if="sessionExpired" class="h-10 w-10 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <svg v-if="sessionExpired" class="h-10 w-10 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
         </svg>
-        <svg v-else class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <svg v-else class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
         </svg>
       </div>
@@ -1040,7 +1074,7 @@ const compactValid = computed(() =>
             </div>
 	          </div>
 
-          <div v-if="step1Error" class="rounded-md bg-red-50 p-4 text-sm text-red-700">
+          <div v-if="step1Error" class="rounded-md bg-red-50 p-4 text-sm text-red-700" role="alert">
             {{ step1Error }}
           </div>
 
@@ -1049,7 +1083,7 @@ const compactValid = computed(() =>
             <div class="flex items-center justify-center w-full">
               <label
                 for="images"
-                class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100"
+                class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 focus-within:ring-4 focus-within:ring-primary-300"
               >
                 <div class="flex flex-col items-center justify-center pt-5 pb-6">
                   <svg class="w-8 h-8 mb-4 text-gray-500" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16">
@@ -1057,15 +1091,17 @@ const compactValid = computed(() =>
                   </svg>
                   <p class="text-sm text-gray-500"><span class="font-semibold">{{ t('contribution.step1.clickToUpload') }}</span></p>
                 </div>
-	                <input id="images" type="file" class="hidden" accept="image/*" @change="handleFileUpload" />
+	                <!-- sr-only (not display:none): the input stays keyboard-focusable; the label shows its focus. -->
+	                <input id="images" type="file" class="sr-only" accept="image/*" @change="handleFileUpload" />
 	              </label>
 	            </div>
             <p class="text-xs text-gray-500 mt-1">{{ t('contribution.step1.hints.image', { max: MAX_UPLOAD_MB }) }}</p>
 
-            <div v-if="imagePreviews.length" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+            <div v-if="imagePreviews.length" class="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-4 mt-4 items-start">
               <div class="relative group aspect-square bg-gray-100 rounded-lg overflow-hidden">
-                <img :src="imagePreviews[0]" class="w-full h-full object-cover" />
+                <img :src="imagePreviews[0]" :alt="imageAltText.trim() || t('a11y.altText.preview', { n: 1 })" class="w-full h-full object-cover" />
               </div>
+              <AltTextField v-model="imageAltText" v-model:touched="altTouched" data-testid="wizard-alt-text" />
             </div>
           </div>
 
@@ -1228,7 +1264,7 @@ const compactValid = computed(() =>
                 @click="useMyLocation"
               >
                 <BaseSpinner v-if="locating" class="h-4 w-4" />
-                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>

@@ -12,6 +12,7 @@ import { formatElapsed } from '@/composables/useAudioRecorder';
 import { newOutboxId } from '@/services/contributionOutbox';
 import AudioRecorderPanel from './AudioRecorderPanel.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
+import AltTextField from '@/components/common/AltTextField.vue';
 
 const MAX_FILES = 10;
 // Mirrors the deployment's nginx client_max_body_size.
@@ -19,6 +20,11 @@ const MAX_FILE_MB = 100;
 
 const media = defineModel<CapturedMedia[]>('media', { required: true });
 const textOnly = defineModel<boolean>('textOnly', { required: true });
+
+defineProps<{
+  /** "Siguiente" was refused because an image lacks alt text: show every error. */
+  showAltErrors?: boolean;
+}>();
 
 const emit = defineEmits<{
   recording: [active: boolean];
@@ -140,6 +146,9 @@ function remove(m: CapturedMedia) {
 function chooseTextOnly() {
   textOnly.value = !textOnly.value;
 }
+
+/** 1-based position among the draft's images ("Foto 2"). */
+const imageNumber = (m: CapturedMedia) => media.value.filter((x) => x.kind === 'image').indexOf(m) + 1;
 
 const prettySize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -283,7 +292,7 @@ const bigButton =
       <h3 class="text-sm font-semibold text-gray-900 mb-2">
         {{ t('contribution.quick.capture.listLabel', { count: media.length }) }}
       </h3>
-      <ul class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <ul class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3">
         <li
           v-for="m in media"
           :key="m.localId"
@@ -293,7 +302,7 @@ const bigButton =
           <img
             v-if="m.kind === 'image'"
             :src="thumbFor(m)"
-            :alt="m.name"
+            :alt="m.altText?.trim() || t('a11y.altText.preview', { n: imageNumber(m) })"
             class="w-full aspect-square object-cover bg-gray-100"
           />
           <div v-else class="aspect-square flex flex-col items-center justify-center gap-1 bg-gray-50 p-2 text-center">
@@ -311,6 +320,15 @@ const bigButton =
           </div>
           <div class="px-2 py-1 text-xs text-gray-600 flex items-center justify-between gap-1">
             <span>{{ t(`contribution.quick.capture.kinds.${m.kind}`) }} · {{ prettySize(m.size) }}</span>
+          </div>
+          <!-- WCAG 1.1.1: every published image needs a text equivalent. -->
+          <div v-if="m.kind === 'image'" class="px-2 pb-2">
+            <AltTextField
+              v-model="m.altText"
+              :subject="t('a11y.altText.photoN', { n: imageNumber(m) })"
+              :show-error="showAltErrors"
+              compact
+            />
           </div>
           <button
             type="button"

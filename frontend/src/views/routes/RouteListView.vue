@@ -122,6 +122,8 @@ onMounted(load)
     </div>
 
     <div v-else-if="displayedRoutes.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <!-- Cards use h3: the list gets its own (screen-reader) h2 so headings don't skip a level. -->
+      <h2 class="sr-only">{{ t('a11y.results') }}</h2>
       <RouteCard v-for="r in displayedRoutes" :key="r.id" :route="r" />
     </div>
 

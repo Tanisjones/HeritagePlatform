@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import type { Point } from '@/types/heritage'
 import { useCityStore } from '@/stores/city'
@@ -81,7 +82,7 @@ function render() {
     const latlng = stopLatLng(stop)
     if (!latlng) return
     latLngs.push(latlng)
-    const marker = L.marker(latlng, { icon: createNumberedIcon(stop.order) })
+    const marker = L.marker(latlng, { icon: createNumberedIcon(stop.order), title: `${stop.order}. ${stop.title || ''}` })
     const removeLabel = t('routesUi.actions.remove')
     const html = document.createElement('div')
     html.style.minWidth = '160px'

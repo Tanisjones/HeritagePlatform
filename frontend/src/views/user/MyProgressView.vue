@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { ref, onMounted, computed } from 'vue';
 import api from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
@@ -7,7 +8,7 @@ import BadgeCard from '@/components/gamification/BadgeCard.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import { useI18n } from 'vue-i18n';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const authStore = useAuthStore();
 const loading = ref(true);
 
@@ -128,7 +129,7 @@ const sortedBadges = computed(() => {
                     >
                         <div class="min-w-0">
                             <p class="text-sm font-medium text-gray-900">{{ log.reason }}</p>
-                            <p class="text-xs text-gray-500">{{ new Date(log.created_at).toLocaleDateString() }}</p>
+                            <p class="text-xs text-gray-500">{{ new Date(log.created_at).toLocaleDateString(intlLocale(locale)) }}</p>
                         </div>
                         <div class="font-bold" :class="log.points > 0 ? 'text-green-600' : 'text-red-500'">
                             {{ log.points > 0 ? '+' : ''}}{{ log.points }}
