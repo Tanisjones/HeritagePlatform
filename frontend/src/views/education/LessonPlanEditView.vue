@@ -13,7 +13,6 @@ import { useToast, useConfirm } from '@/composables/useDialogs'
 import { useAiError } from '@/composables/useAiError'
 import { useAIAvailability } from '@/services/aiAvailability'
 import { extractApiError } from '@/utils/apiError'
-import { saveBlob, readBlobError, slugifyFilename } from '@/utils/download'
 import { unwrapResults } from '@/utils/pagination'
 import type { LessonActivity, LessonActivityType, LessonPlan, LessonPlanWriteData, CurriculumStandard } from '@/types/heritage'
 import type { ActivityKind, ActivityQuestion, OpenCampaign, QuestionDraftActivity } from '@/types/learning'
@@ -25,6 +24,7 @@ import AiActionButton from '@/components/common/AiActionButton.vue'
 import ActivityContentPicker from '@/components/education/ActivityContentPicker.vue'
 import ActivityQuestionEditor from '@/components/learning/ActivityQuestionEditor.vue'
 import PackageExportDialog from '@/components/learning/PackageExportDialog.vue'
+import PlanExportMenu from '@/components/learning/PlanExportMenu.vue'
 import AiBadge from '@/components/ai/AiBadge.vue'
 import { visualizationService } from '@/services/inquiry'
 import type { Visualization } from '@/types/inquiry'
@@ -507,19 +507,11 @@ async function transition(kind: 'submit' | 'publish' | 'archive') {
 // V3 Fase 1B: standard (SCORM 2004/1.2/cmi5) + mode (LMS / LMS + study) dialog.
 const exportOpen = ref(false)
 
-const exportingPdf = ref(false)
-async function exportPdf() {
-  if (isNew.value) return
-  exportingPdf.value = true
-  try {
-    const res = await lessonPlanService.exportPdf(planId.value as string)
-    saveBlob(res.data as Blob, `${slugifyFilename(form.title || 'lesson-plan')}-lesson-plan.pdf`)
-  } catch (e: any) {
-    saveError.value = await readBlobError(e, t('common.errorGeneric'))
-  } finally {
-    exportingPdf.value = false
-  }
-}
+// V3 Fase 4: one "Exportar" menu (SCORM dialog, CC, Moodle XML, GIFT, QTI 3,
+// teacher/participant PDF). Quiz formats need at least one question.
+const hasQuestions = computed(() =>
+  form.activities.some((a) => (a.questions?.length ?? 0) > 0 || (a.quiz_question_count ?? 0) > 0),
+)
 
 onMounted(load)
 </script>
@@ -717,8 +709,13 @@ onMounted(load)
           >
             {{ t('lessonPlans.classMode.open') }}
           </AppButton>
-          <AppButton size="sm" variant="ghost" :loading="exportingPdf" @click="exportPdf">{{ t('lessonPlans.actions.exportPdf') }}</AppButton>
-          <AppButton size="sm" variant="ghost" @click="exportOpen = true">{{ t('lessonPlans.actions.exportScorm') }}</AppButton>
+          <PlanExportMenu
+            :plan-id="planId as string"
+            :plan-title="form.title"
+            can-export-key
+            :has-questions="hasQuestions"
+            @scorm="exportOpen = true"
+          />
         </div>
       </section>
 

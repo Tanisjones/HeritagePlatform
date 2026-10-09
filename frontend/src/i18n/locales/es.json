@@ -2437,6 +2437,37 @@
     "fullscreen": "Pantalla completa",
     "exitFullscreen": "Salir de pantalla completa"
   },
+  "exports": {
+    "button": "Exportar",
+    "groups": {
+      "lms": "Paquetes para LMS",
+      "quiz": "Cuestionarios",
+      "documents": "Documentos"
+    },
+    "formats": {
+      "scorm": "SCORM 1.2 / 2004 / cmi5…",
+      "cc": "Common Cartridge 1.3",
+      "moodleXml": "Moodle XML",
+      "gift": "GIFT",
+      "qti3": "QTI 3.0",
+      "pdfTeacher": "PDF docente",
+      "pdfParticipant": "PDF participante"
+    },
+    "hints": {
+      "scorm": "Unidad interactiva con seguimiento en el LMS",
+      "cc": "La unidad completa para Moodle, Canvas, Blackboard…",
+      "moodleXml": "Banco de preguntas para Moodle",
+      "gift": "Preguntas en texto plano (Moodle)",
+      "qti3": "Preguntas y prueba en el estándar IMS",
+      "pdfTeacher": "Objetivos, tiempos, materiales y clave de respuestas",
+      "pdfParticipant": "Hoja para el alumnado, sin respuestas"
+    },
+    "answerKeyNote": "incluye las respuestas",
+    "noQuestions": "Este plan todavía no tiene preguntas",
+    "downloading": "Preparando…",
+    "done": "Descarga lista: {name}",
+    "failed": "No se pudo exportar el plan."
+  },
   "inquiry": {
     "nav": {
       "questions": "Preguntas"

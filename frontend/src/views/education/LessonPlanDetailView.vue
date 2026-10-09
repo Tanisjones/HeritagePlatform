@@ -21,6 +21,8 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import TableScroller from '@/components/common/TableScroller.vue'
 import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
+import PackageExportDialog from '@/components/learning/PackageExportDialog.vue'
+import PlanExportMenu from '@/components/learning/PlanExportMenu.vue'
 import AiBadge from '@/components/ai/AiBadge.vue'
 import VizRenderer from '@/components/inquiry/VizRenderer.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -37,6 +39,19 @@ const plan = ref<LessonPlan | null>(null)
 const authStore = useAuthStore()
 const canAssign = computed(() => authStore.isTeacher || authStore.isCurator || !!authStore.user?.is_staff)
 const assignOpen = ref(false)
+
+// V3 Fase 4: the "Exportar" menu. Answer-key formats for education authors
+// and the plan's editors (the server enforces it); the participant PDF for all.
+const canExportKey = computed(() => {
+  const p = plan.value
+  if (!p || !authStore.isAuthenticated) return false
+  return authStore.isEducationAuthor || (p.author != null && authStore.user?.id === p.author)
+    || authStore.isCuratorOf(p.city?.slug)
+})
+const hasQuestions = computed(() =>
+  (plan.value?.activities || []).some((a) => (a.quiz_question_count ?? 0) > 0 || (a.questions?.length ?? 0) > 0),
+)
+const scormOpen = ref(false)
 
 const orderedActivities = computed<LessonActivity[]>(() =>
   (plan.value?.activities || []).slice().sort((a, b) => a.order - b.order),
@@ -114,6 +129,14 @@ onMounted(load)
             >
               {{ t('learning.assign.button') }}
             </button>
+            <PlanExportMenu
+              class="self-center"
+              :plan-id="plan.id"
+              :plan-title="plan.title"
+              :can-export-key="canExportKey"
+              :has-questions="hasQuestions"
+              @scorm="scormOpen = true"
+            />
             <!-- A.4: projector/print mode of this same sheet -->
             <RouterLink
               :to="{ name: 'lesson-plan-class', params: { id: plan.id } }"
@@ -233,6 +256,13 @@ onMounted(load)
         </div>
       </section>
 
+      <PackageExportDialog
+        v-if="canExportKey"
+        :open="scormOpen"
+        :plan-id="plan.id"
+        :plan-title="plan.title"
+        @close="scormOpen = false"
+      />
       <AssignLessonDialog
         v-if="canAssign"
         :open="assignOpen"
