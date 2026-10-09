@@ -135,6 +135,48 @@ describe('AnalysisTab', () => {
     expect(wrapper.find('[data-testid="an-contrast"]').exists()).toBe(false)
   })
 
+  it('a Total row suppressed alongside one small arm reads "— (n<5)" with the reason, never a recomputed value', async () => {
+    const hidden = { n: null, mean: null, sd: null, too_few: true }
+    const suppressed: StudyAnalysis = {
+      ...ANALYSIS,
+      prepost: [{
+        ...ANALYSIS.prepost[0]!,
+        overall: { condition: 'Total', pre: hidden, post: hidden, gain: hidden, effect_size_dz: null },
+        by_condition: [
+          { condition: 'Aula', pre: cell(6, 42), post: cell(6, 52), gain: cell(6, 10, 5), effect_size_dz: 2 },
+          { condition: 'Ruta guiada', pre: cell(3, null), post: cell(3, null), gain: cell(3, null), effect_size_dz: null },
+        ],
+        contrast: undefined,
+      }],
+      process: [
+        { ...ANALYSIS.process[0]! },
+        { ...ANALYSIS.process[1]!, condition: 'Total', participants: null },
+      ],
+    }
+    analysisGet.mockResolvedValue(suppressed)
+    const wrapper = mount(AnalysisTab, { props: { study: study('lead') } })
+    await flushPromises()
+    const rows = wrapper.find('[data-testid="an-prepost-table"]').findAll('tbody tr')
+    const total = rows[rows.length - 1]!
+    expect(total.find('th').text()).toBe('Total')
+    const cells = total.findAll('td').map((td) => td.text())
+    expect(cells[0]).toContain('—') // n not shown either
+    for (const c of cells.slice(1)) expect(c).toBe('— (n<5)')
+    // Nothing derived client-side from the visible arm (42 / 52 / +10).
+    expect(total.text()).not.toMatch(/\d+,\d/)
+    expect(wrapper.find('[data-testid="an-total-hidden"]').text()).toContain('se oculta porque un grupo tiene menos de 5')
+    expect(wrapper.find('[data-testid="an-process-total-hidden"]').exists()).toBe(true)
+    // The bars of the Total have no width.
+    expect(wrapper.text()).not.toContain('NaN')
+  })
+
+  it('no "hidden total" note when the Total is shown', async () => {
+    analysisGet.mockResolvedValue(ANALYSIS)
+    const wrapper = mount(AnalysisTab, { props: { study: study('lead') } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="an-total-hidden"]').exists()).toBe(false)
+  })
+
   it('is gated for assistants (no request)', async () => {
     const wrapper = mount(AnalysisTab, { props: { study: study('assistant') } })
     await flushPromises()

@@ -14,10 +14,10 @@ import { useI18n } from 'vue-i18n'
 import { visualizationService } from '@/services/inquiry'
 import { useCityPath } from '@/composables/useCityPath'
 import { extractApiError } from '@/utils/apiError'
-import { buildChartOption, isEmptyData, rendererFor, tableModel } from '@/utils/inquiryViz'
+import { buildChartOption, isEmptyData, itemCity, itemsLinkable, rendererFor, tableModel } from '@/utils/inquiryViz'
 import type { InquirySpec, Visualization, VizData } from '@/types/inquiry'
 import VizChart from './VizChart.vue'
-import VizDataTable from './VizDataTable.vue'
+import VizDataTable, { type RowLink } from './VizDataTable.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 
@@ -40,7 +40,11 @@ const props = withDefaults(
   { spec: null, data: null, visualizationId: null, title: '', citySlug: null, newTab: false, tableOpen: false },
 )
 
-const emit = defineEmits<{ loaded: [visualization: Visualization] }>()
+const emit = defineEmits<{
+  loaded: [visualization: Visualization]
+  /** The saved visualization could not be loaded (HTTP status, null offline). */
+  failed: [status: number | null]
+}>()
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -61,13 +65,18 @@ const noGeometry = computed(() => {
 const currentData = computed<VizData | null>(() => {
   const d = rawData.value
   if (!d || !noGeometry.value || d.kind !== 'regions') return d
+  // Suppressed parishes (hidden, value null) are not bars of 0: they leave
+  // the chart and are named in a note instead.
+  const hidden = (d.regions?.features ?? []).filter((f) => f.properties?.hidden).map((f) => f.properties.name)
+  const notes = [...(d.notes ?? []), t('inquiry.viz.noBoundaries')]
+  if (hidden.length) notes.push(`${t('inquiry.viz.hiddenPrivacy')}: ${hidden.join(', ')}`)
   return {
     kind: 'rows',
     dims: [{ key: 'parish', label: t('inquiry.viz.parish') }],
     measure: d.measure,
-    rows: d.rows ?? [],
+    rows: (d.rows ?? []).filter((r) => !hidden.includes(String(r[0] ?? '')) && r[r.length - 1] !== null),
     truncated: false,
-    notes: [...(d.notes ?? []), t('inquiry.viz.noBoundaries')],
+    notes,
   } as VizData
 })
 const chart = computed(() =>
@@ -109,6 +118,7 @@ const table = computed(() => {
       connections: t('inquiry.viz.connections'),
       parish: t('inquiry.viz.parish'),
       population: t('inquiry.viz.population'),
+      hidden: t('inquiry.viz.hiddenPrivacy'),
     },
     locale.value,
   )
@@ -117,30 +127,51 @@ const table = computed(() => {
 const notes = computed(() => currentData.value?.notes ?? [])
 const truncated = computed(() => !!currentData.value?.truncated)
 
-const itemPath = (id: string) => cityPathFor(linkCity.value, `/heritage/${id}`)
+// Compare-city results carry each item's own city: link there, not to the
+// visualization's city (the item would 404 / show the wrong shell).
+const itemPath = (id: string, city?: string | null) =>
+  cityPathFor(city || itemCity(currentData.value, id) || linkCity.value, `/heritage/${id}`)
 const itemHref = computed(() => {
-  if (!props.newTab) return (id: string) => router.resolve(itemPath(id)).href
-  return (id: string) => new URL(router.resolve(itemPath(id)).href, window.location.origin).toString()
+  if (!props.newTab) return (id: string, city?: string | null) => router.resolve(itemPath(id, city)).href
+  return (id: string, city?: string | null) => new URL(router.resolve(itemPath(id, city)).href, window.location.origin).toString()
+})
+const linkable = computed(() => itemsLinkable(currentSpec.value, currentData.value))
+
+function openItem(id: string, city?: string | null) {
+  if (!linkable.value) return
+  if (props.newTab) window.open(itemHref.value(id, city), '_blank', 'noopener')
+  else void router.push(itemPath(id, city))
+}
+
+/** Keyboard path to the items of a canvas (nodes, markers): links in the table. */
+const tableLinks = computed<Array<RowLink | null> | null>(() => {
+  const items = table.value?.items
+  if (!items || !linkable.value) return null
+  return items.map((item) => ({ to: itemPath(item.id, item.city), href: itemHref.value(item.id, item.city) }))
 })
 
-function openItem(id: string) {
-  if (currentSpec.value?.source && currentSpec.value.source !== 'heritage_items' && currentSpec.value.source !== 'relations') return
-  if (props.newTab) window.open(itemHref.value(id), '_blank', 'noopener')
-  else void router.push(itemPath(id))
-}
+// Only the latest request may write: switching visualizationId while one is
+// in flight must not let the older answer overwrite the newer one.
+let requestSeq = 0
 
 async function load() {
   if (!props.visualizationId || props.data) return
+  const seq = ++requestSeq
+  const id = props.visualizationId
   loading.value = true
   error.value = null
   try {
-    fetched.value = await visualizationService.data(props.visualizationId)
-    emit('loaded', fetched.value.visualization)
+    const result = await visualizationService.data(id)
+    if (seq !== requestSeq) return
+    fetched.value = result
+    emit('loaded', result.visualization)
   } catch (err) {
+    if (seq !== requestSeq) return
     fetched.value = null
     error.value = extractApiError(err, t('inquiry.viz.loadError'))
+    emit('failed', (err as { response?: { status?: number } })?.response?.status ?? null)
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
@@ -182,14 +213,14 @@ onMounted(load)
       </ul>
 
       <template v-if="table">
-        <VizDataTable v-if="family === 'table'" :model="table" :caption="label" />
+        <VizDataTable v-if="family === 'table'" :model="table" :caption="label" :links="tableLinks" :new-tab="props.newTab" />
         <details v-else class="group rounded-lg border border-gray-200 bg-white" :open="props.tableOpen">
           <summary class="cursor-pointer select-none px-3 py-2 min-h-[44px] flex items-center text-sm font-medium text-primary-700 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600">
             {{ t('inquiry.viz.showData') }}
             <span class="ml-1 text-gray-500 font-normal">({{ t('inquiry.viz.rowCount', table.rows.length) }})</span>
           </summary>
           <div class="border-t border-gray-100">
-            <VizDataTable :model="table" :caption="label" />
+            <VizDataTable :model="table" :caption="label" :links="tableLinks" :new-tab="props.newTab" />
           </div>
         </details>
       </template>

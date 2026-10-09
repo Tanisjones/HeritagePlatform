@@ -89,6 +89,8 @@ export interface VizPoint {
   lat: number
   lng: number
   category?: string | null
+  /** City slug of the item (compare-city data); else the visualization's city. */
+  city?: string | null
 }
 
 export interface PointsData {
@@ -100,8 +102,11 @@ export interface PointsData {
 
 export interface RegionProperties {
   name: string
-  value: number
+  /** null when `hidden`: a suppressed (small) study cell — never a 0. */
+  value: number | null
   population: number | null
+  /** Suppressed for privacy (study data, n < min cell). */
+  hidden?: boolean
 }
 
 export interface RegionsData {
@@ -118,6 +123,8 @@ export interface NetworkNode {
   title: string
   category: string | null
   degree: number
+  /** City slug of the item (compare-city data); else the visualization's city. */
+  city?: string | null
 }
 
 export interface NetworkEdge {
@@ -146,8 +153,8 @@ export interface PreviewResponse {
 export type InquiryVisibility = 'private' | 'group' | 'public'
 export type QuestionStatus = 'open' | 'answered' | 'archived'
 
+/** Public author line: the name only (the user id is not exposed — use `is_mine`). */
 export interface InquiryAuthor {
-  id: number
   name: string
 }
 

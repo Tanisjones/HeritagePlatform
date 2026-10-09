@@ -14,6 +14,7 @@ import type {
   VizData,
   VizPoint,
 } from '@/types/inquiry'
+import { escapeHtml } from '@/utils/html'
 
 /**
  * Categorical palette, assigned in fixed order (never cycled): a 9th category
@@ -27,6 +28,9 @@ export const OTHER_COLOR = '#8c8a83'
 export const SEQUENTIAL = ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b'] as const
 /** Region / cell with no value: recedes toward the surface. */
 export const EMPTY_FILL = '#f0efec'
+/** Region suppressed for privacy (small study cell): neutral, dashed outline. */
+export const HIDDEN_FILL = '#d6d3d1'
+export const HIDDEN_STROKE = '#78716c'
 export const INK = '#1c1917'
 export const INK_MUTED = '#57534e'
 export const GRID_LINE = '#e7e5e4'
@@ -87,6 +91,14 @@ export interface TableLabels {
   connections: string
   parish: string
   population: string
+  /** Value of a region suppressed for privacy (defaults to "—"). */
+  hidden?: string
+}
+
+/** The heritage item a table row stands for (points / network nodes). */
+export interface TableItemRef {
+  id: string
+  city: string | null
 }
 
 export interface TableModel {
@@ -94,6 +106,8 @@ export interface TableModel {
   /** Index of the numeric column(s), right-aligned. */
   numeric: number[]
   rows: string[][]
+  /** Per row, the item its first cell names (points / network only). */
+  items?: TableItemRef[]
 }
 
 /** The accessible table behind every chart (always rendered). */
@@ -115,6 +129,7 @@ export function tableModel(data: VizData, labels: TableLabels, locale = 'es'): T
         columns: [labels.title, labels.category, labels.latitude, labels.longitude],
         numeric: [2, 3],
         rows: data.points.map((p) => [p.title || '', p.category || '', String(p.lat), String(p.lng)]),
+        items: data.points.map((p) => ({ id: p.id, city: p.city ?? null })),
       }
     case 'regions': {
       const features = data.regions?.features ?? []
@@ -127,7 +142,7 @@ export function tableModel(data: VizData, labels: TableLabels, locale = 'es'): T
             .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
             .map((p) => [
               p.name,
-              formatValue(p.value, data.measure, locale),
+              p.hidden ? (labels.hidden ?? '—') : formatValue(p.value, data.measure, locale),
               p.population != null ? formatValue(p.population, 'count', locale) : '—',
             ]),
         }
@@ -138,14 +153,15 @@ export function tableModel(data: VizData, labels: TableLabels, locale = 'es'): T
         rows: (data.rows ?? []).map((r) => [String(r[0] ?? ''), formatValue(r[r.length - 1], data.measure, locale)]),
       }
     }
-    case 'network':
+    case 'network': {
+      const nodes = [...data.nodes].sort((a, b) => b.degree - a.degree)
       return {
         columns: [labels.title, labels.category, labels.connections],
         numeric: [2],
-        rows: [...data.nodes]
-          .sort((a, b) => b.degree - a.degree)
-          .map((n) => [n.title, n.category || '', String(n.degree)]),
+        rows: nodes.map((n) => [n.title, n.category || '', String(n.degree)]),
+        items: nodes.map((n) => ({ id: n.id, city: n.city ?? null })),
       }
+    }
   }
 }
 
@@ -467,6 +483,12 @@ function rowsOption(chart: string, data: RowsData, labels: ChartLabels): ChartBu
   }
 }
 
+/** Tooltip of a network node (escaped: the result is inserted as HTML). */
+export function networkTooltip(p: { dataType?: string; data?: { name?: unknown; degree?: unknown } }): string {
+  if (p?.dataType !== 'node') return ''
+  return `${escapeHtml(p.data?.name ?? '')} · ${escapeHtml(p.data?.degree ?? 0)}`
+}
+
 function networkOption(data: NetworkData, labels: ChartLabels): ChartBuild {
   const cats = categoryColors(data.nodes.map((n) => n.category), labels.other)
   const categoryNames = cats.legend.map((l) => l.label)
@@ -475,7 +497,9 @@ function networkOption(data: NetworkData, labels: ChartLabels): ChartBuild {
   return {
     height: data.nodes.length > 60 ? 520 : 420,
     option: baseOption(labels, {
-      tooltip: { trigger: 'item', confine: true, formatter: (p: { dataType?: string; data?: { name?: string; degree?: number } }) => (p.dataType === 'node' ? `${p.data?.name ?? ''} · ${p.data?.degree ?? 0}` : '') },
+      // A function formatter's return value becomes the tooltip's innerHTML
+      // (ECharts escapes only its own templates): node titles are user content.
+      tooltip: { trigger: 'item', confine: true, formatter: networkTooltip },
       ...legend(categoryNames),
       series: [
         {
@@ -618,4 +642,19 @@ export function errorMessages(body: unknown): string[] {
 /** Points that carry their heritage item (link to its detail page). */
 export function pointsLinkable(spec: InquirySpec | null | undefined, data: PointsData): boolean {
   return (spec?.source ?? 'heritage_items') === 'heritage_items' && data.points.length > 0
+}
+
+/** Whether the points / nodes of this result are heritage items (linkable). */
+export function itemsLinkable(spec: InquirySpec | null | undefined, data: VizData | null | undefined): boolean {
+  if (!data) return false
+  if (data.kind === 'points') return pointsLinkable(spec, data)
+  if (data.kind === 'network') return ['heritage_items', 'relations'].includes(spec?.source ?? 'relations')
+  return false
+}
+
+/** City of the item `id` in this result (compare-city data), or null. */
+export function itemCity(data: VizData | null | undefined, id: string): string | null {
+  if (data?.kind === 'points') return data.points.find((p) => p.id === id)?.city ?? null
+  if (data?.kind === 'network') return data.nodes.find((n) => n.id === id)?.city ?? null
+  return null
 }

@@ -26,14 +26,14 @@ import type { DataStory } from '@/types/inquiry'
 const viz = (id: string, extra: Record<string, unknown> = {}) => ({
   id, city: 'riobamba', question: null, title: `Viz ${id}`, description: '', spec: { source: 'heritage_items' },
   visibility: 'private', is_study_data: false, publication_approved: false, ai_assisted: false,
-  author: { id: 1, name: 'Ana' }, is_mine: true, ...extra,
+  author: { name: 'Ana' }, is_mine: true, ...extra,
 })
 
 const story = (extra: Partial<DataStory> = {}): DataStory => ({
   id: 's-1', city: 'riobamba', question: null, title: 'Siglos de Riobamba', summary: '',
   blocks: [{ type: 'text', html: '<p>Hola</p>' }, { type: 'viz', visualization: 'v-1', caption: '' }],
   status: 'draft', license: 'CC-BY-4.0', published_at: null, lesson: null,
-  author: { id: 1, name: 'Ana' }, is_mine: true,
+  author: { name: 'Ana' }, is_mine: true,
   visualizations: { 'v-1': viz('v-1') as never },
   ...extra,
 })

@@ -1,9 +1,28 @@
 <script setup lang="ts">
-/** The accessible table behind every visualization (scrolls inside on a phone). */
+/**
+ * The accessible table behind every visualization (scrolls inside on a phone).
+ * With `links`, the first cell of a row is a real link to its heritage item —
+ * the keyboard path to items drawn on a canvas (network nodes, map markers).
+ */
 import type { TableModel } from '@/utils/inquiryViz'
 import TableScroller from '@/components/common/TableScroller.vue'
 
-const props = defineProps<{ model: TableModel; caption: string }>()
+export interface RowLink {
+  /** Router path (same-tab navigation). */
+  to: string
+  /** Absolute URL (embed: opens the platform in a new tab). */
+  href: string
+}
+
+const props = defineProps<{
+  model: TableModel
+  caption: string
+  /** Per row (aligned with model.rows): where its first cell links to. */
+  links?: Array<RowLink | null> | null
+  newTab?: boolean
+}>()
+
+const linkOf = (r: number, c: number): RowLink | null => (c === 0 ? props.links?.[r] ?? null : null)
 </script>
 
 <template>
@@ -33,7 +52,18 @@ const props = defineProps<{ model: TableModel; caption: string }>()
             class="px-3 py-1.5 text-gray-800"
             :class="[props.model.numeric.includes(c) ? 'text-right tabular-nums whitespace-nowrap' : 'text-left', c === 0 ? 'font-normal' : '']"
           >
-            {{ cell }}
+            <template v-if="linkOf(r, c)">
+              <a
+                v-if="props.newTab"
+                :href="linkOf(r, c)!.href"
+                target="_blank"
+                rel="noopener"
+                class="text-primary-700 underline"
+                data-testid="viz-table-link"
+              >{{ cell }}</a>
+              <RouterLink v-else :to="linkOf(r, c)!.to" class="text-primary-700 underline" data-testid="viz-table-link">{{ cell }}</RouterLink>
+            </template>
+            <template v-else>{{ cell }}</template>
           </component>
         </tr>
       </tbody>

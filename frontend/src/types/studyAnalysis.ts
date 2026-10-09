@@ -53,7 +53,8 @@ export interface StudyUnitOption {
 // ── analysis ───────────────────────────────────────────────────────────────
 
 export interface AnalysisCell {
-  n: number
+  /** May be null on a suppressed cell (e.g. the Total row under complementary suppression). */
+  n: number | null
   mean: number | null
   sd: number | null
   /** Fewer than `min_cell` values: no statistics are reported. */
@@ -102,7 +103,7 @@ export type ProcessKey = (typeof PROCESS_KEYS)[number]
 
 export type ProcessRow = {
   condition: string
-  participants: number
+  participants: number | null
   too_few: boolean
 } & { [K in ProcessKey]: ProcessMetric | null }
 
