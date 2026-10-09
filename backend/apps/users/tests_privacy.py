@@ -1,10 +1,12 @@
 """V3 Fase 4: data-subject rights (export, deletion) and the privacy notice."""
 
 import json
+import shutil
+import tempfile
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.cities.testing import make_city
@@ -19,10 +21,18 @@ from apps.research.pseudonyms import user_pseudonym
 from apps.users.models import UserProfile
 
 User = get_user_model()
+_MEDIA = tempfile.mkdtemp(prefix='hp-test-media-')
+
+
+def tearDownModule():
+    shutil.rmtree(_MEDIA, ignore_errors=True)
+
+
 SPEC = {'source': 'heritage_items', 'group_by': ['heritage_category'], 'chart': 'bar', 'measure': 'count',
         'filters': {}, 'cities': [], 'options': {'limit': 30}}
 
 
+@override_settings(MEDIA_ROOT=_MEDIA)
 class PrivacyTest(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -228,6 +238,7 @@ class DashboardWithoutProfileTest(TestCase):
         self.assertEqual(client.get('/api/v1/users/dashboard/').status_code, 200)
 
 
+@override_settings(MEDIA_ROOT=_MEDIA)
 class ImageHygieneTest(TestCase):
     """EXIF is stripped on every image save; alt text is required."""
 
