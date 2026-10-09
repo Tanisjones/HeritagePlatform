@@ -22,6 +22,7 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import TableScroller from '@/components/common/TableScroller.vue'
 import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
 import AiBadge from '@/components/ai/AiBadge.vue'
+import VizRenderer from '@/components/inquiry/VizRenderer.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -185,6 +186,11 @@ onMounted(load)
                 ({{ t('lessonPlans.content.questionCount', a.quiz_question_count) }})
               </template>
             </p>
+            <!-- V3 Fase 3: a live data visualization -->
+            <div v-if="a.visualization" class="mt-3 space-y-1" data-testid="activity-viz">
+              <p v-if="a.visualization_title" class="text-sm font-medium text-gray-800">📊 {{ a.visualization_title }}</p>
+              <VizRenderer :visualization-id="a.visualization" :title="a.visualization_title || ''" :city-slug="plan.city?.slug ?? null" />
+            </div>
             <p v-if="a.materials" class="mt-2 text-xs text-gray-500">{{ t('lessonPlans.detail.materials') }}: {{ a.materials }}</p>
           </li>
         </ol>

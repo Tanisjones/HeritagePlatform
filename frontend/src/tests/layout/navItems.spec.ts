@@ -23,7 +23,8 @@ const ids = (items: { id: string }[]) => items.map((i) => i.id)
 describe('navItems — primary nav', () => {
   it('lists the content sections with city-prefixed paths', () => {
     const nav = resolveNav(PRIMARY_NAV, guest, builders)
-    expect(ids(nav)).toEqual(['home', 'explore', 'routes', 'learn', 'contribute', 'research'])
+    expect(ids(nav)).toEqual(['home', 'explore', 'routes', 'learn', 'contribute', 'research', 'inquiry'])
+    expect(nav.find((i) => i.id === 'inquiry')?.to).toBe('/riobamba/preguntas')
     expect(nav.find((i) => i.id === 'explore')?.to).toBe('/riobamba/explore')
     expect(nav.find((i) => i.id === 'home')?.to).toBe('/riobamba')
   })
@@ -73,7 +74,7 @@ describe('navItems — tab bar', () => {
   })
 
   it('the overflow ("more") menu holds exactly the primary entries the bar lacks', () => {
-    expect(ids(overflowItems(guest, builders))).toEqual(['home', 'routes'])
+    expect(ids(overflowItems(guest, builders))).toEqual(['home', 'routes', 'inquiry'])
   })
 })
 

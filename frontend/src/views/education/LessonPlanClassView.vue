@@ -17,6 +17,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import TableScroller from '@/components/common/TableScroller.vue'
+import VizRenderer from '@/components/inquiry/VizRenderer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -216,6 +217,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               class="prose prose-lg print:prose-sm max-w-none text-gray-800 mt-5"
               v-html="slide.activity.instructions"
             ></div>
+            <!-- V3 Fase 3: a live data visualization (projected; its table prints) -->
+            <div v-if="slide.activity.visualization" class="mt-6 space-y-2" data-testid="activity-viz">
+              <p v-if="slide.activity.visualization_title" class="text-lg print:text-sm font-semibold text-gray-900">📊 {{ slide.activity.visualization_title }}</p>
+              <VizRenderer
+                :key="slide.activity.visualization"
+                :visualization-id="slide.activity.visualization"
+                :title="slide.activity.visualization_title || ''"
+                :city-slug="plan?.city?.slug ?? null"
+              />
+            </div>
             <div v-if="slide.activity.materials" class="mt-6 bg-amber-50 border border-amber-100 rounded-xl p-4 print:p-2 text-amber-900 text-base print:text-sm">
               🧺 <span class="font-medium">{{ t('lessonPlans.detail.materials') }}:</span> {{ slide.activity.materials }}
             </div>

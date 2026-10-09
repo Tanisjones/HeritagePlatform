@@ -1,0 +1,178 @@
+<script setup lang="ts">
+/**
+ * VizRenderer — draws any inquiry result: ECharts for rows/terms/network
+ * (lazy chunk), Leaflet for points/heat grid/choropleth (lazy chunk), and
+ * ALWAYS an accessible data table ("Ver datos"), plus the server's notes and
+ * the truncation warning.
+ *
+ * Give it `spec` + `data` (builder preview, AI proposal), or a
+ * `visualizationId` to fetch GET /inquiry/visualizations/{id}/data/.
+ */
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { visualizationService } from '@/services/inquiry'
+import { useCityPath } from '@/composables/useCityPath'
+import { extractApiError } from '@/utils/apiError'
+import { buildChartOption, isEmptyData, rendererFor, tableModel } from '@/utils/inquiryViz'
+import type { InquirySpec, Visualization, VizData } from '@/types/inquiry'
+import VizChart from './VizChart.vue'
+import VizDataTable from './VizDataTable.vue'
+import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import ErrorBanner from '@/components/common/ErrorBanner.vue'
+
+const VizMap = defineAsyncComponent(() => import('./VizMap.vue'))
+
+const props = withDefaults(
+  defineProps<{
+    spec?: InquirySpec | null
+    data?: VizData | null
+    visualizationId?: string | null
+    /** Accessible name (defaults to the visualization's title). */
+    title?: string
+    /** City of the data (heritage links); defaults to the visualization's. */
+    citySlug?: string | null
+    /** Embed page: item links open the platform in a new tab. */
+    newTab?: boolean
+    /** Open the data table by default (it is always present). */
+    tableOpen?: boolean
+  }>(),
+  { spec: null, data: null, visualizationId: null, title: '', citySlug: null, newTab: false, tableOpen: false },
+)
+
+const emit = defineEmits<{ loaded: [visualization: Visualization] }>()
+
+const { t, locale } = useI18n()
+const router = useRouter()
+const { cityPathFor } = useCityPath()
+
+const fetched = ref<{ visualization: Visualization; data: VizData } | null>(null)
+const loading = ref(false)
+const error = ref<string | null>(null)
+
+const currentSpec = computed<InquirySpec | null>(() => props.spec ?? fetched.value?.visualization.spec ?? null)
+const currentData = computed<VizData | null>(() => props.data ?? fetched.value?.data ?? null)
+const chart = computed(() => String(currentSpec.value?.chart ?? (currentData.value?.kind === 'network' ? 'network' : 'bar')))
+const measure = computed(() => {
+  const d = currentData.value
+  if (d && 'measure' in d && d.measure) return d.measure
+  return String(currentSpec.value?.measure ?? 'count')
+})
+const family = computed(() => rendererFor(chart.value, currentData.value))
+const empty = computed(() => isEmptyData(currentData.value))
+const label = computed(
+  () => props.title || fetched.value?.visualization.title || t('inquiry.viz.chartLabel', { chart: t(`inquiry.charts.${chart.value}`) }),
+)
+const linkCity = computed(() => props.citySlug ?? fetched.value?.visualization.city ?? null)
+
+const build = computed(() => {
+  const d = currentData.value
+  if (!d || family.value !== 'echarts' || empty.value) return null
+  return buildChartOption(chart.value, d, {
+    other: t('inquiry.viz.other'),
+    measure: measure.value,
+    locale: locale.value,
+  })
+})
+
+const table = computed(() => {
+  const d = currentData.value
+  if (!d || empty.value) return null
+  return tableModel(
+    d,
+    {
+      measure: t(`inquiry.measures.${measure.value}`),
+      title: t('inquiry.viz.colTitle'),
+      category: t('inquiry.viz.category'),
+      latitude: t('inquiry.viz.latitude'),
+      longitude: t('inquiry.viz.longitude'),
+      connections: t('inquiry.viz.connections'),
+      parish: t('inquiry.viz.parish'),
+      population: t('inquiry.viz.population'),
+    },
+    locale.value,
+  )
+})
+
+const notes = computed(() => currentData.value?.notes ?? [])
+const truncated = computed(() => !!currentData.value?.truncated)
+
+const itemPath = (id: string) => cityPathFor(linkCity.value, `/heritage/${id}`)
+const itemHref = computed(() => {
+  if (!props.newTab) return (id: string) => router.resolve(itemPath(id)).href
+  return (id: string) => new URL(router.resolve(itemPath(id)).href, window.location.origin).toString()
+})
+
+function openItem(id: string) {
+  if (currentSpec.value?.source && currentSpec.value.source !== 'heritage_items' && currentSpec.value.source !== 'relations') return
+  if (props.newTab) window.open(itemHref.value(id), '_blank', 'noopener')
+  else void router.push(itemPath(id))
+}
+
+async function load() {
+  if (!props.visualizationId || props.data) return
+  loading.value = true
+  error.value = null
+  try {
+    fetched.value = await visualizationService.data(props.visualizationId)
+    emit('loaded', fetched.value.visualization)
+  } catch (err) {
+    fetched.value = null
+    error.value = extractApiError(err, t('inquiry.viz.loadError'))
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => props.visualizationId, load)
+onMounted(load)
+</script>
+
+<template>
+  <div class="space-y-3 min-w-0" data-testid="viz-renderer" :data-family="family">
+    <div v-if="loading" class="flex items-center justify-center gap-2 py-12 text-sm text-gray-600" role="status" aria-live="polite">
+      <BaseSpinner class="h-6 w-6 text-primary-600" />
+      <span>{{ t('inquiry.viz.loading') }}</span>
+    </div>
+
+    <ErrorBanner v-else-if="error" :message="error" @retry="load" />
+
+    <template v-else-if="currentData">
+      <p v-if="empty" class="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-600" data-testid="viz-empty">
+        {{ t('inquiry.viz.empty') }}
+      </p>
+
+      <template v-else>
+        <VizChart v-if="family === 'echarts' && build" :build="build" :label="label" @node-click="openItem" />
+        <VizMap
+          v-else-if="family === 'map' && (currentData.kind === 'points' || currentData.kind === 'regions')"
+          :chart="chart"
+          :data="currentData"
+          :spec="currentSpec"
+          :label="label"
+          :item-href="itemHref"
+          :new-tab="props.newTab"
+          @open="openItem"
+        />
+      </template>
+
+      <ul v-if="notes.length || truncated" class="space-y-1 text-xs text-gray-600" data-testid="viz-notes">
+        <li v-for="(note, i) in notes" :key="i">ⓘ {{ note }}</li>
+        <li v-if="truncated" class="text-amber-800">⚠ {{ t('inquiry.viz.truncated') }}</li>
+      </ul>
+
+      <template v-if="table">
+        <VizDataTable v-if="family === 'table'" :model="table" :caption="label" />
+        <details v-else class="group rounded-lg border border-gray-200 bg-white" :open="props.tableOpen">
+          <summary class="cursor-pointer select-none px-3 py-2 min-h-[44px] flex items-center text-sm font-medium text-primary-700 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600">
+            {{ t('inquiry.viz.showData') }}
+            <span class="ml-1 text-gray-500 font-normal">({{ t('inquiry.viz.rowCount', table.rows.length) }})</span>
+          </summary>
+          <div class="border-t border-gray-100">
+            <VizDataTable :model="table" :caption="label" />
+          </div>
+        </details>
+      </template>
+    </template>
+  </div>
+</template>

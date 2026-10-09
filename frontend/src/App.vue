@@ -51,7 +51,15 @@ watch(themeCity, (city) => applyCityTheme(city), { immediate: true })
 // (meta.hideTabBar — e.g. the projector-style classroom view). The <html>
 // class feeds --hp-tabbar-space (style.css), which pads <main> and lifts
 // toasts so nothing hides behind the bar.
-const showTabBar = computed(() => !route.matched.some((record) => record.meta.hideTabBar))
+// Embeddable pages (/embed/…, meta.bare) render without any app chrome. Before
+// the first navigation resolves, `matched` is empty: fall back to the path so
+// an iframe never flashes the header.
+const bare = computed(() =>
+  route.matched.length
+    ? route.matched.some((record) => record.meta.bare)
+    : typeof window !== 'undefined' && window.location.pathname.startsWith('/embed/')
+)
+const showTabBar = computed(() => !bare.value && !route.matched.some((record) => record.meta.hideTabBar))
 watch(
   showTabBar,
   (show) => document.documentElement.classList.toggle('has-tabbar', show),
@@ -60,7 +68,10 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-col min-h-dvh">
+  <main v-if="bare" class="min-w-0">
+    <RouterView />
+  </main>
+  <div v-else class="flex flex-col min-h-dvh">
     <AppHeader />
     <OfflineBanner />
     <main class="flex-grow min-w-0 pb-[var(--hp-tabbar-space)]">

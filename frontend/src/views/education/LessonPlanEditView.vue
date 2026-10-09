@@ -26,6 +26,8 @@ import ActivityContentPicker from '@/components/education/ActivityContentPicker.
 import ActivityQuestionEditor from '@/components/learning/ActivityQuestionEditor.vue'
 import PackageExportDialog from '@/components/learning/PackageExportDialog.vue'
 import AiBadge from '@/components/ai/AiBadge.vue'
+import { visualizationService } from '@/services/inquiry'
+import type { Visualization } from '@/types/inquiry'
 
 const route = useRoute()
 const router = useRouter()
@@ -159,7 +161,7 @@ function hydrate(plan: LessonPlan) {
   form.activities = (plan.activities || [])
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((a) => ({ ...a, kind: a.kind ?? 'content', campaign: a.campaign ?? null }))
+    .map((a) => ({ ...a, kind: a.kind ?? 'content', campaign: a.campaign ?? null, visualization: a.visualization ?? null }))
   savedBankBinding.value = Object.fromEntries(
     form.activities.filter((a) => a.id).map((a) => [a.id as string, a.lom_general ?? null]),
   )
@@ -211,6 +213,36 @@ function onCampaignChange(a: LessonActivity) {
   a.campaign_title = campaigns.value.find((c) => c.id === a.campaign)?.title ?? null
 }
 
+// V3 Fase 3: public data visualizations of the plan's city an activity can
+// show (the server accepts PUBLIC ones only). Loaded once, after hydrate.
+const publicVisualizations = ref<Visualization[]>([])
+const visualizationsLoaded = ref(false)
+const visualizationsError = ref(false)
+async function loadVisualizations() {
+  visualizationsError.value = false
+  try {
+    const city = planCitySlug.value || cityStore.activeCity?.slug || null
+    publicVisualizations.value = (await visualizationService.listAll({ city })).filter(
+      (v) => v.visibility === 'public' && (!v.is_study_data || v.publication_approved),
+    )
+  } catch {
+    visualizationsError.value = true
+  } finally {
+    visualizationsLoaded.value = true
+  }
+}
+function visualizationOptions(a: LessonActivity): Array<{ id: string; title: string }> {
+  const options = publicVisualizations.value.map((v) => ({ id: v.id, title: v.title }))
+  // Keep a bound visualization selectable even if it is not listed here.
+  if (a.visualization && !options.some((o) => o.id === a.visualization)) {
+    options.unshift({ id: a.visualization, title: a.visualization_title || a.visualization })
+  }
+  return options
+}
+function onVisualizationChange(a: LessonActivity) {
+  a.visualization_title = publicVisualizations.value.find((v) => v.id === a.visualization)?.title ?? null
+}
+
 async function loadStandards() {
   try {
     standardsCatalog.value = unwrapResults<CurriculumStandard>((await curriculumService.standards()).data)
@@ -231,12 +263,14 @@ async function load() {
       resolveRouteTitle()
     }
     addActivity()
+    void loadVisualizations()
     return
   }
   await run(async () => {
     const res = await lessonPlanService.get(planId.value as string)
     hydrate(res.data as LessonPlan)
   })
+  void loadVisualizations()
 }
 
 function addActivity() {
@@ -246,6 +280,7 @@ function addActivity() {
     activity_type: 'explore',
     kind: 'content',
     campaign: null,
+    visualization: null,
     instructions: '',
     duration_minutes: null,
     heritage_item: null,
@@ -338,6 +373,7 @@ function buildPayload(): LessonPlanWriteData {
       lom_general: a.lom_general ?? null,
       // Only field tasks feed a campaign; `questions` is read-only here.
       campaign: a.kind === 'field_task' ? (a.campaign ?? null) : null,
+      visualization: a.visualization ?? null,
     })),
   }
 }
@@ -747,6 +783,28 @@ onMounted(load)
                 :lom-general-title="activity.lom_general_title"
                 @change="(p) => onBindingChange(index, p)"
               />
+
+              <!-- V3 Fase 3: show a live public data visualization -->
+              <div class="border-t border-gray-100 pt-3">
+                <label :for="`${uid}-viz-${index}`" class="block text-sm font-medium text-gray-700 mb-1">
+                  {{ t('inquiry.lessonEditor.visualization') }}
+                </label>
+                <select
+                  :id="`${uid}-viz-${index}`"
+                  v-model="activity.visualization"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg min-h-[44px]"
+                  :aria-describedby="`${uid}-viz-help-${index}`"
+                  @change="onVisualizationChange(activity)"
+                >
+                  <option :value="null">{{ t('inquiry.lessonEditor.none') }}</option>
+                  <option v-for="v in visualizationOptions(activity)" :key="v.id" :value="v.id">{{ v.title }}</option>
+                </select>
+                <p :id="`${uid}-viz-help-${index}`" class="mt-1 text-xs text-gray-500">
+                  <template v-if="visualizationsError">{{ t('inquiry.lessonEditor.loadError') }}</template>
+                  <template v-else-if="visualizationsLoaded && !publicVisualizations.length">{{ t('inquiry.lessonEditor.empty') }}</template>
+                  <template v-else>{{ t('inquiry.lessonEditor.help') }}</template>
+                </p>
+              </div>
 
               <!-- V3 Fase 1B: the activity's OWN quiz (copied from a bound bank
                    on demand, so editing it never rewrites the shared answer key) -->

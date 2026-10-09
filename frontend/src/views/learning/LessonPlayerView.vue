@@ -21,6 +21,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import PlayerQuestion from '@/components/learning/PlayerQuestion.vue'
+import VizRenderer from '@/components/inquiry/VizRenderer.vue'
 
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -242,6 +243,22 @@ onMounted(load)
               </RouterLink>
             </div>
           </div>
+
+          <!-- V3 Fase 3: a live data visualization -->
+          <section
+            v-if="current.visualization"
+            class="bg-white border border-gray-200 rounded-xl p-4 space-y-2"
+            data-testid="player-viz"
+            :aria-label="current.visualization_title || t('inquiry.player.viz')"
+          >
+            <h3 v-if="current.visualization_title" class="font-semibold text-gray-900">{{ current.visualization_title }}</h3>
+            <VizRenderer
+              :key="current.visualization"
+              :visualization-id="current.visualization"
+              :title="current.visualization_title || ''"
+              :city-slug="citySlug"
+            />
+          </section>
 
           <!-- field task -->
           <div v-if="current.kind === 'field_task'" class="bg-emerald-50 border border-emerald-200 rounded-xl p-4">

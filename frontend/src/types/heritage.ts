@@ -393,6 +393,9 @@ export interface LessonActivity {
   /** Research observation campaign a field task feeds (UUID). */
   campaign?: string | null;
   campaign_title?: string | null;
+  /** V3 Fase 3: a live PUBLIC data visualization the activity shows (UUID). */
+  visualization?: string | null;
+  visualization_title?: string | null;
   /** The activity's own quiz — read-only here; written via
    * PUT /lesson-activities/{id}/questions/. Answer key only for editors. */
   questions?: ActivityQuestion[];

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useResearchRole } from '@/composables/useResearchRole'
+import { useCityPath } from '@/composables/useCityPath'
 import { campaignService } from '@/services/research'
 import AppButton from '@/components/common/AppButton.vue'
 import MyStudiesCard from '@/components/research/MyStudiesCard.vue'
@@ -15,6 +16,8 @@ import type { OpenCampaign } from '@/types/research'
 const router = useRouter()
 const { t } = useI18n()
 const { canSeeTeamArea } = useResearchRole()
+// V3 Fase 3: the city-scoped research questions / data stories.
+const { cityPath } = useCityPath()
 
 const code = ref('')
 const codeError = ref<string | null>(null)
@@ -82,8 +85,11 @@ onMounted(async () => {
       </ul>
     </section>
 
-    <p v-if="canSeeTeamArea" class="text-sm">
-      <router-link :to="{ name: 'research-home' }" class="inline-flex min-h-11 items-center text-primary-700 underline">
+    <p class="text-sm flex flex-wrap gap-x-6">
+      <router-link :to="cityPath('/preguntas')" class="inline-flex min-h-11 items-center text-primary-700 underline">
+        {{ t('inquiry.links.questions') }}
+      </router-link>
+      <router-link v-if="canSeeTeamArea" :to="{ name: 'research-home' }" class="inline-flex min-h-11 items-center text-primary-700 underline">
         {{ t('research.myStudies.teamArea') }}
       </router-link>
     </p>

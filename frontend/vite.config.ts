@@ -13,6 +13,10 @@ export default defineConfig({
       filename: 'service-worker.js',
       injectManifest: {
         swSrc: 'src/sw/service-worker.js',
+        // The lazily loaded ECharts chunk (inquiry visualizations, ~200 kB
+        // gzip) is not part of the app shell: precaching it would make every
+        // install download it. Offline, VizRenderer still shows the data table.
+        globIgnores: ['**/node_modules/**/*', '**/echartsSetup-*.js'],
       },
       // A static manifest lives in public/manifest.json and is linked manually
       // from index.html, so the plugin must not generate or inject its own.

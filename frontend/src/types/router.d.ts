@@ -21,5 +21,7 @@ declare module 'vue-router' {
     cityScope?: 'generic' | 'entity'
     /** Write route: needs a concrete city, not the all-cities mode. */
     requiresConcreteCity?: boolean
+    /** No app chrome (header, footer, tab bar): embeddable pages (/embed/…). */
+    bare?: boolean
   }
 }
