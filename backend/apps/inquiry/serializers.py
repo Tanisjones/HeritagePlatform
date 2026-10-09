@@ -11,10 +11,18 @@ MAX_BLOCKS = 40
 AI_VIZ_SALT = 'inquiry.ai-visualization'
 
 
-def ai_token(user_id):
-    """Issued with a research-assistant proposal; turns ai_assisted on."""
+def spec_fingerprint(spec):
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:24]
+
+
+def ai_token(user_id, spec):
+    """Issued with a research-assistant proposal: marks ai_assisted on the
+    visualization saved with THAT spec, once."""
+    import secrets
     from django.core import signing
-    return signing.dumps({'u': user_id}, salt=AI_VIZ_SALT)
+    return signing.dumps({'u': user_id, 's': spec_fingerprint(spec), 'n': secrets.token_hex(8)}, salt=AI_VIZ_SALT)
 
 
 def _author(obj):
@@ -22,7 +30,7 @@ def _author(obj):
     profile = getattr(user, 'profile', None)
     # Public pages: never derive a name from the e-mail address.
     name = getattr(profile, 'display_name', '') or user.first_name or 'Participante'
-    return {'id': user.id, 'name': name}
+    return {'name': name}  # no user id on public pages
 
 
 class ResearchQuestionSerializer(serializers.ModelSerializer):
@@ -89,11 +97,14 @@ class VisualizationSerializer(serializers.ModelSerializer):
         """Whether the viewer (a lead of the study) may approve publication."""
         if not obj.is_study_data:
             return False
-        from apps.research.models import Study, StudyMember
-        from apps.research.permissions import has_study_role
-        request = self.context.get('request')
-        study = Study.objects.filter(pk=obj.spec.get('study')).first()
-        return bool(request and study and has_study_role(request.user, study, (StudyMember.ROLE_LEAD,)))
+        leads = self.context.get('lead_studies')
+        if leads is None:
+            from apps.research.models import Study, StudyMember
+            from apps.research.permissions import has_study_role
+            request = self.context.get('request')
+            study = Study.objects.filter(pk=obj.spec.get('study')).first()
+            return bool(request and study and has_study_role(request.user, study, (StudyMember.ROLE_LEAD,)))
+        return obj.spec.get('study') in leads
 
     def validate(self, attrs):
         token = attrs.pop('ai_token', None)
@@ -106,7 +117,13 @@ class VisualizationSerializer(serializers.ModelSerializer):
                     from exc
             if data.get('u') != self.context['request'].user.id:
                 raise serializers.ValidationError({'ai_token': 'This proposal belongs to another user.'})
-            attrs['ai_assisted'] = True
+            from django.core.cache import cache
+            spec = attrs.get('spec')
+            # Provenance holds for the chart the assistant proposed, used once:
+            # an edited spec is the author's own chart.
+            if spec is not None and data.get('s') == spec_fingerprint(spec) and \
+                    cache.add(f'inquiry:ai-token:{data.get("n")}', 1, 25 * 3600):
+                attrs['ai_assisted'] = True
         return attrs
 
     def get_author(self, obj):

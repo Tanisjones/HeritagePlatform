@@ -16,6 +16,8 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
+from django.utils.html import escape
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -24,7 +26,9 @@ from rest_framework.views import APIView
 
 from apps.cities.request import get_request_city, get_request_city_or_default
 from apps.education.models import LessonActivity, LessonPlan
+from apps.education.sanitize import sanitize_html
 from apps.heritage.models import HeritageCategory, HeritageItem, HeritageType, Parish, Tag
+from apps.research import dataversion
 from apps.research.models import Study, StudyMember
 from apps.research.permissions import DATA_ROLES, has_study_role
 from apps.users.permissions import can_author_education
@@ -135,6 +139,7 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
 
     serializer_class = VisualizationSerializer
     permission_classes = [IsAuthorOrReadOnly]
+    throttle_scope = None  # set per action in get_throttles()
 
     def get_queryset(self):
         qs = self.filter_city(visible_visualizations(self.request.user))
@@ -158,13 +163,32 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
         question = serializer.validated_data.get('question')
         serializer.save(author=self.request.user, city=question.city if question else city)
 
+    def get_throttles(self):
+        # Writes and data reads recompute aggregates: throttled like preview.
+        if self.action in ('create', 'update', 'partial_update', 'data'):
+            self.throttle_scope = 'inquiry_data' if self.action == 'data' else 'inquiry'
+        return super().get_throttles()
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        user = self.request.user
+        context['lead_studies'] = (
+            {str(pk) for pk in Study.objects.values_list('pk', flat=True)} if user.is_authenticated and user.is_staff
+            else {str(pk) for pk in StudyMember.objects.filter(user=user, role=StudyMember.ROLE_LEAD)
+                  .values_list('study_id', flat=True)} if user.is_authenticated else set())
+        return context
+
     def perform_update(self, serializer):
-        spec = serializer.validated_data.get('spec')
+        viz = serializer.instance
+        data = serializer.validated_data
+        spec = data.get('spec')
         if spec is not None:
             self._check_spec_access(spec)
         extra = {}
-        if spec is not None and spec != serializer.instance.spec:
-            extra['publication_approved_by'] = None  # a changed spec needs a new approval
+        # An approval covers exactly what the lead saw: a changed spec, title
+        # or description needs a new one.
+        if any(key in data and data[key] != getattr(viz, key) for key in ('spec', 'title', 'description')):
+            extra['publication_approved_by'] = None
         serializer.save(**extra)
 
     @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
@@ -172,9 +196,14 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
         viz = self.get_object()
         user = request.user
         study = Study.objects.filter(pk=viz.spec['study']).first() if viz.is_study_data else None
-        # Anyone outside the study's data team sees the published form.
+        # Anyone outside the study's data team sees the published form — and
+        # only of a public, lead-approved visualization (an ex-member who
+        # authored it doesn't keep access to unapproved data).
         public = study is not None and not has_study_role(user, study, DATA_ROLES)
-        key = f'inquiry:viz:{viz.pk}:{viz.updated_at.timestamp()}:{int(public)}'
+        if public and (viz.visibility != VISIBILITY_PUBLIC or viz.publication_approved_by_id is None):
+            raise Http404
+        version = dataversion.version(study.pk) if study is not None else 0
+        key = f'inquiry:viz:{viz.pk}:{viz.updated_at.timestamp()}:{int(public)}:{version}'
         data = cache.get(key)
         if data is None:
             access = _approved_study_access(viz) if public else _study_access(user)
@@ -186,8 +215,11 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
         return Response({'visualization': VisualizationSerializer(viz, context={'request': request}).data,
                          'data': data})
 
-    @action(detail=True, methods=['post'], url_path='approve-publication')
+    @action(detail=True, methods=['post'], url_path='approve-publication',
+            permission_classes=[permissions.IsAuthenticated])
     def approve_publication(self, request, pk=None):
+        # Any lead of the study approves (not only the author: four eyes);
+        # the role check is here, not in the author-only object permission.
         viz = self.get_object()
         if not viz.is_study_data:
             raise ValidationError('Only study visualizations need approval.')
@@ -196,6 +228,10 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
             raise PermissionDenied('Only a lead of the study can approve publication.')
         if viz.spec.get('chart') in ('map_points', 'heatmap'):
             raise ValidationError('Point maps of participants cannot be published; aggregate by parish.')
+        try:  # dry run with the publication rules (e.g. totals are refused)
+            engine.run(viz.spec, city=viz.city, public=True, study_access=lambda _id: study)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, 'error_dict') else exc.messages) from exc
         viz.publication_approved_by = request.user
         viz.save(update_fields=['publication_approved_by', 'updated_at'])
         return Response(VisualizationSerializer(viz, context={'request': request}).data)
@@ -230,9 +266,22 @@ class DataStoryViewSet(_CityListMixin, viewsets.ModelViewSet):
         serializer.save(author=self.request.user,
                         city=question.city if question else get_request_city_or_default(self.request))
 
+    def perform_update(self, serializer):
+        story = serializer.instance
+        extra = {}
+        if story.status == DataStory.STATUS_PUBLISHED and 'blocks' in serializer.validated_data \
+                and serializer.validated_data['blocks'] != story.blocks:
+            # New blocks haven't passed the publish checks: back to draft.
+            extra['status'] = DataStory.STATUS_DRAFT
+        serializer.save(**extra)
+
+    @staticmethod
+    def _publishable(viz):
+        return viz.visibility == VISIBILITY_PUBLIC and (not viz.is_study_data or viz.publication_approved_by_id)
+
     def _story_visualizations(self, story):
         ids = [b['visualization'] for b in story.blocks if b.get('type') == 'viz']
-        found = {str(v.id): v for v in Visualization.objects.filter(pk__in=ids)}
+        found = {str(v.id): v for v in Visualization.objects.filter(pk__in=[i for i in ids if engine._is_uuid(i)])}
         return ids, found
 
     @action(detail=True, methods=['post'])
@@ -242,8 +291,7 @@ class DataStoryViewSet(_CityListMixin, viewsets.ModelViewSet):
             raise PermissionDenied()
         ids, found = self._story_visualizations(story)
         blocked = [found[i].title if i in found else i for i in ids if i not in found
-                   or found[i].visibility != VISIBILITY_PUBLIC
-                   or (found[i].is_study_data and found[i].publication_approved_by_id is None)]
+                   or not self._publishable(found[i])]
         if blocked:
             raise ValidationError({'blocks': 'Make these visualizations public (study ones need the lead\'s '
                                              'approval) before publishing: ' + ', '.join(blocked)})
@@ -270,6 +318,7 @@ class DataStoryViewSet(_CityListMixin, viewsets.ModelViewSet):
         if story.status != DataStory.STATUS_PUBLISHED:
             raise ValidationError('Publish the story first: its visualizations must be public for learners.')
         ids, found = self._story_visualizations(story)
+        found = {k: v for k, v in found.items() if self._publishable(v)}
         with transaction.atomic():
             plan = LessonPlan.objects.create(
                 city=story.city, author=request.user, title=story.title[:200], summary=story.summary,
@@ -282,7 +331,8 @@ class DataStoryViewSet(_CityListMixin, viewsets.ModelViewSet):
                 nonlocal order
                 if pending_text:
                     LessonActivity.objects.create(lesson=plan, order=order, title=title[:200], kind='content',
-                                                  activity_type='explore', instructions=''.join(pending_text))
+                                                  activity_type='explore',
+                                                  instructions=sanitize_html(''.join(pending_text)))
                     order += 1
                     pending_text.clear()
 
@@ -294,10 +344,11 @@ class DataStoryViewSet(_CityListMixin, viewsets.ModelViewSet):
                 if viz is None:
                     continue
                 flush('Contexto')
+                text = block.get('caption') or viz.description
                 LessonActivity.objects.create(
                     lesson=plan, order=order, title=viz.title[:200], kind='content', activity_type='explore',
-                    instructions=f'<p>{block.get("caption") or viz.description}</p>' if (
-                        block.get('caption') or viz.description) else '',
+                    # Captions/descriptions are plain text from anyone: escape, then sanitize.
+                    instructions=sanitize_html(f'<p>{escape(text)}</p>') if text else '',
                     visualization=viz,
                 )
                 order += 1

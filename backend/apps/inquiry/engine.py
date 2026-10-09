@@ -26,10 +26,12 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.db.models.functions import ExtractYear
@@ -168,14 +170,14 @@ def validate_spec(spec: Any) -> dict:
     if not isinstance(spec, dict):
         _err('A JSON object is required.')
     source = spec.get('source')
-    if source not in SOURCES:
+    if not isinstance(source, str) or source not in SOURCES:
         _err(f'Unknown source. Use one of: {", ".join(SOURCES)}.')
     src = SOURCES[source]
     chart = spec.get('chart') or ('network' if source == 'relations' else 'bar')
-    if chart not in src['charts']:
+    if not isinstance(chart, str) or chart not in src['charts']:
         _err(f'Chart "{chart}" is not available for {source}.')
     measure = spec.get('measure') or 'count'
-    if measure not in src['measures']:
+    if not isinstance(measure, str) or measure not in src['measures']:
         _err(f'Measure "{measure}" is not available for {source}.')
 
     group_by = spec.get('group_by') or []
@@ -199,8 +201,6 @@ def validate_spec(spec: Any) -> dict:
         group_by = ['parish']
     if measure == 'per_1000' and group_by[:1] != ['parish']:
         _err('per_1000 (per inhabitants) needs parish as the first dimension.')
-    if measure == 'mean' and not spec.get('options', {}).get('value_item'):
-        _err('mean needs options.value_item (a numeric or Likert item code).')
 
     filters = spec.get('filters') or {}
     if not isinstance(filters, dict):
@@ -229,6 +229,8 @@ def validate_spec(spec: Any) -> dict:
     options = spec.get('options') or {}
     if not isinstance(options, dict):
         _err('options must be an object.')
+    if measure == 'mean' and not options.get('value_item'):
+        _err('mean needs options.value_item (a numeric or Likert item code).')
     try:
         limit = max(1, min(int(options.get('limit') or 30), MAX_ROWS))
     except (TypeError, ValueError):
@@ -243,7 +245,11 @@ def validate_spec(spec: Any) -> dict:
         for key in ('study',) + (('instrument',) if source == 'instrument_responses' else ()):
             if not spec.get(key):
                 _err(f'{source} needs "{key}".')
-            clean[key] = str(spec[key])
+            # Canonical form: visibility lookups compare the stored string.
+            try:
+                clean[key] = str(uuid.UUID(str(spec[key])))
+            except ValueError:
+                _err(f'"{key}" must be a valid id.')
     return clean
 
 
@@ -264,10 +270,11 @@ def resolve_cities(spec: dict, default_city) -> list:
     return cities
 
 
-def run(spec: dict, *, city, study_access=None, public=False) -> dict:
+def run(spec: dict, *, city, study_access=None, public=False, participants=None) -> dict:
     """Execute a validated spec. `study_access(study_id) -> Study` must be
     given for study sources (it enforces the caller's study role). `public`
-    applies the publication rules for study data."""
+    applies the publication rules for study data. `participants` narrows a
+    study source to these pseudonyms (e.g. those whose consent allows AI)."""
     cities = resolve_cities(spec, city)
     source = spec['source']
     if source == 'heritage_items':
@@ -280,8 +287,8 @@ def run(spec: dict, *, city, study_access=None, public=False) -> dict:
         raise ValidationError({'spec': 'Study data is not available here.'})
     study = study_access(spec['study'])
     if source == 'field_evidence':
-        return _evidence(spec, study, public=public)
-    return _responses(spec, study, public=public)
+        return _evidence(spec, study, public=public, participants=participants)
+    return _responses(spec, study, public=public, participants=participants)
 
 
 def _rows_result(spec, dims, rows, *, total=None, note=None):
@@ -356,12 +363,12 @@ def _items_qs(spec, cities):
 
 
 _ITEM_FIELDS = {
-    'city': ('city__name', None),
-    'heritage_type': ('heritage_type__name', None),
-    'heritage_category': ('heritage_category__name', None),
-    'parish': ('parish__name', None),
-    'historical_period': ('historical_period', None),
-    'tag': ('tags__name', None),
+    'city': 'city__name',
+    'heritage_type': 'heritage_type__name',
+    'heritage_category': 'heritage_category__name',
+    'parish': 'parish_id',  # by id: two cities can have a "Centro"
+    'historical_period': 'historical_period',
+    'tag': 'tags__name',
 }
 
 
@@ -369,7 +376,7 @@ def _item_annotations(qs, dims):
     fields = []
     for dim in dims:
         if dim in _ITEM_FIELDS:
-            fields.append(_ITEM_FIELDS[dim][0])
+            fields.append(_ITEM_FIELDS[dim])
         elif dim in ('decade', 'century'):
             # Bucketed from the year in Python (BCE centuries don't follow
             # the CE arithmetic): group by year here, merge buckets later.
@@ -381,8 +388,27 @@ def _item_annotations(qs, dims):
     return qs, fields
 
 
+class _ParishLabel(str):
+    """A parish's display name that keeps its id (per-inhabitant rates and
+    maps join on the id, never on the name)."""
+
+    def __new__(cls, text, pid):
+        obj = super().__new__(cls, text)
+        obj.pid = pid
+        return obj
+
+
+def _parish_labels(cities):
+    parishes = list(Parish.objects.filter(city__in=cities).select_related('city'))
+    several = len({p.city_id for p in parishes}) > 1
+    return {p.pk: _ParishLabel(f'{p.name} ({p.city.name})' if several else p.name, p.pk) for p in parishes}
+
+
 def century_of(year):
-    """1797 → 18, 1900 → 19, -100 (100 BC) → -1, -101 → -2."""
+    """1797 → 18, 1900 → 19, -100 (100 BC) → -1, -101 → -2. There is no
+    year 0: it is read as 1 BC (I a. C.)."""
+    if year == 0:
+        year = -1
     return (year - 1) // 100 + 1 if year > 0 else -((-year - 1) // 100 + 1)
 
 
@@ -425,51 +451,69 @@ def _items(spec, cities):
         return {'kind': 'rows', 'dims': [], 'measure': spec['measure'], 'rows': [[qs.count()]], 'truncated': False}
     grouped, fields = _item_annotations(qs, dims)
     raw = grouped.values(*fields).annotate(n=Count('id', distinct=True)).order_by()
+    parish_labels = _parish_labels(cities) if 'parish' in dims else {}
     merged: dict = {}
     for r in raw:  # several years fall in one decade/century bucket
-        labels = tuple(_label(d, r[f]) for d, f in zip(dims, fields))
+        labels = tuple(
+            (parish_labels.get(r[f], 'Sin dato') if d == 'parish' else _label(d, r[f])) for d, f in zip(dims, fields))
         merged[labels] = merged.get(labels, 0) + r['n']
     rows = list(merged.items())
     total = qs.count()
+    note = None
     if spec['measure'] == 'per_1000':
-        populations = {p.name: p.population for p in Parish.objects.filter(city__in=cities)}
-        rows = [(labels, round(1000 * v / populations[labels[0]], 2))
-                for labels, v in rows if populations.get(labels[0])]
+        populations = {p.pk: p.population for p in Parish.objects.filter(city__in=cities)}
+        rows = [(labels, round(1000 * v / populations[labels[0].pid], 2))
+                for labels, v in rows if getattr(labels[0], 'pid', None) and populations.get(labels[0].pid)]
         note = 'Solo parroquias con población registrada.'
-        result = _rows_result(spec, dims, rows, note=note)
-    else:
-        result = _rows_result(spec, dims, rows, total=total)
     if chart == 'choropleth':
-        return _regions(cities, result)
-    return result
+        return _regions(cities, spec, rows, total=total, note=note)
+    if note:
+        return _rows_result(spec, dims, rows, note=note)
+    return _rows_result(spec, dims, rows, total=total)
 
 
 def _points(qs):
     points = []
-    for item in qs.select_related('heritage_category').only('id', 'title', 'location', 'heritage_category__name')[
-            :MAX_POINTS]:
+    for item in qs.select_related('heritage_category', 'city').only(
+            'id', 'title', 'location', 'heritage_category__name', 'city__slug')[:MAX_POINTS]:
         if item.location is None:
             continue
         points.append({'id': str(item.id), 'title': item.title, 'lat': round(item.location.y, 6),
-                       'lng': round(item.location.x, 6),
+                       'lng': round(item.location.x, 6), 'city': item.city.slug,
                        'category': item.heritage_category.name if item.heritage_category_id else None})
     return {'kind': 'points', 'points': points, 'truncated': len(points) >= MAX_POINTS}
 
 
-def _regions(cities, rows_result):
-    values = {row[0]: row[-1] for row in rows_result['rows']}
+def _parish_geometry(parish):
+    """Simplified GeoJSON of a parish boundary, cached (it rarely changes)."""
+    key = f'inquiry:parish-geo:{parish.pk}'
+    geometry = cache.get(key)
+    if geometry is None:
+        geometry = json.loads(parish.boundary.simplify(0.0005, preserve_topology=True).geojson)
+        cache.set(key, geometry, 3600)
+    return geometry
+
+
+def _regions(cities, spec, rows, *, total=None, note=None, hidden=frozenset()):
+    """Parish map from the FULL rows (not the table's top-N). `hidden`
+    parish ids are suppressed study cells: shown as hidden, not as 0."""
+    values = {labels[0].pid: v for labels, v in rows if getattr(labels[0], 'pid', None)}
+    if spec['measure'] == 'share':
+        base = total if total is not None else sum(values.values()) or 1
+        values = {k: round(100 * v / base, 1) for k, v in values.items()}
     features = []
     for parish in Parish.objects.filter(city__in=cities).exclude(boundary__isnull=True):
-        geometry = parish.boundary.simplify(0.0005, preserve_topology=True)
+        is_hidden = parish.pk in hidden
         features.append({
             'type': 'Feature',
-            'geometry': json.loads(geometry.geojson),
-            'properties': {'name': parish.name, 'value': values.get(parish.name, 0),
-                           'population': parish.population},
+            'geometry': _parish_geometry(parish),
+            'properties': {'name': parish.name, 'value': None if is_hidden else values.get(parish.pk, 0),
+                           'hidden': is_hidden, 'population': parish.population},
         })
-    return {'kind': 'regions', 'measure': rows_result['measure'], 'regions':
+    table = _rows_result(spec, ['parish'], rows, total=total, note=note)
+    return {'kind': 'regions', 'measure': spec['measure'], 'regions':
             {'type': 'FeatureCollection', 'features': features},
-            'rows': rows_result['rows'], 'notes': rows_result.get('notes', [])}
+            'rows': table['rows'], 'notes': table.get('notes', [])}
 
 
 _STOP = frozenset("""
@@ -524,12 +568,15 @@ def _relations(spec, cities):
     if spec['filters'].get('relation_type'):
         relations = relations.filter(relation_type__in=spec['filters']['relation_type'])
     edges = [{'source': str(a), 'target': str(b), 'type': t}
-             for a, b, t in relations.values_list('from_item_id', 'to_item_id', 'relation_type')]
-    linked = {e['source'] for e in edges} | {e['target'] for e in edges}
-    nodes = [{'id': str(i.id), 'title': i.title,
+             for a, b, t in relations.values_list('from_item_id', 'to_item_id', 'relation_type')[:MAX_NODES * 10]]
+    degree: Counter = Counter()
+    for edge in edges:
+        degree[edge['source']] += 1
+        degree[edge['target']] += 1
+    nodes = [{'id': str(i.id), 'title': i.title, 'city': i.city.slug,
               'category': i.heritage_category.name if i.heritage_category_id else None,
-              'degree': sum(1 for e in edges if str(i.id) in (e['source'], e['target']))}
-             for i in items.filter(id__in=linked).select_related('heritage_category')]
+              'degree': degree[str(i.id)]}
+             for i in items.filter(id__in=list(degree)).select_related('heritage_category', 'city')]
     if spec['chart'] == 'table':
         types = dict(HeritageRelation.RELATION_TYPE_CHOICES)
         counts = Counter(types.get(e['type'], e['type']) for e in edges)
@@ -539,37 +586,114 @@ def _relations(spec, cities):
 
 
 # --- study sources ------------------------------------------------------------------
+#
+# Publication rules (public=True): cells with fewer than MIN_PUBLIC_CELL
+# distinct participants are hidden, plus COMPLEMENTARY cells so a hidden
+# one can't be recomputed from the visible ones and the total (in every
+# row/column of the table, the smallest visible cell is hidden too when only
+# one would be); shares are over the published cells only; no total, no
+# "n hidden" count; a mean's n is the people who actually gave a number.
+
+PUBLIC_STUDY_NOTE = (f'Por privacidad no se muestran los grupos con menos de {MIN_PUBLIC_CELL} participantes, '
+                     'ni los necesarios para deducirlos.')
+CHOICE_ITEM_TYPES = ('likert', 'single_choice', 'multiple_choice')
+CHOICE_FIELD_TYPES = ('single_choice', 'multiple_choice', 'boolean')
+
 
 def _conditions_by_pseudonym(study):
     from apps.research.analysis import condition_map
     return condition_map(study)
 
 
-def _suppress(result, public):
-    """Publication rule for study aggregates: drop cells under MIN_PUBLIC_CELL
-    participants' worth of rows (counts), and never expose raw counts that
-    small through shares or means either."""
-    if not public:
-        return result
-    kept = [row for row in result['rows'] if row[-1] is not None and result.get('_n', {}).get(
-        tuple(row[:-1]), row[-1]) >= MIN_PUBLIC_CELL]
-    dropped = len(result['rows']) - len(kept)
-    result['rows'] = kept
-    if dropped:
-        result.setdefault('notes', []).append(
-            f'{dropped} grupo(s) con menos de {MIN_PUBLIC_CELL} casos ocultos para proteger a los participantes.')
-    return result
+class _Cells:
+    def __init__(self):
+        self.data: dict = {}
+
+    def add(self, key, pseudonym, value=None):
+        cell = self.data.setdefault(key, {'count': 0, 'people': set(), 'valued': set(), 'sum': 0.0, 'values': 0})
+        cell['count'] += 1
+        cell['people'].add(pseudonym)
+        if value is not None:
+            cell['valued'].add(pseudonym)
+            cell['sum'] += value
+            cell['values'] += 1
 
 
-def _evidence(spec, study, *, public):
+def complementary_hidden(keys, size, minimum=MIN_PUBLIC_CELL):
+    """Primary (< minimum) plus complementary suppression over every axis."""
+    keys = list(keys)
+    hidden = {k for k in keys if size(k) < minimum}
+    ndims = len(keys[0]) if keys else 0
+    changed = True
+    while changed:
+        changed = False
+        for axis in range(ndims):
+            lines: dict = {}
+            for k in keys:
+                lines.setdefault(k[:axis] + k[axis + 1:], []).append(k)
+            for members in lines.values():
+                shown = sorted((k for k in members if k not in hidden), key=size)
+                if len(members) - len(shown) == 1 and shown:
+                    hidden.add(shown[0])
+                    changed = True
+    return hidden
+
+
+def _study_result(spec, dims, cells: _Cells, *, public, study_cities=None):
+    measure = spec['measure']
+    data = cells.data
+
+    def size(key):
+        cell = data[key]
+        return len(cell['valued']) if measure == 'mean' else len(cell['people'])
+
+    if public and not dims:
+        raise ValidationError({'spec': 'A published study chart must group the data (no totals).'})
+    hidden = complementary_hidden(data, size) if public else set()
+    kept = [k for k in data if k not in hidden]
+
+    def value(key):
+        cell = data[key]
+        if measure == 'participants':
+            return len(cell['people'])
+        if measure == 'mean':
+            return round(cell['sum'] / cell['values'], 2) if cell['values'] else None
+        return cell['count']
+
+    rows = [(k, value(k)) for k in kept if value(k) is not None]
+    total = sum(data[k]['count'] for k in kept) if public else sum(c['count'] for c in data.values())
+    note = PUBLIC_STUDY_NOTE if public else None
+    if spec['chart'] == 'choropleth':
+        hidden_ids = {k[0].pid for k in hidden if getattr(k[0], 'pid', None)}
+        return _regions(study_cities, spec, rows, total=total, note=note, hidden=hidden_ids)
+    return _rows_result(spec, dims, rows, total=total, note=note)
+
+
+def _choice_label(value):
+    if value is True:
+        return 'Sí'
+    if value is False:
+        return 'No'
+    if value in (None, ''):
+        return 'Sin respuesta'
+    return str(value)[:120]
+
+
+def _evidence(spec, study, *, public, participants=None):
+    from django.db.models import OuterRef, Subquery
+
     from apps.research.consent import included_pseudonyms
     from apps.research.models import FieldEvidence
 
+    included = included_pseudonyms(study) if participants is None else participants
     qs = FieldEvidence.objects.filter(campaign__study=study, review_status=FieldEvidence.REVIEW_ACCEPTED,
-                                      pseudonym__in=included_pseudonyms(study))
+                                      pseudonym__in=included)
     f = spec['filters']
+    campaigns = list(study.campaigns.all())
     if f.get('campaign'):
-        qs = qs.filter(campaign_id__in=[c for c in f['campaign'] if _is_uuid(c)])
+        wanted = {c for c in f['campaign'] if _is_uuid(c)}
+        campaigns = [c for c in campaigns if str(c.pk) in wanted]
+        qs = qs.filter(campaign__in=campaigns)
     chart = spec['chart']
     if chart in ('map_points', 'heatmap'):
         if public:
@@ -581,71 +705,73 @@ def _evidence(spec, study, *, public):
         return {'kind': 'points', 'points': points, 'truncated': len(points) >= MAX_POINTS}
 
     dims = spec['group_by']
+    # Only closed-answer observation fields can be dimensions: an open text
+    # answer as a chart label would publish what a participant wrote.
+    field_types = {}
+    for campaign in campaigns:
+        for field in campaign.observation_form or []:
+            if isinstance(field, dict) and field.get('code'):
+                field_types.setdefault(field['code'], field.get('type'))
+    for dim in dims:
+        if dim.startswith('obs:') and field_types.get(dim[4:]) not in CHOICE_FIELD_TYPES:
+            raise ValidationError({'spec': f'"{dim[4:]}" is not a choice field of these campaigns.'})
     conditions = _conditions_by_pseudonym(study) if 'condition' in dims else {}
-    parishes = None
+    study_cities = list(study.cities.all())
+    parish_labels = {}
     if 'parish' in dims or f.get('parish'):
-        cities = list(study.cities.all())
-        parishes = [(p.name, p.boundary) for p in Parish.objects.filter(city__in=cities)
-                    .exclude(boundary__isnull=True)]
-    counts: Counter = Counter()
-    people: dict = {}
+        parish_labels = _parish_labels(study_cities)
+        qs = qs.annotate(_parish=Subquery(
+            Parish.objects.filter(city__in=study_cities, boundary__contains=OuterRef('location')).values('pk')[:1]))
+    cells = _Cells()
     for evidence in qs.select_related('campaign')[:20000]:
-        parish = None
-        if parishes is not None and evidence.location is not None:
-            parish = next((name for name, boundary in parishes if boundary.contains(evidence.location)), None)
-        if f.get('parish') and parish not in f['parish']:
+        parish = parish_labels.get(getattr(evidence, '_parish', None))
+        if f.get('parish') and (parish is None or str(parish).split(' (')[0] not in f['parish']):
             continue
-        labels = []
+        label_sets = [[]]
         for dim in dims:
             if dim == 'campaign':
-                labels.append(evidence.campaign.title)
+                values = [evidence.campaign.title]
             elif dim == 'parish':
-                labels.append(parish or 'Sin parroquia')
+                values = [parish or 'Sin parroquia']
             elif dim == 'week':
                 year, week, _ = evidence.created_at.isocalendar()
-                labels.append(f'{year}-S{week:02d}')
+                values = [f'{year}-S{week:02d}']
             elif dim == 'condition':
-                labels.append(conditions.get(evidence.pseudonym, 'Sin condición'))
+                values = [conditions.get(evidence.pseudonym, 'Sin condición')]
             else:
-                value = (evidence.observations or {}).get(dim[4:])
-                labels.append(_label(dim, 'Sí' if value is True else 'No' if value is False else value))
-        key = tuple(labels)
-        counts[key] += 1
-        people.setdefault(key, set()).add(evidence.pseudonym)
-    if spec['measure'] == 'participants':
-        rows = [(k, len(v)) for k, v in people.items()]
-    else:
-        rows = list(counts.items())
-    result = _rows_result(spec, dims, rows, total=sum(counts.values()))
-    result['_n'] = {k: len(v) for k, v in people.items()}
-    result = _suppress(result, public)
-    result.pop('_n', None)
-    if chart == 'choropleth':
-        return _regions(list(study.cities.all()), result)
-    return result
+                raw = (evidence.observations or {}).get(dim[4:])
+                values = [_choice_label(v) for v in (raw if isinstance(raw, list) else [raw])] or ['Sin respuesta']
+            label_sets = [prev + [v] for prev in label_sets for v in values]
+        for labels in label_sets:
+            cells.add(tuple(labels), evidence.pseudonym)
+    if spec['measure'] == 'mean':
+        raise ValidationError({'spec': 'mean is not available for field evidence.'})
+    return _study_result(spec, dims, cells, public=public, study_cities=study_cities)
 
 
-def _responses(spec, study, *, public):
+def _responses(spec, study, *, public, participants=None):
     from apps.research.consent import included_pseudonyms
     from apps.research.models import Instrument
 
-    instrument = Instrument.objects.filter(study=study, pk=spec['instrument'] if _is_uuid(spec['instrument'])
-                                           else None).first()
+    instrument = Instrument.objects.filter(study=study, pk=spec['instrument']).first()
     if instrument is None:
         raise ValidationError({'spec': 'Unknown instrument for this study.'})
     items = {i.code: i for i in instrument.items.all()}
     dims = spec['group_by']
     for dim in dims:
-        if dim.startswith('item:') and dim[5:] not in items:
-            raise ValidationError({'spec': f'Unknown item "{dim[5:]}".'})
+        if dim.startswith('item:'):
+            item = items.get(dim[5:])
+            if item is None or item.item_type not in CHOICE_ITEM_TYPES:
+                # Open text/number answers are never labels.
+                raise ValidationError({'spec': f'"{dim[5:]}" is not a choice or Likert item of this instrument.'})
     value_item = spec['options'].get('value_item')
     if spec['measure'] == 'mean':
         item = items.get(value_item)
         if item is None or item.item_type not in ('likert', 'number'):
             raise ValidationError({'spec': 'mean needs a Likert or number item.'})
     conditions = _conditions_by_pseudonym(study) if 'condition' in dims or spec['filters'].get('condition') else {}
-    included = included_pseudonyms(study)
-    groups: dict = {}
+    included = included_pseudonyms(study) if participants is None else participants
+    cells = _Cells()
     for response in instrument.responses.filter(pseudonym__in=included):
         condition = conditions.get(response.pseudonym, 'Sin condición')
         if spec['filters'].get('condition') and condition not in spec['filters']['condition']:
@@ -658,30 +784,25 @@ def _responses(spec, study, *, public):
             else:
                 item = items[dim[5:]]
                 raw = answers.get(item.code)
-                values = raw if isinstance(raw, list) else [raw]
                 labels = {str(o.get('value')): o.get('label') for o in item.options or [] if isinstance(o, dict)}
-                values = [labels.get(str(v), v) if v not in (None, '') else 'Sin respuesta' for v in values]
+                values = [str(labels.get(str(v)) or v)[:120] if v not in (None, '') else 'Sin respuesta'
+                          for v in (raw if isinstance(raw, list) else [raw])] or ['Sin respuesta']
             label_sets = [prev + [v] for prev in label_sets for v in values]
+        number = None
+        if spec['measure'] == 'mean':
+            raw = answers.get(value_item)
+            number = float(raw) if _is_number(raw) and not isinstance(raw, bool) else None
         for labels in label_sets:
-            groups.setdefault(tuple(str(x) for x in labels), []).append(answers.get(value_item)
-                                                                         if value_item else 1)
-    if spec['measure'] == 'mean':
-        rows = []
-        for key, values in groups.items():
-            numbers = [float(v) for v in values if isinstance(v, (int, float)) or _is_number(v)]
-            rows.append((key, round(sum(numbers) / len(numbers), 2) if numbers else None))
-        rows = [r for r in rows if r[1] is not None]
-    else:
-        rows = [(k, len(v)) for k, v in groups.items()]
-    result = _rows_result(spec, dims, rows, total=sum(len(v) for v in groups.values()))
-    result['_n'] = {k: len(v) for k, v in groups.items()}
-    result = _suppress(result, public)
-    result.pop('_n', None)
-    return result
+            cells.add(tuple(labels), response.pseudonym, number)
+    return _study_result(spec, dims, cells, public=public)
 
 
 def _is_uuid(value):
-    return bool(re.fullmatch(r'[0-9a-fA-F-]{32,36}', str(value or '')))
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (TypeError, ValueError):
+        return False
 
 
 def _is_number(value):

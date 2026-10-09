@@ -7,4 +7,5 @@ class ResearchConfig(AppConfig):
     verbose_name = 'Research & data collection'
 
     def ready(self):
-        from . import files  # noqa: F401 — registers the file-erasure signal
+        from . import dataversion, files  # noqa: F401 — files registers the file-erasure signal
+        dataversion.connect()

@@ -190,6 +190,7 @@ REST_FRAMEWORK = {
         'research_join': env('THROTTLE_RESEARCH_JOIN', default='30/min'),
         'learning_join': env('THROTTLE_LEARNING_JOIN', default='20/min'),
         'inquiry': env('THROTTLE_INQUIRY', default='60/min'),
+        'inquiry_data': env('THROTTLE_INQUIRY_DATA', default='240/min'),
         # Public "ask the heritage" chat: per user (or IP when anonymous).
         'ask_heritage': env('THROTTLE_ASK_HERITAGE', default='10/min'),
     },
@@ -201,6 +202,11 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # Proxies in front of gunicorn that append to X-Forwarded-For: the
+    # frontend nginx (dev: 1); in prod also the host's edge nginx (2). The
+    # anonymous throttles and the anonymous AI limits key on the client IP
+    # DRF derives from it.
+    'NUM_PROXIES': env.int('NUM_PROXIES', default=1),
     'EXCEPTION_HANDLER': 'api.exceptions.exception_handler',
 }
 

@@ -181,6 +181,8 @@ This mirrors the chatbot's edge vhost; the bare-IP `default_server` (adminweb) a
 
 ## Notes
 
+- **`NUM_PROXIES`** (prod compose default `2`: edge nginx + frontend nginx) tells DRF how many proxies append to `X-Forwarded-For`; the anonymous throttles and the anonymous AI limits key on the client IP derived from it. If the edge config changes (another proxy, or none), adjust it.
+
 - **Shared host — never run host-wide `docker image prune`.** It would drop dangling
   images the sibling stacks (`adminweb`, chatbot) depend on and restart them. `redeploy.sh`
   scopes the prune to `com.docker.compose.project=heritageplatform`.

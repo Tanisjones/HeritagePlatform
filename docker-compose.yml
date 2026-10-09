@@ -29,6 +29,8 @@ services:
         WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
     environment: &backend_env
       REDIS_URL: redis://redis:6379/0
+      # Proxies appending to X-Forwarded-For (frontend nginx): client-IP throttles.
+      NUM_PROXIES: ${NUM_PROXIES:-1}
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY:-change-me}
       DEBUG: "False"

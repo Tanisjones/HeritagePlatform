@@ -16,6 +16,7 @@ import threading
 import time
 import uuid
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -110,9 +111,10 @@ class StreamingAssistantView(APIView):
         config = _config_for(self.operation)
         kwargs = self.prepare(request, config)
         user_id = request.user.id if request.user.is_authenticated else None
+        owner = self.stream_owner(request)
         call = begin(user_id=user_id, city=kwargs['city'], operation=self.operation, config=config,
-                     rate_limit_per_minute=self.rate_limit_per_minute)
-        release = acquire_stream_slot(self.stream_owner(request))
+                     rate_limit_per_minute=self.rate_limit_per_minute, rate_owner=owner)
+        release = acquire_stream_slot(owner)
         events_queue: queue.Queue = queue.Queue()
         cancel = threading.Event()
 
@@ -209,7 +211,10 @@ class AskHeritageChatView(StreamingAssistantView):
     def stream_owner(self, request):
         if request.user.is_authenticated:
             return request.user.id
-        return 'ip:' + (request.META.get('REMOTE_ADDR') or 'unknown')
+        # The client's address as DRF derives it behind our proxies
+        # (NUM_PROXIES), not REMOTE_ADDR — that is the nginx container.
+        from rest_framework.throttling import BaseThrottle
+        return 'ip:' + BaseThrottle().get_ident(request)
 
     def prepare(self, request, config):
         history = designer.clean_history(request.data.get('messages'))
@@ -461,8 +466,6 @@ class ResearchAssistView(APIView):
     permission_classes = [IsInquiryAuthor]
 
     def post(self, request):
-        from django.core.exceptions import ValidationError as DjangoValidationError
-
         from apps.cities.models import City
         from apps.inquiry import engine
         from apps.inquiry.views import filter_values
@@ -482,6 +485,8 @@ class ResearchAssistView(APIView):
              'catalogue': json.dumps(public_catalogue, ensure_ascii=False), 'cities': cities},
             {'question': question}, city=city,
         )
+        if not isinstance(result, dict):
+            raise AIInvalidOutput('The assistant did not return a proposal.')
         spec = result.get('spec')
         rationale = str(result.get('rationale') or '')[:2000]
         if not spec:
@@ -495,7 +500,7 @@ class ResearchAssistView(APIView):
             raise AIInvalidOutput(f'The proposed chart is not valid: {exc.messages[0]}') from exc
         from apps.inquiry.serializers import ai_token
         return Response({'title': str(result.get('title') or question)[:200], 'spec': spec,
-                         'rationale': rationale, 'data': data, 'ai_token': ai_token(request.user.id)})
+                         'rationale': rationale, 'data': data, 'ai_token': ai_token(request.user.id, spec)})
 
 
 class InterpretVisualizationView(APIView):
@@ -516,12 +521,22 @@ class InterpretVisualizationView(APIView):
                                 pk=_uuid(request.data.get('visualization'), 'visualization'))
         access = None
         if viz.is_study_data:
+            from apps.research.consent import active_consents
             study = _study_access(request.user)(viz.spec['study'])
-            form = study.current_consent_form()
-            if form is None or not form.allows_ai_processing:
-                raise PermissionDenied("This study's consent does not cover AI processing.")
+            # Per participant: only people whose OWN accepted consent version
+            # allows AI processing (a newer form nobody accepted covers no one).
+            participants = set(active_consents(study).filter(consent_form__allows_ai_processing=True)
+                               .values_list('pseudonym', flat=True))
+            if not participants:
+                raise PermissionDenied("No participant's consent covers AI processing.")
             access = _approved_study_access(viz)
-        data = engine.run(viz.spec, city=viz.city, study_access=access, public=viz.is_study_data)
+        else:
+            participants = None
+        try:
+            data = engine.run(viz.spec, city=viz.city, study_access=access, public=viz.is_study_data,
+                              participants=participants)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, 'error_dict') else exc.messages) from exc
         compact = json.dumps(data, ensure_ascii=False, default=str)
         if data.get('kind') == 'regions':
             compact = json.dumps({'kind': 'regions', 'rows': data.get('rows'), 'notes': data.get('notes')},

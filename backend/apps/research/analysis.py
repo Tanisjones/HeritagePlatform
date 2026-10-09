@@ -123,6 +123,15 @@ def prepost(study, pre, post, conditions, included):
         'overall': row('Total', groups['__all__']),
         'by_condition': [row(label, cell) for label, cell in sorted(groups.items()) if label != '__all__'],
     }
+    # Complementary suppression: with exactly one arm hidden, the Total
+    # minus the visible arms would give it away — hide the Total too.
+    for key in ('pre', 'post', 'gain'):
+        hidden = [r for r in result['by_condition'] if r[key]['too_few']]
+        if len(hidden) == 1 and len(result['by_condition']) > 1 and not result['overall'][key]['too_few']:
+            result['overall'][key] = {'n': result['overall'][key]['n'], 'mean': None, 'sd': None, 'too_few': True,
+                                      'complementary': True}
+            if key == 'gain':
+                result['overall']['effect_size_dz'] = None
     # Between-condition contrast on gains when there are exactly two arms
     # with enough data (Hedges' g, pooled SD).
     arms = [(label, cell['gain']) for label, cell in sorted(groups.items())

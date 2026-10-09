@@ -161,8 +161,11 @@ class StudyFixture(InquiryBase):
         StudyMember.objects.create(study=self.study, user=self.researcher, role=StudyMember.ROLE_LEAD)
         self.form = ConsentForm.objects.create(study=self.study, version=1, title='C', body='B',
                                                allows_ai_processing=False)
-        self.campaign = Campaign.objects.create(study=self.study, city=self.city, title='Oficios',
-                                                question='¿Qué oficios?', status='open')
+        self.campaign = Campaign.objects.create(
+            study=self.study, city=self.city, title='Oficios', question='¿Qué oficios?', status='open',
+            observation_form=[{'code': 'oficio', 'label': 'Oficio', 'type': 'single_choice',
+                               'options': ['herrero', 'sastre']},
+                              {'code': 'nota', 'label': 'Nota', 'type': 'text'}])
         self.people = []
         for i in range(7):
             user = User.objects.create_user(email=f'p{i}@example.com', password='pw')
@@ -221,8 +224,10 @@ class StudyDataRulesTest(StudyFixture):
         self.assertEqual(len(team['rows']), 2)
         self.client.force_authenticate(user=None)
         public = self.client.get(f'/api/v1/inquiry/visualizations/{viz_id}/data/').data['data']
-        self.assertEqual(public['rows'], [['Centro', 6]])  # Lizarzaburu (1 person) hidden
-        self.assertTrue(public['notes'])
+        # Lizarzaburu (1 person) is hidden, and Centro with it: otherwise
+        # "total − Centro" would give Lizarzaburu away.
+        self.assertEqual(public['rows'], [])
+        self.assertEqual(public['notes'], [engine.PUBLIC_STUDY_NOTE])
 
     def test_point_maps_of_participants_are_never_published(self):
         self.client.force_authenticate(user=self.researcher)
@@ -240,6 +245,136 @@ class StudyDataRulesTest(StudyFixture):
                           {'spec': self.study_spec(group_by=['obs:oficio'])}, format='json')
         viz.refresh_from_db()
         self.assertIsNone(viz.publication_approved_by)
+
+
+class StudyPublicationRulesTest(StudyFixture):
+    """Fase 3 review: differencing, means, free text, consent for AI,
+    approvals, caching and withdrawals."""
+
+    def setUp(self):
+        super().setUp()
+        self.veloz = Parish.objects.create(city=self.city, name='Veloz', population=900, boundary=_square(2, 0))
+        for i in range(7):
+            user = User.objects.create_user(email=f'v{i}@example.com', password='pw')
+            pseudonym = user_pseudonym(self.study, user.id)
+            ConsentRecord.objects.create(consent_form=self.form, study=self.study, user=user, pseudonym=pseudonym,
+                                         adult_confirmed=True)
+            FieldEvidence.objects.create(campaign=self.campaign, city=self.city, user=user, pseudonym=pseudonym,
+                                         location=Point(2.5, 0.5), observations={'oficio': 'herrero', 'nota': f'Soy {i}'},
+                                         review_status='accepted')
+            self.people.append((user, pseudonym))
+
+    def public(self, **spec):
+        return engine.run(engine.validate_spec(self.study_spec(**spec)), city=self.city, public=True,
+                          study_access=lambda _id: self.study)
+
+    def test_complementary_suppression_and_shares_over_published_cells(self):
+        team = engine.run(engine.validate_spec(self.study_spec(group_by=['parish'])), city=self.city,
+                          study_access=lambda _id: self.study)
+        self.assertEqual(dict((r[0], r[1]) for r in team['rows']), {'Centro': 6, 'Lizarzaburu': 1, 'Veloz': 7})
+        public = self.public(group_by=['parish'])
+        self.assertEqual(public['rows'], [['Veloz', 7]])  # Lizarzaburu (1) + the next smallest (Centro)
+        share = self.public(group_by=['parish'], measure='share')
+        self.assertEqual(share['rows'], [['Veloz', 100.0]])  # over published cells only
+        regions = self.public(chart='choropleth')
+        props = {f['properties']['name']: f['properties'] for f in regions['regions']['features']}
+        self.assertTrue(props['Lizarzaburu']['hidden'])
+        self.assertIsNone(props['Centro']['value'])
+        self.assertEqual(props['Veloz']['value'], 7)
+        with self.assertRaises(ValidationError):  # a published total is refused
+            self.public(chart='table')
+
+    def test_free_text_answers_are_never_dimensions(self):
+        with self.assertRaises(ValidationError):
+            self.public(group_by=['obs:nota'])
+        team = engine.run(engine.validate_spec(self.study_spec(group_by=['obs:oficio'])), city=self.city,
+                          study_access=lambda _id: self.study)
+        self.assertEqual(dict((r[0], r[1]) for r in team['rows']), {'herrero': 11, 'sastre': 3})
+        # Public: sastre (3) is hidden, and so is herrero (it would equal total − sastre).
+        self.assertEqual(self.public(group_by=['obs:oficio'])['rows'], [])
+
+    def test_mean_cells_count_only_people_who_gave_a_number(self):
+        instrument = Instrument.objects.create(study=self.study, code='perfil', title='Perfil')
+        InstrumentItem.objects.create(instrument=instrument, code='cat', item_type='single_choice', prompt='?',
+                                      options=[{'value': 'a', 'label': 'A'}, {'value': 'b', 'label': 'B'}])
+        InstrumentItem.objects.create(instrument=instrument, code='edad', item_type='number', prompt='?')
+        InstrumentItem.objects.create(instrument=instrument, code='libre', item_type='text', prompt='?')
+        for i, (user, pseudonym) in enumerate(self.people[:12]):
+            answers = {'cat': 'a' if i < 7 else 'b', 'libre': 'Me llamo Ana'}
+            if i == 0 or i >= 7:
+                answers['edad'] = 73 if i == 0 else 30 + i
+            InstrumentResponse.objects.create(instrument=instrument, user=user, pseudonym=pseudonym, answers=answers)
+        spec = {'source': 'instrument_responses', 'study': str(self.study.id), 'instrument': str(instrument.id),
+                'group_by': ['item:cat'], 'measure': 'mean', 'options': {'value_item': 'edad'}}
+        public = engine.run(engine.validate_spec(spec), city=self.city, public=True,
+                            study_access=lambda _id: self.study)
+        # "A" has 7 respondents but ONE age (73): hidden, and B with it.
+        self.assertEqual(public['rows'], [])
+        with self.assertRaises(ValidationError):
+            engine.run(engine.validate_spec({**spec, 'group_by': ['item:libre'], 'measure': 'count'}),
+                       city=self.city, study_access=lambda _id: self.study)
+
+    def test_ai_interpretation_counts_only_people_whose_consent_allows_it(self):
+        from apps.ai_services.ai_config import reload_ai_config
+        env = _env()
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(reload_ai_config)
+        reload_ai_config()
+        ConsentForm.objects.create(study=self.study, version=2, title='C2', body='B2', allows_ai_processing=True)
+        viz = Visualization.objects.create(city=self.city, author=self.researcher, title='Oficios',
+                                           spec=engine.validate_spec(self.study_spec(group_by=['obs:oficio'])))
+        self.client.force_authenticate(user=self.researcher)
+        with patch(_POST) as post:
+            r = self.client.post('/api/v1/ai/assist/interpret-visualization/', {'visualization': str(viz.id)},
+                                 format='json')
+        self.assertEqual(r.status_code, 403)  # v2 allows AI, but nobody accepted it
+        post.assert_not_called()
+
+    def test_any_lead_approves_and_edits_reset_approval(self):
+        colleague = User.objects.create_user(email='col@example.com', password='pw')
+        StudyMember.objects.create(study=self.study, user=colleague, role=StudyMember.ROLE_RESEARCHER)
+        self.client.force_authenticate(user=colleague)
+        spec = self.study_spec(group_by=['parish'])
+        spec['study'] = spec['study'].upper()  # stored canonical
+        r = self.client.post('/api/v1/inquiry/visualizations/', {'title': 'Por parroquia', 'spec': spec,
+                                                                 'visibility': 'public'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['spec']['study'], str(self.study.id))
+        self.assertFalse(r.data['can_approve'])
+        viz_id = r.data['id']
+        self.client.force_authenticate(user=self.researcher)  # the lead
+        self.assertTrue(self.client.get(f'/api/v1/inquiry/visualizations/{viz_id}/').data['can_approve'])
+        self.assertEqual(self.client.post(f'/api/v1/inquiry/visualizations/{viz_id}/approve-publication/')
+                         .status_code, 200)
+        self.client.force_authenticate(user=colleague)
+        self.client.patch(f'/api/v1/inquiry/visualizations/{viz_id}/', {'description': 'Lizarzaburu: Ana'},
+                          format='json')
+        self.assertIsNone(Visualization.objects.get(pk=viz_id).publication_approved_by)
+
+    def test_an_ex_member_author_loses_unapproved_data(self):
+        colleague = User.objects.create_user(email='ex@example.com', password='pw')
+        member = StudyMember.objects.create(study=self.study, user=colleague, role=StudyMember.ROLE_RESEARCHER)
+        viz = Visualization.objects.create(city=self.city, author=colleague, title='Privada',
+                                           spec=engine.validate_spec(self.study_spec(group_by=['parish'])))
+        member.delete()
+        self.client.force_authenticate(user=colleague)
+        self.assertEqual(self.client.get(f'/api/v1/inquiry/visualizations/{viz.id}/data/').status_code, 404)
+
+    def test_a_withdrawal_reaches_public_charts_at_once(self):
+        viz = Visualization.objects.create(city=self.city, author=self.researcher, title='Por parroquia',
+                                           visibility='public', publication_approved_by=self.researcher,
+                                           spec=engine.validate_spec(self.study_spec(group_by=['parish'])))
+        url = f'/api/v1/inquiry/visualizations/{viz.id}/data/'
+        self.assertEqual(self.client.get(url).data['data']['rows'], [['Veloz', 7]])
+        for user, _pseudonym in self.people[-3:]:  # three Veloz participants withdraw
+            self.client.force_authenticate(user=user)
+            self.assertEqual(self.client.post(f'/api/v1/research/participation/{self.study.id}/revoke/', {},
+                                              format='json').status_code, 200)
+        self.client.force_authenticate(user=None)
+        # Veloz falls to 4 people: hidden at once (no stale cache). With two
+        # cells hidden, Centro alone no longer reveals either of them.
+        self.assertEqual(self.client.get(url).data['data']['rows'], [['Centro', 6]])
 
 
 class VisibilityAndStoriesTest(InquiryBase):
@@ -315,6 +450,67 @@ class VisibilityAndStoriesTest(InquiryBase):
         self.assertEqual(viz['rows'], [['Arquitectura', 3], ['Fiestas', 1]])
         self.assertEqual(viz['platform_url'], f'https://hp.test/embed/viz/{public}')
 
+    def test_to_unit_escapes_descriptions_and_captions(self):
+        self.client.force_authenticate(user=self.citizen)
+        r = self.client.post('/api/v1/inquiry/visualizations/', {
+            'title': 'Mala', 'visibility': 'public', 'description': '<img src=x onerror="alert(1)">',
+            'spec': {'source': 'heritage_items', 'group_by': ['heritage_category']}}, format='json')
+        evil = r.data['id']
+        self.client.force_authenticate(user=self.teacher)
+        story = self.client.post('/api/v1/inquiry/stories/', {'title': 'S', 'blocks': [
+            {'type': 'viz', 'visualization': evil},
+            {'type': 'viz', 'visualization': evil, 'caption': '<svg onload=alert(2)>'}]}, format='json').data['id']
+        self.client.post(f'/api/v1/inquiry/stories/{story}/publish/')
+        plan = self.client.post(f'/api/v1/inquiry/stories/{story}/to-unit/').data['lesson']
+        for activity in LessonActivity.objects.filter(lesson_id=plan):
+            self.assertNotIn('<img', activity.instructions)
+            self.assertNotIn('<svg', activity.instructions)
+        self.assertIn('&lt;img', LessonActivity.objects.filter(lesson_id=plan).order_by('order')[0].instructions)
+
+    def test_editing_a_published_story_sends_it_back_to_draft(self):
+        public = self._viz(self.teacher, 'public')
+        story = self.client.post('/api/v1/inquiry/stories/', {'title': 'S', 'blocks': [
+            {'type': 'viz', 'visualization': public}]}, format='json').data['id']
+        self.client.post(f'/api/v1/inquiry/stories/{story}/publish/')
+        self.client.patch(f'/api/v1/inquiry/stories/{story}/', {'title': 'Nuevo título'}, format='json')
+        self.assertEqual(DataStory.objects.get(pk=story).status, 'published')  # text edits keep it
+        other = self._viz(self.teacher, 'public')
+        self.client.patch(f'/api/v1/inquiry/stories/{story}/', {'blocks': [
+            {'type': 'viz', 'visualization': other}]}, format='json')
+        self.assertEqual(DataStory.objects.get(pk=story).status, 'draft')
+
+    def test_ai_provenance_token_is_bound_to_its_spec_and_used_once(self):
+        from .serializers import ai_token
+        spec = engine.validate_spec({'source': 'heritage_items', 'group_by': ['heritage_category']})
+        token = ai_token(self.teacher.id, spec)
+        self.client.force_authenticate(user=self.teacher)
+        make = lambda s: self.client.post('/api/v1/inquiry/visualizations/', {  # noqa: E731
+            'title': 'IA', 'spec': s, 'ai_token': token}, format='json').data['ai_assisted']
+        edited = {**spec, 'chart': 'pie'}
+        self.assertFalse(make(edited))   # the teacher's own variant
+        self.assertTrue(make(spec))      # the proposal itself
+        self.assertFalse(make(spec))     # once
+
+    def test_malformed_specs_are_400(self):
+        self.client.force_authenticate(user=self.teacher)
+        for spec in ({'source': ['heritage_items']}, {'source': 'heritage_items', 'group_by': ['city'], 'options': 5},
+                     {'source': 'heritage_items', 'group_by': ['city'], 'measure': 'share', 'chart': ['bar']},
+                     {'source': 'instrument_responses', 'measure': 'mean', 'options': 'x', 'group_by': ['condition']},
+                     {'source': 'field_evidence', 'study': 'nope', 'group_by': ['campaign']}):
+            r = self.client.post('/api/v1/inquiry/preview/', {'spec': spec}, format='json')
+            self.assertEqual(r.status_code, 400, spec)
+
+    def test_same_name_parishes_of_compared_cities_stay_apart(self):
+        Parish.objects.create(city=self.other, name='Centro', population=100)
+        HeritageItem.objects.create(title='Muralla', description='x', status='published', city=self.other,
+                                    heritage_type=self.tangible, heritage_category=self.arq,
+                                    parish=Parish.objects.get(city=self.other, name='Centro'), location=Point(3, 3))
+        data = self.run_spec(source='heritage_items', group_by=['parish'], cities=['riobamba', 'tarragona'])
+        labels = {r[0] for r in data['rows']}
+        self.assertIn('Centro (Riobamba)', labels)
+        self.assertIn('Centro (Tarragona)', labels)
+        self.assertEqual(engine.century_of(0), -1)
+
     def test_units_only_take_public_visualizations(self):
         private = Visualization.objects.get(pk=self._viz(self.teacher))
         from apps.education.serializers import LessonPlanWriteSerializer
@@ -367,6 +563,10 @@ class StudyAnalysisTest(StudyFixture):
         self.assertGreater(by['Campo']['effect_size_dz'], 1)
         self.assertTrue(by['Aula']['gain']['too_few'])
         self.assertIsNone(by['Aula']['gain']['mean'])
+        # Total − Campo would give Aula away: the Total is hidden too.
+        self.assertTrue(pair['overall']['gain']['too_few'])
+        self.assertTrue(pair['overall']['gain']['complementary'])
+        self.assertIsNone(pair['overall']['effect_size_dz'])
         self.assertEqual({c['label']: c['participants'] for c in r.data['conditions']}, {'Campo': 5, 'Aula': 2})
 
     def test_only_data_roles_and_group_must_be_in_the_study(self):
@@ -385,6 +585,20 @@ class StudyAnalysisTest(StudyFixture):
                          [('A', 5, 'Campo'), ('B', 2, 'Aula')])
         self.client.force_authenticate(user=self.stranger)
         self.assertIn(self.client.get(f'/api/v1/research/studies/{self.study.id}/groups/').status_code, (403, 404))
+
+    def test_form_encoded_remove_false_keeps_the_group(self):
+        group = self.groups[0]
+        r = self.client.post(f'/api/v1/research/conditions/{self.field.id}/groups/',
+                             {'group': str(group.id), 'remove': 'false'})
+        self.assertEqual(r.status_code, 200)
+        group.refresh_from_db()
+        self.assertEqual(group.condition, self.field)
+
+    def test_an_arm_unit_must_be_published(self):
+        draft = LessonPlan.objects.create(city=self.city, author=self.teacher, title='Borrador', status='draft')
+        r = self.client.patch(f'/api/v1/research/conditions/{self.field.id}/', {'lesson': str(draft.id)},
+                              format='json')
+        self.assertEqual(r.status_code, 400)
 
     def test_assigning_the_arm_unit_to_its_groups(self):
         plan = LessonPlan.objects.create(city=self.city, author=self.teacher, title='Variante campo',
@@ -503,6 +717,14 @@ class InquiryAITest(InquiryBase):
         self.assertEqual(citations['items'], [{'id': str(self.catedral.id), 'title': 'Catedral'}])
         self.assertNotIn('Borrador oculto', fake.system)
         self.assertIn('event: done', body)
+
+    def test_anonymous_limits_key_on_the_client_not_the_proxy(self):
+        from rest_framework.test import APIRequestFactory
+
+        from apps.ai_services.assistant_views import AskHeritageChatView
+        request = APIRequestFactory().post('/', HTTP_X_FORWARDED_FOR='203.0.113.7', REMOTE_ADDR='172.18.0.5')
+        request.user = __import__('django.contrib.auth.models', fromlist=['AnonymousUser']).AnonymousUser()
+        self.assertEqual(AskHeritageChatView().stream_owner(request), 'ip:203.0.113.7')
 
     @override_settings(AI_ASK_HERITAGE_ANONYMOUS=True)
     def test_ask_heritage_can_be_opened_to_visitors(self):

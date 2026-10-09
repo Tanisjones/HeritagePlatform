@@ -22,7 +22,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.cities.request import get_request_city
 
-from . import xapi_profile
+from . import dataversion, xapi_profile
 from .authentication import LRSBasicAuthentication, issue_credential
 from .consent import active_consents, included_pseudonyms, participations, user_has_active_consent
 from .export import build_study_export
@@ -300,7 +300,10 @@ class StudyConditionViewSet(_StudyChildViewSet):
             group = LearningGroup.objects.get(pk=request.data.get('group'), study=condition.study)
         except (LearningGroup.DoesNotExist, ValueError, DjangoValidationError) as exc:
             raise ValidationError({'group': "Not a learning group of this study."}) from exc
-        if request.data.get('remove'):
+        remove = request.data.get('remove')
+        if isinstance(remove, str):
+            remove = remove.strip().lower() in ('1', 'true', 'yes', 'on')
+        if remove:
             if group.condition_id == condition.pk:
                 group.condition = None
                 group.save(update_fields=['condition'])
@@ -538,6 +541,7 @@ class ParticipationViewSet(viewsets.ViewSet):
             ).update(revoked_at=timezone.now())
             if not updated:
                 raise ValidationError('You are not taking part in this study.')
+            dataversion.bump(study.pk)  # .update() sends no signal
             deleted = {}
             if request.data.get('delete_data') is True:
                 deleted['statements'] = XAPIStatement.objects.filter(study=study, pseudonym=pseudonym).delete()[0]
@@ -666,6 +670,7 @@ class XAPIConsentView(_XAPIView):
                 raise PermissionDenied('Unknown participant token.')
             ConsentRecord.objects.filter(study=study, pseudonym=pseudonym, revoked_at__isnull=True).update(
                 revoked_at=timezone.now())
+            dataversion.bump(study.pk)  # .update() sends no signal
             return Response({'revoked': True})
         if not study.is_collecting:
             raise ValidationError('The study is not collecting data.')

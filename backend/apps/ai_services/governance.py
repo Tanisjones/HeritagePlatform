@@ -43,13 +43,15 @@ class AICall:
         )
 
 
-def begin(*, user_id, city, operation, config, rate_limit_per_minute=None) -> AICall:
+def begin(*, user_id, city, operation, config, rate_limit_per_minute=None, rate_owner=None) -> AICall:
     """Check the per-minute limit and the monthly budget (recording a refusal),
-    then return the call to account usage against."""
+    then return the call to account usage against. `rate_owner` keys the
+    per-minute limit when there is no user (e.g. 'ip:<client>')."""
     kwargs = {'limit_per_minute': rate_limit_per_minute} if rate_limit_per_minute else {}
     try:
-        if user_id is not None:
-            enforce_user_rate_limit(user_id=user_id, operation=operation, **kwargs)
+        owner = user_id if user_id is not None else rate_owner
+        if owner is not None:
+            enforce_user_rate_limit(user_id=owner, operation=operation, **kwargs)
         enforce_budget(user_id=user_id, config=config)
     except (AIRateLimited, AIBudgetExceeded) as exc:
         record_ai_usage(

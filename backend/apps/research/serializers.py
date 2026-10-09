@@ -72,6 +72,8 @@ class StudyConditionSerializer(serializers.ModelSerializer):
         lesson = attrs.get('lesson')
         if lesson is not None and study is not None and not study.cities.filter(pk=lesson.city_id).exists():
             raise serializers.ValidationError({'lesson': "The unit must belong to one of the study's cities."})
+        if lesson is not None and lesson.status != 'published':
+            raise serializers.ValidationError({'lesson': 'Choose a published unit.'})
         return attrs
 
 
