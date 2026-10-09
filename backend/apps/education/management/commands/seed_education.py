@@ -14,6 +14,16 @@ heritage hasn't been seeded yet.
 Requires the city to exist (run ``seed_city <slug>`` first). Rich-text fields
 are sanitized on write with the same allowlist the API serializer uses, so
 seeded HTML is identical to user-authored HTML.
+
+Lesson plans are complete learning units: each activity may carry a ``kind``
+(content / quiz / field_task / discussion), bind a heritage item
+(``heritage_item_title``), a route (``route_title``, or ``bind_route`` for the
+plan's route) and a library resource (``resource_title``), and own quiz
+``questions``. Activities are upserted by (plan, order) and questions by
+(activity, order), so a re-run updates them in place — ids stay stable and
+learner answers recorded against them survive. Questions are validated with
+the same rules as the API (``ActivityQuestionSerializer``); an invalid
+question is a dataset bug and aborts the run.
 """
 
 from importlib import import_module
@@ -24,6 +34,7 @@ from django.utils.text import slugify
 
 from apps.cities.models import City
 from apps.education.models import (
+    ActivityQuestion,
     CurriculumStandard,
     EducationalResource,
     LessonActivity,
@@ -32,6 +43,8 @@ from apps.education.models import (
     ResourceType,
 )
 from apps.education.sanitize import sanitize_html
+from apps.education.serializers import ActivityQuestionSerializer
+from apps.heritage.licensing import LICENSE_CC_BY
 from apps.heritage.models import HeritageItem
 from apps.routes.models import HeritageRoute
 
@@ -92,11 +105,11 @@ class Command(BaseCommand):
 
         with transaction.atomic():
             n_res = self._seed_resources(module, city, author, types, cats)
-            n_plans, n_acts = self._seed_lesson_plans(module, city, author)
+            n_plans, n_acts, n_qs = self._seed_lesson_plans(module, city, author)
 
         self.stdout.write(self.style.SUCCESS(
             f"Education content for '{city.slug}': {n_res} resources, "
-            f"{n_plans} lesson plans ({n_acts} activities)."
+            f"{n_plans} lesson plans ({n_acts} activities, {n_qs} quiz questions)."
         ))
 
     # --- helpers ------------------------------------------------------------
@@ -155,16 +168,21 @@ class Command(BaseCommand):
             self.stdout.write(f"  resource: {obj.title}")
         return count
 
+    def _warn(self, msg):
+        self.stdout.write(self.style.WARNING(f"  · {msg}"))
+
+    def _resolve_route(self, city, title):
+        route = HeritageRoute.objects.filter(city=city, title=title).first()
+        if not route:
+            self._warn(f"route not found (skipped link): {title!r}")
+        return route
+
     def _seed_lesson_plans(self, module, city, author):
-        n_plans = n_acts = 0
+        n_plans = n_acts = n_qs = 0
+        activity_types = {k for k, _ in LessonActivity.ACTIVITY_TYPE_CHOICES}
+        kinds = {k for k, _ in LessonActivity.KIND_CHOICES}
         for p in getattr(module, "LESSON_PLANS", []):
-            route = None
-            if p.get("route_title"):
-                route = HeritageRoute.objects.filter(city=city, title=p["route_title"]).first()
-                if not route:
-                    self.stdout.write(self.style.WARNING(
-                        f"  · route not found (skipped link): {p['route_title']!r}"
-                    ))
+            route = self._resolve_route(city, p["route_title"]) if p.get("route_title") else None
             defaults = {
                 "summary": p.get("summary", ""),
                 "objectives": p.get("objectives", []),
@@ -174,6 +192,7 @@ class Command(BaseCommand):
                 "curriculum_alignment": p.get("curriculum_alignment", ""),
                 "pedagogical_approach": p.get("pedagogical_approach", ""),
                 "estimated_total_minutes": p.get("estimated_total_minutes"),
+                "license": p.get("license", LICENSE_CC_BY),
                 "status": p.get("status", LessonPlan.STATUS_PUBLISHED),
                 "visibility": p.get("visibility", LessonPlan.VISIBILITY_PUBLIC),
                 "author": author,
@@ -185,41 +204,89 @@ class Command(BaseCommand):
 
             # Curriculum standards (by code; country-scoped to the city).
             codes = p.get("standard_codes", [])
-            if codes:
-                stds = CurriculumStandard.objects.filter(
-                    country=city.country, code__in=codes
-                )
-                missing = set(codes) - set(stds.values_list("code", flat=True))
-                for m in sorted(missing):
-                    self.stdout.write(self.style.WARNING(
-                        f"  · standard not found (skipped link): {m}"
-                    ))
-                plan.standards.set(stds)
+            stds = CurriculumStandard.objects.filter(country=city.country, code__in=codes)
+            missing = set(codes) - set(stds.values_list("code", flat=True))
+            for m in sorted(missing):
+                self._warn(f"standard not found (skipped link): {m}")
+            plan.standards.set(stds)
 
-            # Activities: positional, so rebuild them on every run.
-            plan.activities.all().delete()
-            for order, a in enumerate(p.get("activities", []), start=1):
+            # Activities: upserted by position so ids (and learner answers on
+            # their questions) survive a re-run; surplus positions are dropped.
+            activities = p.get("activities", [])
+            for order, a in enumerate(activities, start=1):
+                activity_type = a.get("activity_type", "explore")
+                kind = a.get("kind", LessonActivity.KIND_CONTENT)
+                if activity_type not in activity_types or kind not in kinds:
+                    raise CommandError(
+                        f"{plan.title!r} activity {order}: invalid activity_type "
+                        f"{activity_type!r} or kind {kind!r}."
+                    )
                 item = None
                 if a.get("heritage_item_title"):
                     item = HeritageItem.objects.filter(
                         city=city, title=a["heritage_item_title"]
                     ).first()
                     if not item:
-                        self.stdout.write(self.style.WARNING(
-                            f"  · activity item not found (unlinked): {a['heritage_item_title']!r}"
-                        ))
-                LessonActivity.objects.create(
+                        self._warn(f"activity item not found (unlinked): {a['heritage_item_title']!r}")
+                act_route = None
+                if a.get("route_title"):
+                    act_route = self._resolve_route(city, a["route_title"])
+                elif a.get("bind_route"):
+                    act_route = route
+                resource = None
+                if a.get("resource_title"):
+                    resource = EducationalResource.objects.filter(
+                        city=city, title=a["resource_title"]
+                    ).first()
+                    if not resource:
+                        self._warn(f"resource not found (unlinked): {a['resource_title']!r}")
+                activity, _ = LessonActivity.objects.update_or_create(
                     lesson=plan,
                     order=order,
-                    title=a["title"],
-                    activity_type=a.get("activity_type", "explore"),
-                    instructions=sanitize_html(a.get("instructions", "")),
-                    duration_minutes=a.get("duration_minutes"),
-                    materials=a.get("materials", ""),
-                    heritage_item=item,
-                    route=route if a.get("bind_route") else None,
+                    defaults={
+                        "title": a["title"],
+                        "activity_type": activity_type,
+                        "kind": kind,
+                        "instructions": sanitize_html(a.get("instructions", "")),
+                        "duration_minutes": a.get("duration_minutes"),
+                        "materials": a.get("materials", ""),
+                        "heritage_item": item,
+                        "route": act_route,
+                        "educational_resource": resource,
+                    },
                 )
+                n_qs += self._seed_questions(plan, activity, a.get("questions", []))
                 n_acts += 1
+            plan.activities.filter(order__gt=len(activities)).delete()
             n_plans += 1
-            self.stdout.write(f"  lesson plan: {plan.title} ({plan.activities.count()} activities)")
-        return n_plans, n_acts
+            self.stdout.write(
+                f"  lesson plan: {plan.title} ({len(activities)} activities, "
+                f"{plan.status})"
+            )
+        return n_plans, n_acts, n_qs
+
+    def _seed_questions(self, plan, activity, questions):
+        """Upsert an activity's quiz by (activity, order), validated with the
+        API's own rules so seeded quizzes grade exactly like authored ones."""
+        for order, q in enumerate(questions, start=1):
+            data = {
+                "order": order,
+                "question_type": q.get("question_type", "single_choice"),
+                "prompt": q["prompt"],
+                "choices": q.get("choices", []),
+                "correct_response": q.get("correct_response", ""),
+                "feedback": q.get("feedback", ""),
+                "points": q.get("points", 1),
+            }
+            serializer = ActivityQuestionSerializer(data=data)
+            if not serializer.is_valid():
+                raise CommandError(
+                    f"{plan.title!r} / {activity.title!r} question {order}: {serializer.errors}"
+                )
+            fields = dict(serializer.validated_data)
+            fields.pop("order", None)
+            ActivityQuestion.objects.update_or_create(
+                activity=activity, order=order, defaults=fields,
+            )
+        activity.questions.filter(order__gt=len(questions)).delete()
+        return len(questions)
