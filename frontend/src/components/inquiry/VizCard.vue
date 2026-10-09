@@ -8,7 +8,6 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { visualizationService } from '@/services/inquiry'
 import { useInquiryAi } from '@/composables/useInquiryAi'
-import { useResearchRole } from '@/composables/useResearchRole'
 import { useConfirm, useToast } from '@/composables/useDialogs'
 import { extractApiError } from '@/utils/apiError'
 import type { Visualization } from '@/types/inquiry'
@@ -24,7 +23,6 @@ const emit = defineEmits<{ changed: [visualization: Visualization]; removed: [id
 const { t } = useI18n()
 const uid = useId()
 const ai = useInquiryAi()
-const { canSeeTeamArea } = useResearchRole()
 const toast = useToast()
 const { confirm } = useConfirm()
 
@@ -96,7 +94,7 @@ async function copyEmbed() {
       <AppButton v-if="viz.is_mine && viz.visibility !== 'public'" size="sm" variant="secondary" :loading="busy" @click="makePublic">
         {{ t('inquiry.viz.makePublic') }}
       </AppButton>
-      <AppButton v-if="viz.is_study_data && !viz.publication_approved && canSeeTeamArea" size="sm" variant="secondary" :loading="busy" @click="approve">
+      <AppButton v-if="viz.is_study_data && !viz.publication_approved && viz.can_approve" size="sm" variant="secondary" :loading="busy" @click="approve">
         {{ t('inquiry.viz.approve') }}
       </AppButton>
       <AppButton v-if="ai.show.value && !showInterpret" size="sm" variant="ghost" @click="showInterpret = true">

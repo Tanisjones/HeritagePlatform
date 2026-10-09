@@ -493,8 +493,9 @@ class ResearchAssistView(APIView):
             data = engine.run(spec, city=city)
         except DjangoValidationError as exc:
             raise AIInvalidOutput(f'The proposed chart is not valid: {exc.messages[0]}') from exc
+        from apps.inquiry.serializers import ai_token
         return Response({'title': str(result.get('title') or question)[:200], 'spec': spec,
-                         'rationale': rationale, 'data': data})
+                         'rationale': rationale, 'data': data, 'ai_token': ai_token(request.user.id)})
 
 
 class InterpretVisualizationView(APIView):

@@ -43,7 +43,8 @@ const props = withDefaults(
     initialTitle?: string
     initialDescription?: string
     /** Mark the saved visualization as AI-assisted (provenance). */
-    aiAssisted?: boolean
+    /** From the research assistant: saving with it records AI provenance. */
+    aiToken?: string | null
     /** Debounce of the live preview, ms. */
     previewDelay?: number
   }>(),
@@ -53,7 +54,7 @@ const props = withDefaults(
     initialSpec: null,
     initialTitle: '',
     initialDescription: '',
-    aiAssisted: false,
+    aiToken: null,
     previewDelay: 600,
   },
 )
@@ -299,7 +300,7 @@ async function submit() {
         spec: spec.value,
         visibility: save.visibility,
         question: save.question,
-        ...(props.aiAssisted ? { ai_assisted: true } : {}),
+        ...(props.aiToken ? { ai_token: props.aiToken } : {}),
       },
       props.citySlug,
     )
@@ -361,7 +362,7 @@ const filterLabel = (k: string) => (te(`inquiry.filters.${k}`) ? t(`inquiry.filt
   <section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 space-y-5" :aria-labelledby="`${uid}-title`" data-testid="viz-builder">
     <div class="flex flex-wrap items-center gap-2">
       <h3 :id="`${uid}-title`" class="text-lg font-semibold text-gray-900">{{ t('inquiry.builder.title') }}</h3>
-      <AiBadge v-if="props.aiAssisted" />
+      <AiBadge v-if="props.aiToken" />
     </div>
 
     <div v-if="catalogueLoading" class="flex items-center gap-2 text-sm text-gray-600" role="status">

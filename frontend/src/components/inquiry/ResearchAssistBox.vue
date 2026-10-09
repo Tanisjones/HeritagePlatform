@@ -16,7 +16,7 @@ import AppButton from '@/components/common/AppButton.vue'
 import VizRenderer from './VizRenderer.vue'
 
 const props = defineProps<{ question: string; citySlug?: string | null }>()
-const emit = defineEmits<{ use: [proposal: { spec: InquirySpec; title: string; rationale: string }] }>()
+const emit = defineEmits<{ use: [proposal: { spec: InquirySpec; title: string; rationale: string; aiToken: string | null }] }>()
 
 const { t, locale } = useI18n()
 const { applyAIError } = useAiError()
@@ -48,7 +48,7 @@ async function ask() {
 function use() {
   const r = result.value
   if (!r?.spec) return
-  emit('use', { spec: r.spec, title: r.title, rationale: r.rationale })
+  emit('use', { spec: r.spec, title: r.title, rationale: r.rationale, aiToken: r.ai_token ?? null })
 }
 </script>
 

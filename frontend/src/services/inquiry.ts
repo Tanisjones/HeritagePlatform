@@ -35,6 +35,7 @@ export interface InquiryListParams {
   mine?: boolean
   status?: string
   question?: string
+  visibility?: 'private' | 'group' | 'public'
   page?: number
   city?: string | null
 }
@@ -44,6 +45,7 @@ function listParams(params: InquiryListParams = {}): Record<string, unknown> {
   if (params.mine) out.mine = 'true'
   if (params.status) out.status = params.status
   if (params.question) out.question = params.question
+  if (params.visibility) out.visibility = params.visibility
   if (params.page && params.page > 1) out.page = params.page
   if (params.city) out.city = params.city
   return out

@@ -41,7 +41,7 @@ const vizError = ref<string | null>(null)
 
 const builderOpen = ref(false)
 const builderKey = ref(0)
-const proposal = ref<{ spec: InquirySpec; title: string; rationale: string } | null>(null)
+const proposal = ref<{ spec: InquirySpec; title: string; rationale: string; aiToken?: string | null } | null>(null)
 const statusSaving = ref(false)
 const statusError = ref<string | null>(null)
 
@@ -185,7 +185,7 @@ onMounted(() => {
           :initial-spec="proposal?.spec ?? null"
           :initial-title="proposal?.title ?? ''"
           :initial-description="proposal?.rationale ?? ''"
-          :ai-assisted="!!proposal"
+          :ai-token="proposal?.aiToken ?? null"
           @saved="onSaved"
           @cancel="builderOpen = false"
         />

@@ -188,6 +188,8 @@ export interface Visualization {
   visibility: InquiryVisibility
   is_study_data: boolean
   publication_approved: boolean
+  /** The viewer leads the study and may approve publication. */
+  can_approve: boolean
   ai_assisted: boolean
   author: InquiryAuthor
   is_mine: boolean
@@ -201,8 +203,8 @@ export interface VisualizationWrite {
   spec: InquirySpec
   visibility?: InquiryVisibility
   question?: string | null
-  /** Read-only server-side today (see the frontend report); sent as intent. */
-  ai_assisted?: boolean
+  /** The research assistant's signed token: the server sets ai_assisted from it. */
+  ai_token?: string
 }
 
 export interface VisualizationDataResponse {
@@ -266,6 +268,8 @@ export interface ResearchAssistResponse {
   spec: InquirySpec | null
   rationale: string
   data: VizData | null
+  /** Present with a proposal: pass it when saving to record AI provenance. */
+  ai_token?: string
 }
 
 export interface InterpretResponse {

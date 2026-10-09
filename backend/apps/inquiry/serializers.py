@@ -8,6 +8,13 @@ from . import engine
 from .models import VISIBILITY_GROUP, VISIBILITY_PUBLIC, DataStory, ResearchQuestion, Visualization
 
 MAX_BLOCKS = 40
+AI_VIZ_SALT = 'inquiry.ai-visualization'
+
+
+def ai_token(user_id):
+    """Issued with a research-assistant proposal; turns ai_assisted on."""
+    from django.core import signing
+    return signing.dumps({'u': user_id}, salt=AI_VIZ_SALT)
 
 
 def _author(obj):
@@ -66,12 +73,41 @@ class VisualizationSerializer(serializers.ModelSerializer):
     is_mine = serializers.SerializerMethodField()
     is_study_data = serializers.BooleanField(read_only=True)
     publication_approved = serializers.SerializerMethodField()
+    can_approve = serializers.SerializerMethodField()
+    # Provenance comes from the research assistant's signed token, never
+    # from the client's say-so (see ai_token()).
+    ai_token = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = Visualization
         fields = ['id', 'city', 'question', 'title', 'description', 'spec', 'visibility', 'is_study_data',
-                  'publication_approved', 'ai_assisted', 'author', 'is_mine', 'created_at', 'updated_at']
+                  'publication_approved', 'can_approve', 'ai_assisted', 'ai_token', 'author', 'is_mine',
+                  'created_at', 'updated_at']
         read_only_fields = ['ai_assisted', 'created_at', 'updated_at']
+
+    def get_can_approve(self, obj):
+        """Whether the viewer (a lead of the study) may approve publication."""
+        if not obj.is_study_data:
+            return False
+        from apps.research.models import Study, StudyMember
+        from apps.research.permissions import has_study_role
+        request = self.context.get('request')
+        study = Study.objects.filter(pk=obj.spec.get('study')).first()
+        return bool(request and study and has_study_role(request.user, study, (StudyMember.ROLE_LEAD,)))
+
+    def validate(self, attrs):
+        token = attrs.pop('ai_token', None)
+        if token:
+            from django.core import signing
+            try:
+                data = signing.loads(token, salt=AI_VIZ_SALT, max_age=24 * 3600)
+            except signing.BadSignature as exc:
+                raise serializers.ValidationError({'ai_token': 'Invalid or expired; ask the assistant again.'}) \
+                    from exc
+            if data.get('u') != self.context['request'].user.id:
+                raise serializers.ValidationError({'ai_token': 'This proposal belongs to another user.'})
+            attrs['ai_assisted'] = True
+        return attrs
 
     def get_author(self, obj):
         return _author(obj)

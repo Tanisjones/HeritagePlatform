@@ -222,7 +222,7 @@ async function loadVisualizations() {
   visualizationsError.value = false
   try {
     const city = planCitySlug.value || cityStore.activeCity?.slug || null
-    publicVisualizations.value = (await visualizationService.listAll({ city })).filter(
+    publicVisualizations.value = (await visualizationService.listAll({ city, visibility: 'public' })).filter(
       (v) => v.visibility === 'public' && (!v.is_study_data || v.publication_approved),
     )
   } catch {

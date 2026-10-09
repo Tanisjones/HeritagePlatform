@@ -138,6 +138,9 @@ class VisualizationViewSet(_CityListMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = self.filter_city(visible_visualizations(self.request.user))
+        visibility = self.request.query_params.get('visibility')
+        if visibility:
+            qs = qs.filter(visibility=visibility)
         question = self.request.query_params.get('question')
         if question:
             if not engine._is_uuid(question):

@@ -214,6 +214,7 @@ class StudyDataRulesTest(StudyFixture):
         self.client.force_authenticate(user=None)
         self.assertEqual(self.client.get(f'/api/v1/inquiry/visualizations/{viz_id}/data/').status_code, 404)
         self.client.force_authenticate(user=self.researcher)
+        self.assertTrue(self.client.get(f'/api/v1/inquiry/visualizations/{viz_id}/').data['can_approve'])
         self.assertEqual(self.client.post(f'/api/v1/inquiry/visualizations/{viz_id}/approve-publication/')
                          .status_code, 200)
         team = self.client.get(f'/api/v1/inquiry/visualizations/{viz_id}/data/').data['data']
@@ -457,6 +458,16 @@ class InquiryAITest(InquiryBase):
         self.assertEqual([row[0] for row in r.data['data']['rows']], ['s. XVIII', 's. XIX', 's. XX'])
         system = post.call_args.kwargs['json']['messages'][0]['content']
         self.assertNotIn('field_evidence', system)  # study sources are not offered
+        # Saving with the token records provenance; a client claim alone doesn't.
+        r2 = self.client.post('/api/v1/inquiry/visualizations/', {'title': 'IA', 'spec': r.data['spec'],
+                                                                  'ai_token': r.data['ai_token']}, format='json')
+        self.assertTrue(r2.data['ai_assisted'])
+        r3 = self.client.post('/api/v1/inquiry/visualizations/', {'title': 'Yo', 'spec': r.data['spec'],
+                                                                  'ai_assisted': True}, format='json')
+        self.assertFalse(r3.data['ai_assisted'])
+        r4 = self.client.post('/api/v1/inquiry/visualizations/', {'title': 'X', 'spec': r.data['spec'],
+                                                                  'ai_token': 'forged'}, format='json')
+        self.assertEqual(r4.status_code, 400)
         bad = {'title': 'x', 'spec': {'source': 'heritage_items', 'group_by': ['password']}}
         with patch(_POST, return_value=_completion(json.dumps(bad))):
             r = self.client.post('/api/v1/ai/assist/research-visualization/', {'question': '¿Contraseñas?'},
