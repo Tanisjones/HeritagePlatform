@@ -528,3 +528,18 @@ class InterpretStudyConsentTest(StudyFixture):
         for _user, pseudonym in self.people:
             self.assertNotIn(pseudonym, sent)  # aggregates only
         self.assertEqual(r.data['caveats'], ['Pocos casos.'])
+
+
+class SeedInquiryTest(InquiryBase):
+    def test_seed_is_idempotent_and_public(self):
+        from django.core.management import call_command
+        User.objects.create_superuser(email='admin@example.com', password='pw')
+        call_command('seed_inquiry', 'riobamba', stdout=open(os.devnull, 'w'))
+        call_command('seed_inquiry', 'riobamba', stdout=open(os.devnull, 'w'))
+        self.assertEqual(Visualization.objects.filter(city=self.city, visibility='public').count(), 3)
+        story = DataStory.objects.get(city=self.city)
+        self.assertEqual(story.status, 'published')
+        r = self.client.get(f'/api/v1/inquiry/stories/{story.id}/')
+        self.assertEqual(len(r.data['visualizations']), 3)
+        for viz in Visualization.objects.all():
+            self.assertEqual(self.client.get(f'/api/v1/inquiry/visualizations/{viz.id}/data/').status_code, 200)

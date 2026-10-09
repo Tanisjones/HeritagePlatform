@@ -64,6 +64,7 @@ $B python manage.py seed_curriculum [--dataset ec_mineduc]  # curriculum-standar
 $B python manage.py seed_education <slug> [--author-email x@y.z]  # shared edu content (EducationalResource + LessonPlan) from data/education/<slug>.py (idempotent; run seed_city + seed_curriculum first)
 $B python manage.py import_items <file.csv|.geojson> --city <slug> [--status published] [--update] [--dry-run]  # staff bulk import (text-only, all-or-nothing validation)
 $B python manage.py bootstrap_city <slug> [--parishes "A,B"] [--curator email] [--check]  # onboard an admin-created city: taxonomies, parishes, curator grants + readiness checklist
+$B python manage.py seed_inquiry <slug> [--author-email x@y.z]  # starter public question + 3 visualizations + published data story (idempotent; after seed_city)
 $B python manage.py sync_translation_fields      # after adding a translated field
 $B python manage.py check
 ```
