@@ -168,6 +168,23 @@ class StudyViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=True, methods=['get'])
+    def groups(self, request, pk=None):
+        """The learning groups linked to this study (any team role): what
+        the team can put into comparison conditions. No member identities."""
+        from apps.learning.models import LearningGroup
+
+        study = self.get_object()
+        require_study_role(request.user, study, ALL_ROLES)
+        groups = (LearningGroup.objects.filter(study=study).select_related('city', 'condition')
+                  .annotate(members=Count('enrollments')).order_by('title'))
+        return Response([
+            {'id': str(g.id), 'title': g.title, 'city': g.city.slug, 'members': g.members,
+             'condition': str(g.condition_id) if g.condition_id else None,
+             'condition_label': g.condition.label if g.condition_id else None}
+            for g in groups
+        ])
+
+    @action(detail=True, methods=['get'])
     def analysis(self, request, pk=None):
         """Pre/post per condition, effect sizes and process traces (data
         roles only; descriptive, small cells suppressed)."""

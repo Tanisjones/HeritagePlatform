@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django.conf import settings
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -40,6 +41,8 @@ class AIStatusView(APIView):
             "available": health.available,
             "provider": config.provider,
             "model": config.model,
+            # Whether visitors may use "Pregúntale al patrimonio" signed out.
+            "ask_heritage_anonymous": bool(getattr(settings, "AI_ASK_HERITAGE_ANONYMOUS", False)),
         }
         if not health.available and health.reason:
             body["reason"] = health.reason

@@ -377,6 +377,14 @@ class StudyAnalysisTest(StudyFixture):
                              format='json')
         self.assertEqual(r.status_code, 400)
 
+    def test_team_lists_the_study_groups(self):
+        r = self.client.get(f'/api/v1/research/studies/{self.study.id}/groups/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([(g['title'], g['members'], g['condition_label']) for g in r.data],
+                         [('A', 5, 'Campo'), ('B', 2, 'Aula')])
+        self.client.force_authenticate(user=self.stranger)
+        self.assertIn(self.client.get(f'/api/v1/research/studies/{self.study.id}/groups/').status_code, (403, 404))
+
     def test_assigning_the_arm_unit_to_its_groups(self):
         plan = LessonPlan.objects.create(city=self.city, author=self.teacher, title='Variante campo',
                                          status='published')
