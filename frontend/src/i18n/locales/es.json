@@ -2483,6 +2483,7 @@
       "condition": "Condición"
     },
     "viz": {
+      "noBoundaries": "Los límites de las parroquias aún no están cargados: se muestran como barras.",
       "loading": "Cargando visualización…",
       "loadingChart": "Dibujando el gráfico…",
       "loadError": "No se pudo cargar la visualización.",

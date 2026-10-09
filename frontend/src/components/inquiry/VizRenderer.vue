@@ -51,8 +51,28 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 const currentSpec = computed<InquirySpec | null>(() => props.spec ?? fetched.value?.visualization.spec ?? null)
-const currentData = computed<VizData | null>(() => props.data ?? fetched.value?.data ?? null)
-const chart = computed(() => String(currentSpec.value?.chart ?? (currentData.value?.kind === 'network' ? 'network' : 'bar')))
+const rawData = computed<VizData | null>(() => props.data ?? fetched.value?.data ?? null)
+// A parish map needs boundaries; a city whose parishes have none still has
+// the counts per parish, so they are drawn as bars (with a note) instead.
+const noGeometry = computed(() => {
+  const d = rawData.value
+  return d?.kind === 'regions' && !(d.regions?.features ?? []).some((f) => f.geometry)
+})
+const currentData = computed<VizData | null>(() => {
+  const d = rawData.value
+  if (!d || !noGeometry.value || d.kind !== 'regions') return d
+  return {
+    kind: 'rows',
+    dims: [{ key: 'parish', label: t('inquiry.viz.parish') }],
+    measure: d.measure,
+    rows: d.rows ?? [],
+    truncated: false,
+    notes: [...(d.notes ?? []), t('inquiry.viz.noBoundaries')],
+  } as VizData
+})
+const chart = computed(() =>
+  noGeometry.value ? 'bar' : String(currentSpec.value?.chart ?? (rawData.value?.kind === 'network' ? 'network' : 'bar')),
+)
 const measure = computed(() => {
   const d = currentData.value
   if (d && 'measure' in d && d.measure) return d.measure

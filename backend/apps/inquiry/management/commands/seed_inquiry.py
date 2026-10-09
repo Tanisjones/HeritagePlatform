@@ -16,19 +16,30 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.cities.models import City
-from apps.heritage.models import HeritageItem
+from apps.heritage.models import HeritageItem, Parish
 
 from ...engine import validate_spec
 from ...models import DataStory, ResearchQuestion, Visualization
 
-VIZ = [
-    ('¿De qué siglos es el patrimonio catalogado?', 'Fichas publicadas por siglo de origen (solo las que tienen fecha).',
-     {'source': 'heritage_items', 'group_by': ['century'], 'chart': 'timeline'}),
-    ('Fichas por categoría', 'Cuántas fichas publicadas hay de cada categoría.',
-     {'source': 'heritage_items', 'group_by': ['heritage_category'], 'chart': 'bar'}),
-    ('Patrimonio por parroquia', 'Fichas publicadas en cada parroquia de la ciudad.',
-     {'source': 'heritage_items', 'chart': 'choropleth'}),
-]
+def starter_visualizations(city):
+    """Three charts that suit the data the city actually has: a timeline by
+    century only if items carry years (else by historical period), a parish
+    map only if parishes have boundaries (else bars by parish)."""
+    items = HeritageItem.objects.filter(city=city, status='published')
+    dated = items.filter(date_start__isnull=False).exists()
+    mapped = Parish.objects.filter(city=city, boundary__isnull=False).exists()
+    return [
+        ('¿De qué época es el patrimonio catalogado?',
+         'Fichas publicadas por siglo de origen (solo las que tienen fecha).' if dated
+         else 'Fichas publicadas por periodo histórico.',
+         {'source': 'heritage_items', 'group_by': ['century'], 'chart': 'timeline'} if dated
+         else {'source': 'heritage_items', 'group_by': ['historical_period'], 'chart': 'bar'}),
+        ('Fichas por categoría', 'Cuántas fichas publicadas hay de cada categoría.',
+         {'source': 'heritage_items', 'group_by': ['heritage_category'], 'chart': 'bar'}),
+        ('Patrimonio por parroquia', 'Fichas publicadas en cada parroquia de la ciudad.',
+         {'source': 'heritage_items', 'chart': 'choropleth'} if mapped
+         else {'source': 'heritage_items', 'group_by': ['parish'], 'chart': 'bar'}),
+    ]
 
 
 class Command(BaseCommand):
@@ -57,7 +68,7 @@ class Command(BaseCommand):
                     'en qué parroquias. El catálogo refleja lo que se ha documentado, no todo lo que existe.')},
             )
             visualizations = []
-            for title, description, spec in VIZ:
+            for title, description, spec in starter_visualizations(city):
                 viz, _ = Visualization.objects.update_or_create(
                     city=city, title=title, question=question,
                     defaults={'author': author, 'description': description, 'spec': validate_spec(spec),
@@ -68,7 +79,7 @@ class Command(BaseCommand):
                 {'type': 'text', 'html': f'<p>¿Qué sabemos del patrimonio de {city.name} a partir de lo que '
                                          'la ciudadanía y los curadores han documentado en la plataforma?</p>'},
                 {'type': 'viz', 'visualization': str(visualizations[0].id),
-                 'caption': 'Las fechas son de origen; muchas fichas inmateriales no tienen una.'},
+                 'caption': 'Muchas fichas, sobre todo inmateriales, no tienen una fecha o un periodo claros.'},
                 {'type': 'text', 'html': '<p>Las categorías muestran qué se ha documentado más.</p>'},
                 {'type': 'viz', 'visualization': str(visualizations[1].id), 'caption': ''},
                 {'type': 'viz', 'visualization': str(visualizations[2].id),

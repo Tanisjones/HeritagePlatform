@@ -90,6 +90,20 @@ describe('VizRenderer', () => {
     expect(init).not.toHaveBeenCalled()
   })
 
+  it('draws a parish map without boundaries as bars, with a note', async () => {
+    const w = mount(VizRenderer, {
+      props: {
+        spec: { source: 'heritage_items', chart: 'choropleth' },
+        data: { kind: 'regions', measure: 'count', regions: { type: 'FeatureCollection', features: [] },
+                rows: [['Centro', 3], ['Lizarzaburu', 1]], notes: [] } as never,
+      },
+    })
+    await flushPromises()
+    expect(w.find('[data-testid="viz-renderer"]').attributes('data-family')).toBe('echarts')
+    expect(w.text()).toContain('límites de las parroquias')
+    expect(w.findAll('tbody tr')).toHaveLength(2)
+  })
+
   it('sends points to the map and keeps the coordinates table', async () => {
     const w = mount(VizRenderer, {
       props: {

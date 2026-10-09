@@ -2483,6 +2483,7 @@
       "condition": "Condition"
     },
     "viz": {
+      "noBoundaries": "Parish boundaries are not loaded yet: shown as bars.",
       "loading": "Loading visualization…",
       "loadingChart": "Drawing the chart…",
       "loadError": "The visualization could not be loaded.",
