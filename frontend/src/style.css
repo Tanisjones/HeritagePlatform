@@ -70,6 +70,24 @@
   }
 }
 
+/* Header height (h-14, md:h-16, plus the notch inset). */
+:root {
+  --hp-header-space: calc(3.5rem + env(safe-area-inset-top));
+}
+@media (min-width: 48rem) {
+  :root {
+    --hp-header-space: calc(4rem + env(safe-area-inset-top));
+  }
+}
+
+/* WCAG 2.4.11 Focus Not Obscured — whatever the browser scrolls into view
+ * (Tab focus, #anchors, scrollIntoView) stops clear of the fixed bottom tab
+ * bar, and of the header band at the top. */
+html {
+  scroll-padding-top: var(--hp-header-space);
+  scroll-padding-bottom: calc(var(--hp-tabbar-space) + 0.5rem);
+}
+
 @layer base {
   /* Long unbroken strings (URLs, emails, contributed titles) wrap instead of
    * pushing the page wider than the phone. */

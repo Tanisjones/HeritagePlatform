@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n';
 interface Annotation {
   id: string;
   heritage_item: string;
-  user_email: string;
+  /** Public display name (the API no longer exposes e-mail addresses). */
+  user_name?: string | null;
   content: string;
   created_at: string;
   updated_at: string;
@@ -16,7 +17,9 @@ const props = defineProps<{
   annotation: Annotation;
 }>();
 
-const { locale } = useI18n();
+const { locale, t } = useI18n();
+
+const authorName = computed(() => props.annotation.user_name?.trim() || t('heritage.annotations.anonymousAuthor'));
 
 const formattedDate = computed(() => {
   const date = new Date(props.annotation.created_at);
@@ -30,8 +33,7 @@ const formattedDate = computed(() => {
 });
 
 const userInitials = computed(() => {
-  const email = props.annotation.user_email;
-  return email.charAt(0).toUpperCase();
+  return authorName.value.charAt(0).toUpperCase();
 });
 </script>
 
@@ -46,7 +48,7 @@ const userInitials = computed(() => {
       <div class="flex-1 min-w-0">
         <div class="flex items-center justify-between mb-1">
           <p class="text-sm font-medium text-gray-900">
-            {{ annotation.user_email }}
+            {{ authorName }}
           </p>
           <p class="text-sm text-gray-500">{{ formattedDate }}</p>
         </div>

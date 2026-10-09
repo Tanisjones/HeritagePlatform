@@ -5,6 +5,7 @@
  * blocks (text as plain paragraphs, or one of my / the public
  * visualizations). Publishing lives in StoryActions (once saved).
  */
+import { markInPlaceNavigation } from '@/composables/useRouteAnnouncer'
 import { computed, nextTick, onMounted, reactive, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -200,7 +201,11 @@ async function save() {
     blocks.value = saved.blocks.map(toEditor)
     savedSnapshot.value = snapshot()
     announce.value = t('inquiry.editor.saved')
-    if (!storyId.value) await router.replace(cityPathFor(saved.city, `/historias/${saved.id}/editar`))
+    if (!storyId.value) {
+      // Same editor, now addressed by id: not a page change for the announcer.
+      markInPlaceNavigation()
+      await router.replace(cityPathFor(saved.city, `/historias/${saved.id}/editar`))
+    }
   } catch (err) {
     const res = (err as { response?: { status?: number; data?: unknown } })?.response
     if (res?.status === 400 && res.data && typeof res.data === 'object') {

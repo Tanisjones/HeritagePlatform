@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { trapTabKey } from '@/utils/focusTrap'
-import { DELETE_CONFIRM_WORD, classifyDeleteError, privacyService } from '@/services/privacy'
+import { DELETE_CONFIRM_WORD, classifyDeleteError, normalizeConfirmWord, privacyService } from '@/services/privacy'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 
 /**
@@ -25,8 +25,11 @@ const attempted = ref(false)
 const passwordError = ref('')
 const confirmError = ref('')
 const formError = ref('')
+/** The server's own explanation of a blocked deletion (names the studies/groups). */
+const formDetail = ref('')
 
-const confirmMatches = computed(() => confirmWord.value.trim() === DELETE_CONFIRM_WORD)
+// The field only looks upper-case (CSS): compare and send it normalized.
+const confirmMatches = computed(() => normalizeConfirmWord(confirmWord.value) === DELETE_CONFIRM_WORD)
 const passwordMissing = computed(() => !password.value)
 const showPasswordError = computed(() => (attempted.value && passwordMissing.value) || !!passwordError.value)
 const showConfirmError = computed(() => (attempted.value && !confirmMatches.value) || !!confirmError.value)
@@ -58,6 +61,7 @@ async function submit() {
   passwordError.value = ''
   confirmError.value = ''
   formError.value = ''
+  formDetail.value = ''
   if (passwordMissing.value) {
     passwordEl.value?.focus()
     return
@@ -68,18 +72,24 @@ async function submit() {
   }
   submitting.value = true
   try {
-    await privacyService.deleteAccount({ password: password.value, confirm: confirmWord.value.trim() })
+    await privacyService.deleteAccount({ password: password.value, confirm: normalizeConfirmWord(confirmWord.value) })
     emit('deleted')
   } catch (err) {
+    // Known errors are shown in the UI language (the server answers in
+    // Spanish); a blocked deletion also shows the server's detail, which names
+    // what is in the way.
     const e = classifyDeleteError(err)
     if (e.kind === 'password') {
-      passwordError.value = e.message || t('privacy.delete.errors.wrongPassword')
+      passwordError.value = t('privacy.delete.errors.wrongPassword')
       await nextTick()
       passwordEl.value?.focus()
     } else if (e.kind === 'confirm') {
-      confirmError.value = e.message || t('privacy.delete.errors.confirmWord', { word: DELETE_CONFIRM_WORD })
+      confirmError.value = t('privacy.delete.errors.confirmWord', { word: DELETE_CONFIRM_WORD })
     } else if (e.kind === 'blocked') {
-      formError.value = e.message
+      if (e.code === 'sole_study_lead') formError.value = t('privacy.delete.errors.soleStudyLead')
+      else if (e.code === 'owns_groups') formError.value = t('privacy.delete.errors.ownsGroups')
+      if (formError.value) formDetail.value = e.message
+      else formError.value = e.message
     } else if (e.kind === 'throttled') {
       formError.value = t('privacy.delete.errors.throttled')
     } else {
@@ -167,7 +177,10 @@ async function submit() {
             </p>
           </div>
 
-          <p v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert" data-testid="delete-form-error">{{ formError }}</p>
+          <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert" data-testid="delete-form-error">
+            <p>{{ formError }}</p>
+            <p v-if="formDetail" class="mt-1 text-red-900" data-testid="delete-form-detail">{{ formDetail }}</p>
+          </div>
 
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
             <button

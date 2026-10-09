@@ -214,10 +214,18 @@ describe('CampaignCaptureView', () => {
     await input.trigger('change')
     await flushPromises()
     expect(downscaleMock).toHaveBeenCalledWith(original)
+    // F4 review #4 — no upload until the photo has alt text.
+    uploadMock.mockClear()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    const uploaded = uploadMock.mock.calls[0] as unknown as [File, string]
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="alt-text-error"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="evidence-photo"] textarea').setValue('Puesto de frutas en la feria')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const uploaded = uploadMock.mock.calls[0] as unknown as [File, string, { altText: string }]
     expect(uploaded[0].name).toBe('IMG_1.jpg')
     expect(uploaded[0]).not.toBe(original)
+    expect(uploaded[2]).toEqual({ altText: 'Puesto de frutas en la feria' })
   })
 })

@@ -15,6 +15,7 @@ interface HeritageMarker {
   type?: string
   category?: string
   image?: string
+  imageAlt?: string
 }
 
 const props = defineProps<{

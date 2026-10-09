@@ -7,6 +7,7 @@ import { useAIAvailability } from '@/services/aiAvailability'
 import { useAiError } from '@/composables/useAiError'
 import { useCityPath } from '@/composables/useCityPath'
 import { parsePoint } from '@/utils/geo'
+import { mediaAlt } from '@/utils/mediaAlt'
 import { extractApiError } from '@/utils/apiError'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
@@ -327,6 +328,7 @@ onMounted(() => {
                 v-for="(img, idx) in detail.heritage_item.images"
                 :key="idx"
                 :src="img.file"
+                :alt="mediaAlt(img, t('a11y.altText.imageOf', { title: detail.heritage_item?.title ?? '' }))"
                 class="w-full h-32 object-cover rounded-lg border bg-gray-50"
               />
             </div>

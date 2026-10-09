@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createFakeIndexedDB, type FakeIDB } from './fakeIndexedDB'
 import { createMemoryOutboxDb, createOutboxDb, OUTBOX_DB_NAME, OUTBOX_STORE, type OutboxDb } from '@/utils/outboxDb'
-import { replayOutbox, ownedBy, STALE_SENDING_MS, type ReplayDeps } from '@/services/contributionOutbox'
+import { replayOutbox, ownedBy, claimable, STALE_SENDING_MS, type ReplayDeps } from '@/services/contributionOutbox'
 import {
   buildContributionPayload,
   classifySendError,
@@ -20,6 +20,7 @@ const media = (localId: string, kind: CapturedMedia['kind'] = 'image', mediaId?:
   mimeType: kind === 'audio' ? 'audio/webm' : 'image/jpeg',
   size: 10,
   mediaId,
+  ...(kind === 'image' ? { altText: `Foto ${localId} de la fachada` } : {}),
 })
 
 const entry = (id: string, over: Partial<OutboxEntry> = {}): OutboxEntry => ({
@@ -293,10 +294,47 @@ describe('replayOutbox', () => {
     expect((post.mock.calls[0] as unknown as [Record<string, unknown>])[0].images).toEqual(['srv-a', 'srv-b'])
   })
 
-  it('ownedBy treats owner-less legacy entries as the signed-in user’s', () => {
-    expect(ownedBy(entry('e', { ownerId: null }), 3)).toBe(true)
+  it('never attributes an owner-less (anonymous) draft to whoever signs in — F4 review #8', () => {
+    expect(ownedBy(entry('e', { ownerId: null }), 3)).toBe(false)
+    expect(claimable(entry('e', { ownerId: null }), 3)).toBe(true)
+    expect(ownedBy(entry('e', { ownerId: null }), null)).toBe(true) // the signed-out view lists it
     expect(ownedBy(entry('e', { ownerId: '3' }), 3)).toBe(true)
     expect(ownedBy(entry('e', { ownerId: 4 }), 3)).toBe(false)
+    expect(claimable(entry('e', { ownerId: 4 }), 3)).toBe(false)
+  })
+
+  it('does not replay anonymous drafts under the signed-in account', async () => {
+    await db.put(entry('e1', { ownerId: null }))
+    await replayOutbox(db, deps)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('marks entries queued without alt text as needs_alt and never uploads them — F4 review #4', async () => {
+    const noAlt = { ...media('a'), altText: undefined }
+    await db.put(entry('e1', { media: [noAlt] }))
+    await db.put(entry('e2'))
+    const upload = vi.fn(async () => 'srv')
+    const post = vi.fn(async () => ({ data: {} }))
+    deps.send = (e) => sendContributionEntry(e, { upload, post })
+    const report = await replayOutbox(db, deps)
+    expect(report).toMatchObject({ sent: 1, failed: 1 })
+    expect(upload).not.toHaveBeenCalled()
+    const stored = await db.get('e1')
+    expect(stored?.status).toBe('needs_alt')
+    expect(stored?.lastError).toBe('needs_alt')
+    // Even a manual "Enviar ahora" (includeFailed) does not upload it.
+    await replayOutbox(db, deps, { includeFailed: true })
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('a 400 {alt_text} from the API also parks the entry as needs_alt', async () => {
+    await db.put(entry('e1', { media: [media('a')] }))
+    deps.send = (e) => sendContributionEntry(e, {
+      upload: vi.fn().mockRejectedValue(httpError(400, { alt_text: ['Las imágenes necesitan texto alternativo.'] })),
+      post: vi.fn(),
+    })
+    await replayOutbox(db, deps)
+    expect((await db.get('e1'))?.status).toBe('needs_alt')
   })
 
   it('works the same on the memory fallback store', async () => {

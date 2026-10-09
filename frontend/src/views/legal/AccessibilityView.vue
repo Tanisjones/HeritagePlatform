@@ -15,7 +15,7 @@ onMounted(() => void load())
 const list = (key: string) => computed(() => (tm(key) as unknown[]).map((m) => rt(m as Parameters<typeof rt>[0])))
 const measures = list('legal.accessibility.measures')
 const limitations = list('legal.accessibility.limitations')
-const contact = computed(() => policy.value?.controller?.contact_email || '')
+const contact = computed(() => policy.value?.controller?.contact_email?.trim() || '')
 </script>
 
 <template>
@@ -44,10 +44,12 @@ const contact = computed(() => policy.value?.controller?.contact_email || '')
 
     <section class="mt-8" aria-labelledby="a11y-contact">
       <h2 id="a11y-contact" class="text-xl font-display font-bold text-gray-900">{{ t('legal.accessibility.contactTitle') }}</h2>
-      <p class="mt-2 text-gray-800">
+      <p v-if="contact" class="mt-2 text-gray-800" data-testid="a11y-contact">
         {{ t('legal.accessibility.contact') }}
-        <a v-if="contact" :href="`mailto:${contact}`" class="inline-block py-1 font-medium text-primary-700 underline">{{ contact }}</a>
+        <a :href="`mailto:${contact}`" class="inline-block py-1 font-medium text-primary-700 underline">{{ contact }}</a>
       </p>
+      <!-- No address published yet: no dangling "write to us" without one. -->
+      <p v-else class="mt-2 text-gray-800" data-testid="a11y-contact">{{ t('legal.accessibility.contactMissing') }}</p>
       <p class="mt-4 text-sm text-gray-600">{{ t('legal.accessibility.reviewed') }}</p>
     </section>
   </div>

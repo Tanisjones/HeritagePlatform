@@ -34,7 +34,10 @@ vi.mock('@/services/privacy', async (orig) => {
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 42 }, logout: io.logout }) }))
 vi.mock('@/stores/outbox', () => ({ useOutboxStore: () => ({ purgeOwner: io.purgeOwner }) }))
 vi.mock('@/composables/useDialogs', () => ({ useToast: () => ({ success: io.toast, error: vi.fn(), info: vi.fn() }) }))
-vi.mock('@/utils/download', () => ({ saveBlob: (...a: unknown[]) => io.saveBlob(...a) }))
+vi.mock('@/utils/download', async (orig) => ({
+  ...(await orig<typeof import('@/utils/download')>()),
+  saveBlob: (...a: unknown[]) => io.saveBlob(...a),
+}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: io.push }),
   RouterLink: { template: '<a><slot /></a>' },
@@ -44,6 +47,7 @@ import DataRightsPanel from '@/components/privacy/DataRightsPanel.vue'
 import DeleteAccountDialog from '@/components/privacy/DeleteAccountDialog.vue'
 import {
   classifyDeleteError,
+  defaultExportFilename,
   filenameFromContentDisposition,
   wipeLocalUserData,
 } from '@/services/privacy'
@@ -89,6 +93,17 @@ describe('helpers', () => {
     expect(filenameFromContentDisposition("attachment; filename*=UTF-8''mis%20datos.json", 'x.json')).toBe('mis datos.json')
     expect(filenameFromContentDisposition('attachment; filename="../../etc/passwd"', 'x.json')).toBe('passwd')
     expect(filenameFromContentDisposition(undefined, 'x.json')).toBe('x.json')
+    // F4 review #7 — the ZIP export: Windows separators, control chars,
+    // hidden-file dots and an empty name all fall back safely.
+    expect(filenameFromContentDisposition('attachment; filename="mis-datos-2026-10-09.zip"', 'x.zip')).toBe('mis-datos-2026-10-09.zip')
+    expect(filenameFromContentDisposition('attachment; filename="..\\..\\win.zip"', 'x.zip')).toBe('win.zip')
+    expect(filenameFromContentDisposition("attachment; filename*=UTF-8''a%0Ab%07.zip", 'x.zip')).toBe('ab.zip')
+    expect(filenameFromContentDisposition('attachment; filename=".."', 'x.zip')).toBe('x.zip')
+    expect(filenameFromContentDisposition('attachment; filename=".bashrc"', 'x.zip')).toBe('bashrc')
+  })
+
+  it('names the fallback export after the local date, as a ZIP', () => {
+    expect(defaultExportFilename(new Date(2026, 0, 2, 23, 30))).toBe('mis-datos-2026-01-02.zip')
   })
 
   it('classifies the delete errors of the contract', () => {
@@ -97,7 +112,9 @@ describe('helpers', () => {
     expect(classifyDeleteError(apiError(400, { detail: 'Eres la única persona responsable de: X.', code: 'sole_study_lead' }))).toEqual({
       kind: 'blocked',
       message: 'Eres la única persona responsable de: X.',
+      code: 'sole_study_lead',
     })
+    expect(classifyDeleteError(apiError(400, { detail: 'Grupos: 3º B.', code: 'owns_groups' }))).toMatchObject({ kind: 'blocked', code: 'owns_groups' })
     expect(classifyDeleteError(apiError(429, {}))).toEqual({ kind: 'throttled' })
     expect(classifyDeleteError({}).kind).toBe('generic')
   })
@@ -166,8 +183,17 @@ describe('delete-account dialog', () => {
     expect(q('[data-testid="delete-account-dialog"]')).toBeNull()
   })
 
+  it('accepts the confirmation word typed in lower case (the field only looks upper-case) and sends it upper-cased', async () => {
+    io.deleteAccount.mockResolvedValueOnce({ status: 204 })
+    await openDialog()
+    await fill('secreta', '  eliminar ')
+    await submit()
+    expect(io.deleteAccount).toHaveBeenCalledWith({ password: 'secreta', confirm: 'ELIMINAR' })
+  })
+
   it('shows a wrong password next to the field and keeps the session', async () => {
-    io.deleteAccount.mockRejectedValueOnce(apiError(400, { password: ['La contraseña no es correcta.'] }))
+    // The UI's own (translated) message, not the server's raw text.
+    io.deleteAccount.mockRejectedValueOnce(apiError(400, { password: ['raw server text'] }))
     await openDialog()
     await fill('mala', 'ELIMINAR')
     await submit()
@@ -185,9 +211,20 @@ describe('delete-account dialog', () => {
     await submit()
     const alert = q('[data-testid="delete-form-error"]')!
     expect(alert.getAttribute('role')).toBe('alert')
-    expect(alert.textContent).toMatch(/única persona responsable de: Paseo vs aula/)
+    expect(alert.textContent).toMatch(/No podemos eliminar tu cuenta: eres la única persona responsable/)
+    expect(q('[data-testid="delete-form-detail"]')!.textContent).toMatch(/única persona responsable de: Paseo vs aula/)
     expect(io.logout).not.toHaveBeenCalled()
     expect(io.push).not.toHaveBeenCalled()
+  })
+
+  it('explains learning groups that still have participants (owns_groups), with the server detail', async () => {
+    io.deleteAccount.mockRejectedValueOnce(apiError(400, { detail: 'Grupos con participantes: 3º B.', code: 'owns_groups' }))
+    await openDialog()
+    await fill('secreta', 'ELIMINAR')
+    await submit()
+    expect(q('[data-testid="delete-form-error"]')!.textContent).toMatch(/grupos de aprendizaje con participantes/)
+    expect(q('[data-testid="delete-form-detail"]')!.textContent).toBe('Grupos con participantes: 3º B.')
+    expect(io.logout).not.toHaveBeenCalled()
   })
 
   it('explains throttling (429)', async () => {

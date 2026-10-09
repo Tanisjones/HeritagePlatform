@@ -5,14 +5,20 @@ const apiGet = vi.fn()
 const saveBlob = vi.fn()
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
+const toastInfo = vi.fn()
 
 vi.mock('@/services/api', () => ({ default: { get: (...a: unknown[]) => apiGet(...a) } }))
-vi.mock('@/utils/download', () => ({
+vi.mock('@/utils/download', async (orig) => ({
+  ...(await orig<typeof import('@/utils/download')>()),
   saveBlob: (...a: unknown[]) => saveBlob(...a),
   slugifyFilename: (v: string, fb = 'download') => v.replace(/\s+/g, '-') || fb,
 }))
 vi.mock('@/composables/useDialogs', () => ({
-  useToast: () => ({ success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) }),
+  useToast: () => ({
+    success: (...a: unknown[]) => toastSuccess(...a),
+    error: (...a: unknown[]) => toastError(...a),
+    info: (...a: unknown[]) => toastInfo(...a),
+  }),
 }))
 
 import PlanExportMenu from '@/components/learning/PlanExportMenu.vue'
@@ -26,6 +32,12 @@ describe('filenameFromDisposition', () => {
     expect(filenameFromDisposition("attachment; filename*=UTF-8''gu%C3%ADa.pdf")).toBe('guía.pdf')
     expect(filenameFromDisposition('attachment; filename="unidad-cc13.imscc"')).toBe('unidad-cc13.imscc')
     expect(filenameFromDisposition(undefined)).toBeNull()
+  })
+
+  it('never returns a path, control characters or a hidden name (F4 review #10)', () => {
+    expect(filenameFromDisposition('attachment; filename="../../etc/plan.pdf"')).toBe('plan.pdf')
+    expect(filenameFromDisposition("attachment; filename*=UTF-8''..%5C..%5Cplan%0A.pdf")).toBe('plan.pdf')
+    expect(filenameFromDisposition('attachment; filename=".."')).toBeNull()
   })
 })
 
@@ -151,6 +163,21 @@ describe('PlanExportMenu', () => {
     await menu.trigger('keydown', { key: 'ArrowDown' })
     await menu.trigger('keydown', { key: 'ArrowDown' })
     expect(document.activeElement).toBe(item(w, 'pdfTeacher').element)
+  })
+
+  it('a second download while one runs says so instead of closing silently (F4 review #10)', async () => {
+    let finish!: (v: unknown) => void
+    apiGet.mockReturnValueOnce(new Promise((r) => { finish = r }))
+    const w = mountMenu()
+    await trigger(w).trigger('click')
+    await item(w, 'gift').trigger('click')
+    await trigger(w).trigger('click')
+    await item(w, 'cc').trigger('click')
+    await flushPromises()
+    expect(toastInfo).toHaveBeenCalledWith('Ya hay una descarga en curso')
+    expect(apiGet).toHaveBeenCalledTimes(1)
+    finish({ data: new Blob(['x']), headers: {} })
+    await flushPromises()
   })
 
   it('surfaces the server error', async () => {

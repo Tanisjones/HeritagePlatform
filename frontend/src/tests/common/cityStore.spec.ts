@@ -154,4 +154,74 @@ describe('city store', () => {
     expect(store.switcherValue).toBe('__all__')
   })
 
+
+  describe('forced refresh (locale change) — F4 review #1', () => {
+    const deferred = () => {
+      let resolve!: (v: unknown) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+      return { promise, resolve, reject }
+    }
+
+    it('a locale change during the first load: callers of the first load see the newer catalog', async () => {
+      const first = deferred()
+      const second = deferred()
+      listMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      const store = useCityStore()
+      const shellWait = store.load() // CityShellView on first paint
+      const forced = store.load(true) // App.vue: locale changed mid-load
+      let shellDone = false
+      void shellWait.then(() => { shellDone = true })
+      // The old request lands first: it must neither commit nor resolve early.
+      first.resolve({ data: [{ ...CITIES[0], name: 'Riobamba (es)' }] })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(shellDone).toBe(false)
+      expect(store.loaded).toBe(false)
+      second.resolve({ data: [{ ...CITIES[0], name: 'Riobamba (en)' }, CITIES[1]] })
+      await Promise.all([shellWait, forced])
+      expect(store.loaded).toBe(true)
+      expect(store.cities.map((c) => c.name)).toEqual(['Riobamba (en)', 'Cuenca'])
+    })
+
+    it('never clears the loaded catalog while refetching, and a stale response cannot overwrite a newer one', async () => {
+      listMock.mockResolvedValueOnce({ data: CITIES })
+      const store = useCityStore()
+      await store.load()
+      const slow = deferred()
+      const fast = deferred()
+      listMock.mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise)
+      const a = store.load(true)
+      expect(store.loaded).toBe(true)
+      expect(store.cities).toHaveLength(2)
+      const b = store.load(true)
+      fast.resolve({ data: [CITIES[1]] })
+      await b
+      slow.resolve({ data: CITIES })
+      await a
+      // The older request's late answer is ignored…
+      expect(store.cities.map((c) => c.slug)).toEqual(['cuenca'])
+      // …and its finally did not clear a newer in-flight slot.
+      listMock.mockResolvedValueOnce({ data: CITIES })
+      await store.load()
+      expect(listMock).toHaveBeenCalledTimes(3)
+    })
+
+    it('a failed forced refresh keeps the previous catalog and does not flag an error', async () => {
+      listMock.mockResolvedValueOnce({ data: CITIES })
+      const store = useCityStore()
+      await store.load()
+      listMock.mockRejectedValueOnce(new Error('offline'))
+      await store.load(true)
+      expect(store.loaded).toBe(true)
+      expect(store.loadError).toBe(false)
+      expect(store.cities).toHaveLength(2)
+    })
+
+    it('caches each city language for the next startup', async () => {
+      listMock.mockResolvedValue({ data: [CITIES[0], { ...CITIES[1], slug: 'tarragona', default_language: 'ca' }] })
+      const store = useCityStore()
+      await store.load()
+      expect(JSON.parse(localStorage.getItem('hp_city_languages') as string)).toEqual({ riobamba: 'es', tarragona: 'ca' })
+    })
+  })
 })

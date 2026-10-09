@@ -103,7 +103,8 @@
       "hint": "Describe en una frase lo que se ve, para quien no puede ver la imagen. No repitas el título ni empieces con «foto de».",
       "required": "Escribe el texto alternativo (al menos 3 caracteres).",
       "missing": "Cada imagen necesita su texto alternativo antes de continuar.",
-      "preview": "Vista previa de la imagen {n}"
+      "preview": "Vista previa de la imagen {n}",
+      "imageOf": "Imagen de {title}"
     }
   },
   "privacy": {
@@ -115,7 +116,7 @@
     },
     "export": {
       "title": "Descargar mis datos",
-      "description": "Un archivo JSON con tu cuenta, tu perfil y lo que has creado o registrado en la plataforma.",
+      "description": "Un archivo ZIP con tus datos (data.json) y los archivos que subiste: tu cuenta, tu perfil y lo que has creado o registrado en la plataforma.",
       "button": "Descargar mis datos",
       "downloading": "Preparando la descarga…",
       "done": "Descarga lista: {file}",
@@ -141,7 +142,7 @@
       "irreversible": "Esta acción no se puede deshacer.",
       "password": "Tu contraseña",
       "confirmLabel": "Escribe {word} para confirmar",
-      "confirmHint": "En mayúsculas, exactamente: {word}",
+      "confirmHint": "En mayúsculas, exactamente: {word}. La palabra es la misma en todos los idiomas.",
       "submit": "Eliminar definitivamente",
       "deleting": "Eliminando…",
       "done": "Tu cuenta se ha eliminado. Gracias por haber participado.",
@@ -150,6 +151,8 @@
         "wrongPassword": "La contraseña no es correcta.",
         "confirmWord": "Escribe {word} para confirmar.",
         "throttled": "Demasiados intentos. Prueba más tarde.",
+        "soleStudyLead": "No podemos eliminar tu cuenta: eres la única persona responsable de un estudio. Añade otra persona responsable antes de eliminarla.",
+        "ownsGroups": "No podemos eliminar tu cuenta: todavía gestionas grupos de aprendizaje con participantes. Traspasa o cierra esos grupos antes de eliminarla.",
         "generic": "No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde."
       }
     },
@@ -157,6 +160,8 @@
       "title": "Política de privacidad",
       "version": "Versión {version} · actualizada el {date}",
       "controller": "Responsable del tratamiento: {name}.",
+      "contactOnly": "Contacto de privacidad:",
+      "controllerMissing": "Para ejercer tus derechos sobre tus datos, usa «Tus datos» en tu perfil.",
       "toc": "Contenido",
       "error": "No se pudo cargar la política de privacidad.",
       "rightsHint": "Puedes ejercer tus derechos de acceso, portabilidad y supresión desde",
@@ -206,6 +211,7 @@
       ],
       "contactTitle": "¿Has encontrado una barrera?",
       "contact": "Cuéntanos en qué página y qué problema; intentaremos resolverlo o darte la información en otro formato.",
+      "contactMissing": "Todavía no hay una dirección de contacto publicada. Si encuentras una barrera, coméntalo a quien gestiona la plataforma en tu ciudad; intentaremos resolverlo o darte la información en otro formato.",
       "reviewed": "Última revisión: octubre de 2026."
     }
   },
@@ -931,6 +937,7 @@
         "text": "Texto",
         "cover": "Imagen de portada"
       },
+      "showMedia": "Mostrar: {title}",
       "questionBank": {
         "title": "Banco de preguntas de la ficha",
         "help": "Preguntas compartidas de esta ficha. Los planes de clase las copian con «Importar preguntas de la ficha».",
@@ -945,6 +952,7 @@
       "emptyDesc": "Sé el primero en compartir tus observaciones sobre este elemento patrimonial.",
       "loginReq": "para agregar tus propias anotaciones y contribuir al conocimiento de la comunidad.",
       "loginLink": "Inicia sesión",
+      "anonymousAuthor": "Participante",
       "form": {
         "title": "Agrega tu Anotación",
         "placeholder": "Comparte tus observaciones, conocimientos o recuerdos sobre este elemento patrimonial...",
@@ -1516,6 +1524,7 @@
         "pending": "Pendiente",
         "sending": "Enviando",
         "needs_auth": "Requiere iniciar sesión",
+        "needs_alt": "Falta texto alternativo",
         "failed": "Rechazada"
       },
       "needsAuth": "Tu sesión ha caducado: inicia sesión y se enviarán solas.",
@@ -1523,7 +1532,14 @@
       "sent": "Se envió 1 aportación pendiente. | Se enviaron {count} aportaciones pendientes.",
       "untitled": "(sin título)",
       "files": "sin archivos | 1 archivo | {count} archivos",
-      "notPersistent": "Este navegador no permite guardar datos: si cierras la pestaña, se perderán."
+      "notPersistent": "Este navegador no permite guardar datos: si cierras la pestaña, se perderán.",
+      "needsAlt": "Alguna foto no tiene texto alternativo y no se enviará sin él. Escríbelo debajo de cada foto y pulsa «Guardar y enviar».",
+      "saveAlt": "Guardar y enviar",
+      "unclaimed": {
+        "title": "Borradores sin cuenta en este dispositivo",
+        "help": "Se guardaron sin haber iniciado sesión. No se enviarán con tu cuenta salvo que confirmes que son tuyos.",
+        "claim": "Son míos: enviar con mi cuenta"
+      }
     }
   },
   "contributePage": {
@@ -2029,6 +2045,7 @@
     "addActivity": "Añadir actividad",
     "reorderHint": "Arrastra las actividades para reordenarlas.",
     "dragToReorder": "Arrastrar para reordenar",
+    "activityMoved": "Actividad movida a la posición {n} de {m}",
     "noActivities": "Aún no hay actividades. Añade la primera.",
     "empty": {
       "title": "Todavía no hay planes de lección",
@@ -2141,6 +2158,8 @@
       "alignHint": "Elige entre los estándares de tu país; nada se guarda hasta que guardes el plan.",
       "alignNone": "La IA no encontró estándares que encajen con las actividades.",
       "alignList": "Estándares propuestos",
+      "alignSavedVersion": "La propuesta se basa en la última versión guardada del plan.",
+      "alignUnsaved": "Tienes cambios sin guardar: guarda el plan para que la propuesta los tenga en cuenta.",
       "add": "Añadir",
       "added": "Añadido"
     },
@@ -2599,6 +2618,7 @@
     "answerKeyNote": "incluye las respuestas",
     "noQuestions": "Este plan todavía no tiene preguntas",
     "downloading": "Preparando…",
+    "busy": "Ya hay una descarga en curso",
     "done": "Descarga lista: {name}",
     "failed": "No se pudo exportar el plan."
   },

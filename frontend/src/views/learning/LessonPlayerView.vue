@@ -15,6 +15,7 @@ import { useLessonPlayer } from '@/composables/useLessonPlayer'
 import { useCityPath } from '@/composables/useCityPath'
 import { learningLookupService } from '@/services/learning'
 import { resolveMediaUrl } from '@/utils/apiUrl'
+import { primaryImageAlt } from '@/utils/mediaAlt'
 import { formatDateTime, scoreText } from '@/utils/learning'
 import type { LessonActivity } from '@/types/heritage'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
@@ -65,7 +66,7 @@ function load() {
 
 // Bound heritage item: title/description/image for the content card
 // (the play payload only carries the id and title).
-type ItemCard = { title: string; description: string; image: string }
+type ItemCard = { title: string; description: string; image: string; imageAlt: string }
 const itemCards = reactive<Record<string, ItemCard | null>>({})
 async function loadItem(id: string) {
   if (id in itemCards) return
@@ -76,6 +77,7 @@ async function loadItem(id: string) {
       title: item.title,
       description: item.description || '',
       image: resolveMediaUrl(item.primary_image || item.main_image?.file || ''),
+      imageAlt: primaryImageAlt(item, t('a11y.altText.imageOf', { title: item.title })),
     }
   } catch {
     /* the card falls back to the title from the play payload */
@@ -221,7 +223,7 @@ onMounted(load)
             <img
               v-if="current.heritage_item && itemCards[String(current.heritage_item)]?.image"
               :src="itemCards[String(current.heritage_item)]!.image"
-              :alt="itemCards[String(current.heritage_item)]!.title"
+              :alt="itemCards[String(current.heritage_item)]!.imageAlt"
               class="w-full h-44 object-cover"
               loading="lazy"
             />

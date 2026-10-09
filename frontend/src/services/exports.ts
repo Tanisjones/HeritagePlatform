@@ -11,6 +11,7 @@
  * All but the participant PDF carry the answer key (education authors and
  * the plan's editors only — the server enforces it).
  */
+import { sanitizeDownloadFilename } from '@/utils/download'
 import api from './api'
 
 export type PlanExportFormat = 'cc' | 'moodleXml' | 'gift' | 'qti3' | 'pdfTeacher' | 'pdfParticipant'
@@ -54,11 +55,13 @@ export function filenameFromDisposition(disposition?: string | null): string | n
   const star = /filename\*\s*=\s*(?:UTF-8'[^']*')?([^;]+)/i.exec(disposition)
   if (star?.[1]) {
     try {
-      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''))
+      const decoded = sanitizeDownloadFilename(decodeURIComponent(star[1].trim().replace(/^"|"$/g, '')))
+      if (decoded) return decoded
     } catch {
       /* fall through to the plain parameter */
     }
   }
   const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition)
-  return plain?.[1]?.trim() || null
+  // Never let a header pick a path or smuggle control characters.
+  return sanitizeDownloadFilename(plain?.[1]) || null
 }

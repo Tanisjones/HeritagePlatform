@@ -61,7 +61,11 @@ export interface MediaIdLists {
   documents: string[];
 }
 
-export type OutboxStatus = 'pending' | 'sending' | 'needs_auth' | 'failed';
+/**
+ * needs_alt: an image has no alternative text (entries queued before it was
+ * required) — never uploaded until the person writes it in the outbox panel.
+ */
+export type OutboxStatus = 'pending' | 'sending' | 'needs_auth' | 'needs_alt' | 'failed';
 
 /**
  * One contribution waiting on this device to be sent. Persisted whole in
@@ -71,7 +75,11 @@ export interface OutboxEntry {
   id: string;
   createdAt: number;
   updatedAt: number;
-  /** User who composed it — never replayed under another account. */
+  /**
+   * User who composed it — never replayed under another account. `null` =
+   * composed signed out (or by an older version): an anonymous draft, listed
+   * only while nobody is signed in, or claimed explicitly by the person.
+   */
   ownerId: number | string | null;
   /** City the contribution belongs to, sent as `?city=` on replay. */
   citySlug: string | null;
