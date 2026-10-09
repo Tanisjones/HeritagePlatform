@@ -2136,7 +2136,13 @@
       "search": "Cerca per codi o descripció…",
       "allSubjects": "Totes les assignatures",
       "allGrades": "Tots els nivells",
-      "noMatch": "Cap estàndard no coincideix amb la cerca."
+      "noMatch": "Cap estàndard no coincideix amb la cerca.",
+      "align": "Proposa l'alineació amb IA",
+      "alignHint": "Tria entre els estàndards del teu país; no es desa res fins que desis el pla.",
+      "alignNone": "La IA no ha trobat estàndards que encaixin amb les activitats.",
+      "alignList": "Estàndards proposats",
+      "add": "Afegeix",
+      "added": "Afegit"
     },
     "filters": {
       "allStandards": "Tots els estàndards",
@@ -2564,6 +2570,37 @@
     "locationError": "No s'ha pogut obtenir la teva ubicació",
     "fullscreen": "Pantalla completa",
     "exitFullscreen": "Surt de la pantalla completa"
+  },
+  "exports": {
+    "button": "Exporta",
+    "groups": {
+      "lms": "Paquets per a LMS",
+      "quiz": "Qüestionaris",
+      "documents": "Documents"
+    },
+    "formats": {
+      "scorm": "SCORM 1.2 / 2004 / cmi5…",
+      "cc": "Common Cartridge 1.3",
+      "moodleXml": "Moodle XML",
+      "gift": "GIFT",
+      "qti3": "QTI 3.0",
+      "pdfTeacher": "PDF per al docent",
+      "pdfParticipant": "PDF per als participants"
+    },
+    "hints": {
+      "scorm": "Unitat interactiva amb seguiment al LMS",
+      "cc": "La unitat completa per a Moodle, Canvas, Blackboard…",
+      "moodleXml": "Banc de preguntes per a Moodle",
+      "gift": "Preguntes en text pla (Moodle)",
+      "qti3": "Preguntes i prova en l'estàndard IMS",
+      "pdfTeacher": "Objectius, temps, materials i clau de respostes",
+      "pdfParticipant": "Full per a l'alumnat, sense respostes"
+    },
+    "answerKeyNote": "inclou les respostes",
+    "noQuestions": "Aquest pla encara no té preguntes",
+    "downloading": "S'està preparant…",
+    "done": "Descàrrega a punt: {name}",
+    "failed": "No s'ha pogut exportar el pla."
   },
   "inquiry": {
     "nav": {
