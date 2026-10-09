@@ -9,12 +9,19 @@ class LearningGroupSerializer(serializers.ModelSerializer):
     city = serializers.SlugRelatedField(slug_field='slug', queryset=City.objects.all())
     member_count = serializers.IntegerField(source='enrollments.count', read_only=True)
     study_join_code = serializers.CharField(source='study.join_code', read_only=True, default=None)
+    # Set by the study team (research/conditions/{id}/groups/), not here.
+    condition_label = serializers.CharField(source='condition.label', read_only=True, default=None)
 
     class Meta:
         model = LearningGroup
         fields = ['id', 'title', 'kind', 'city', 'join_code', 'is_open', 'expires_at', 'study',
-                  'study_join_code', 'member_count', 'created_at']
-        read_only_fields = ['join_code', 'created_at']
+                  'study_join_code', 'condition', 'condition_label', 'member_count', 'created_at']
+        read_only_fields = ['join_code', 'condition', 'created_at']
+
+    def update(self, instance, validated_data):
+        if 'study' in validated_data and validated_data['study'] != instance.study:
+            validated_data['condition'] = None  # an arm belongs to one study
+        return super().update(instance, validated_data)
 
 
 class GroupMemberSerializer(serializers.ModelSerializer):

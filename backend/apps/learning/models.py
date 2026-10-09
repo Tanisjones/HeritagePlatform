@@ -45,6 +45,10 @@ class LearningGroup(models.Model):
     study = models.ForeignKey(
         'research.Study', on_delete=models.SET_NULL, null=True, blank=True, related_name='learning_groups',
     )
+    # The study arm this group belongs to (must be one of `study`'s).
+    condition = models.ForeignKey(
+        'research.StudyCondition', on_delete=models.SET_NULL, null=True, blank=True, related_name='groups',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

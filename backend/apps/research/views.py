@@ -4,6 +4,7 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Exists, Max, OuterRef, Q
 from django.db.models.functions import TruncDate
@@ -32,14 +33,14 @@ from .lrs import (
 )
 from .models import (
     Campaign, ConsentForm, ConsentRecord, DataExportLog, EvidenceFile, FieldEvidence, Instrument,
-    InstrumentResponse, LRSCredential, Study, StudyMember, XAPIStatement,
+    InstrumentResponse, LRSCredential, Study, StudyCondition, StudyMember, XAPIStatement,
 )
 from .permissions import ALL_ROLES, DATA_ROLES, IsResearcher, has_study_role
 from .pseudonyms import actor_pseudonym, user_pseudonym
 from .serializers import (
     CampaignPublicSerializer, CampaignSerializer, ConsentFormSerializer, FieldEvidenceSerializer,
     FieldEvidenceSubmitSerializer, InstrumentPublicSerializer, InstrumentSerializer,
-    LRSCredentialSerializer, StudyMemberSerializer, StudySerializer,
+    LRSCredentialSerializer, StudyConditionSerializer, StudyMemberSerializer, StudySerializer,
 )
 from .validation import validate_instrument_answers, validate_observations
 
@@ -167,6 +168,17 @@ class StudyViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=True, methods=['get'])
+    def analysis(self, request, pk=None):
+        """Pre/post per condition, effect sizes and process traces (data
+        roles only; descriptive, small cells suppressed)."""
+        from .analysis import analyse
+
+        study = self.get_object()
+        require_study_role(request.user, study, DATA_ROLES)
+        return Response(analyse(study, pre_id=request.query_params.get('pre'),
+                                post_id=request.query_params.get('post')))
+
+    @action(detail=True, methods=['get'])
     def export(self, request, pk=None):
         study = self.get_object()
         require_study_role(request.user, study, DATA_ROLES)
@@ -251,6 +263,51 @@ class CampaignViewSet(_StudyChildViewSet):
         if instance.evidence.exists():
             raise ValidationError('This campaign has evidence; close it instead.')
         super().perform_destroy(instance)
+
+
+class StudyConditionViewSet(_StudyChildViewSet):
+    """Comparison arms. POST {id}/groups/ {group, remove?} puts one of the
+    study's learning groups in the arm; POST {id}/assign/ assigns the arm's
+    unit to all its groups (the variant each arm works with)."""
+
+    queryset = StudyCondition.objects.select_related('study', 'lesson').prefetch_related('groups')
+    serializer_class = StudyConditionSerializer
+
+    @action(detail=True, methods=['post'])
+    def groups(self, request, pk=None):
+        from apps.learning.models import LearningGroup
+
+        condition = self.get_object()
+        self._check_write(condition.study)
+        try:
+            group = LearningGroup.objects.get(pk=request.data.get('group'), study=condition.study)
+        except (LearningGroup.DoesNotExist, ValueError, DjangoValidationError) as exc:
+            raise ValidationError({'group': "Not a learning group of this study."}) from exc
+        if request.data.get('remove'):
+            if group.condition_id == condition.pk:
+                group.condition = None
+                group.save(update_fields=['condition'])
+        else:
+            group.condition = condition
+            group.save(update_fields=['condition'])
+        return Response(StudyConditionSerializer(self.get_object(), context={'request': request}).data)
+
+    @action(detail=True, methods=['post'])
+    def assign(self, request, pk=None):
+        from apps.learning.models import Assignment
+
+        condition = self.get_object()
+        self._check_write(condition.study)
+        if condition.lesson is None:
+            raise ValidationError({'lesson': 'Choose the unit of this condition first.'})
+        if condition.lesson.status != 'published':
+            raise ValidationError({'lesson': 'The unit must be published.'})
+        created = 0
+        for group in condition.groups.all():
+            if not Assignment.objects.filter(group=group, lesson=condition.lesson).exists():
+                Assignment.objects.create(group=group, lesson=condition.lesson)
+                created += 1
+        return Response({'created': created})
 
 
 class LRSCredentialViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):

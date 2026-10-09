@@ -395,6 +395,7 @@ class LessonActivitySerializer(serializers.ModelSerializer):
     )
     lom_general_title = serializers.CharField(source='lom_general.title', read_only=True, default=None)
     campaign_title = serializers.CharField(source='campaign.title', read_only=True, default=None)
+    visualization_title = serializers.CharField(source='visualization.title', read_only=True, default=None)
     quiz_question_count = serializers.SerializerMethodField()
     questions = serializers.SerializerMethodField()
 
@@ -403,9 +404,9 @@ class LessonActivitySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'order', 'title', 'activity_type', 'kind', 'instructions',
             'duration_minutes', 'materials',
-            'heritage_item', 'route', 'educational_resource', 'lom_general', 'campaign',
+            'heritage_item', 'route', 'educational_resource', 'lom_general', 'campaign', 'visualization',
             'heritage_item_title', 'route_title', 'educational_resource_title',
-            'lom_general_title', 'campaign_title', 'quiz_question_count', 'questions',
+            'lom_general_title', 'campaign_title', 'visualization_title', 'quiz_question_count', 'questions',
         ]
 
     def get_quiz_question_count(self, obj):
@@ -572,6 +573,10 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         city = self.instance.city if self.instance is not None else get_request_city_or_default(request)
         for activity in activities:
+            visualization = activity.get('visualization')
+            if visualization is not None and visualization.visibility != 'public':
+                # Learners must be able to load it (and packages embed it).
+                raise serializers.ValidationError('Only public visualizations can be used in a unit.')
             campaign = activity.get('campaign')
             if campaign is None:
                 continue

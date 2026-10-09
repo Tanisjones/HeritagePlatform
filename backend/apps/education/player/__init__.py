@@ -42,6 +42,37 @@ def _media_name(media_file):
     return f'media/{str(media_file.id)[:8]}-{_slugify_filename(name)}'
 
 
+MAX_SNAPSHOT_ROWS = 50
+
+
+def visualization_snapshot(viz):
+    """A visualization frozen into the package as a table (packages run
+    offline inside an LMS): rows when the chart has them, else a count.
+    Study data only in its published form (and only if approved)."""
+    from apps.inquiry import engine
+    from apps.research.models import Study
+
+    snapshot = {'title': viz.title, 'description': viz.description or '', 'chart': viz.spec.get('chart')}
+    if viz.is_study_data and viz.publication_approved_by_id is None:
+        return {**snapshot, 'unavailable': True}
+    try:
+        data = engine.run(viz.spec, city=viz.city, public=viz.is_study_data,
+                          study_access=lambda study_id: Study.objects.get(pk=study_id))
+    except Exception:  # noqa: BLE001 — a broken chart must not break the package
+        return {**snapshot, 'unavailable': True}
+    if data.get('rows') is not None:
+        snapshot.update(columns=[d['label'] for d in data.get('dims', [])] + [data.get('measure', 'count')],
+                        rows=data['rows'][:MAX_SNAPSHOT_ROWS], notes=data.get('notes', []))
+        if data.get('kind') == 'regions':
+            snapshot['columns'] = ['Parroquia', data.get('measure', 'count')]
+    elif data.get('kind') == 'points':
+        snapshot['count'] = len(data['points'])
+    elif data.get('kind') == 'network':
+        snapshot['count'] = len(data['nodes'])
+        snapshot['edges'] = len(data['edges'])
+    return snapshot
+
+
 def unit_data(plan, *, platform_base_url=''):
     """The lesson as the runtime consumes it, plus the media files to bundle
     as (zip path, MediaFile)."""
@@ -50,6 +81,7 @@ def unit_data(plan, *, platform_base_url=''):
     activities = []
     for activity in plan.activities.order_by('order').select_related(
         'heritage_item__main_image', 'route', 'educational_resource', 'lom_general', 'campaign',
+        'visualization__city',
     ).prefetch_related('questions'):
         content = None
         item = activity.heritage_item
@@ -74,6 +106,11 @@ def unit_data(plan, *, platform_base_url=''):
             'instructions': activity.instructions or '', 'content': content,
             'questions': [_question_data(q) for q in questions],
         }
+        if activity.visualization_id and activity.visualization.visibility == 'public':
+            entry['visualization'] = visualization_snapshot(activity.visualization)
+            if platform_base_url:
+                entry['visualization']['platform_url'] = (
+                    f'{platform_base_url.rstrip("/")}/embed/viz/{activity.visualization_id}')
         if activity.campaign_id and platform_base_url:
             entry['platform_url'] = f'{platform_base_url.rstrip("/")}/{activity.campaign.city.slug}/campaigns/{activity.campaign_id}'
         activities.append(entry)

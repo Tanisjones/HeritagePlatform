@@ -69,6 +69,7 @@ PROJECT_APPS = [
     'apps.notifications',
     'apps.research',
     'apps.learning',
+    'apps.inquiry',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
@@ -188,6 +189,9 @@ REST_FRAMEWORK = {
         # Join codes are short: guessing them must be slow.
         'research_join': env('THROTTLE_RESEARCH_JOIN', default='30/min'),
         'learning_join': env('THROTTLE_LEARNING_JOIN', default='20/min'),
+        'inquiry': env('THROTTLE_INQUIRY', default='60/min'),
+        # Public "ask the heritage" chat: per user (or IP when anonymous).
+        'ask_heritage': env('THROTTLE_ASK_HERITAGE', default='10/min'),
     },
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
@@ -234,6 +238,9 @@ CORS_ALLOW_HEADERS = (*default_headers, 'x-city')
 # NEVER stored in the YAML. We read GEMINI_API_KEY here so django-environ loads
 # it from .env into the process environment where the loader can see it.
 AI_CONFIG_PATH = env("AI_CONFIG_PATH", default=str(BASE_DIR / "config" / "ai.yaml"))
+# "Pregúntale al patrimonio" for anonymous visitors (costs provider tokens on
+# a public page): off by default — signed-in users only.
+AI_ASK_HERITAGE_ANONYMOUS = env.bool("AI_ASK_HERITAGE_ANONYMOUS", default=False)
 
 # Public origin of the deployment (e.g. https://heritageplatform.ddns.net).
 # Exported "LMS + study" packages embed the LRS URL built from it; behind the

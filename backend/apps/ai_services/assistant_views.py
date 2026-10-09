@@ -75,20 +75,16 @@ class EventStreamRenderer(BaseRenderer):
 HEARTBEAT_SECONDS = 15
 
 
-class UnitDesignerChatView(APIView):
-    """POST /ai/chat/unit-designer/ {messages: [{role, content}], language}
-    → text/event-stream: `delta` (text), `status` (tool use), `proposal`
-    ({unit, warnings, proposal_token} — validated against the city's
-    published catalogue), `error` ({detail, code}), `done` ({usage}), plus
-    `: ping` comments every 15 s so proxies don't cut silent tool rounds.
-    One stream per user and a few site-wide (429 ai_stream_busy /
-    ai_capacity). If the client goes away the provider read stops and the
-    tokens spent so far are still billed. The proposal is NOT saved: the
-    teacher accepts it with POST /ai/unit-designer/create/."""
+class StreamingAssistantView(APIView):
+    """SSE plumbing shared by the conversational assistants: early errors as
+    JSON, one stream per caller and a few site-wide (429 ai_stream_busy /
+    ai_capacity), a producer thread so `: ping` heartbeats flow every 15 s
+    while the provider is silent, and cancellation on client disconnect with
+    the tokens spent so far still billed. Subclasses implement events()."""
 
-    permission_classes = [IsEducationAuthor]
     renderer_classes = [JSONRenderer, EventStreamRenderer]
-    operation = 'unit_designer'
+    operation = ''
+    rate_limit_per_minute = 6
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -99,15 +95,24 @@ class UnitDesignerChatView(APIView):
             response['Content-Type'] = 'application/json'
         return response
 
+    def stream_owner(self, request):
+        """Key for the per-caller stream slot."""
+        return request.user.id
+
+    def prepare(self, request, config):
+        """Validate the request; return the kwargs passed to events()."""
+        raise NotImplementedError
+
+    def events(self, config, *, call, cancel, **kwargs):
+        raise NotImplementedError
+
     def post(self, request):
         config = _config_for(self.operation)
-        history = designer.clean_history(request.data.get('messages'))
-        city = get_request_city_or_default(request)
-        language = str(request.data.get('language') or getattr(city, 'default_language', 'es') or 'es')[:10]
-        call = begin(user_id=request.user.id, city=city, operation=self.operation, config=config,
-                     rate_limit_per_minute=6)
-        release = acquire_stream_slot(request.user.id)
-        user_id = request.user.id
+        kwargs = self.prepare(request, config)
+        user_id = request.user.id if request.user.is_authenticated else None
+        call = begin(user_id=user_id, city=kwargs['city'], operation=self.operation, config=config,
+                     rate_limit_per_minute=self.rate_limit_per_minute)
+        release = acquire_stream_slot(self.stream_owner(request))
         events_queue: queue.Queue = queue.Queue()
         cancel = threading.Event()
 
@@ -117,8 +122,7 @@ class UnitDesignerChatView(APIView):
             # cancelled), so a disconnect never skips billing.
             from django.db import connection
             try:
-                for event in designer.run(config, city=city, language=language, history=history, call=call,
-                                          user_id=user_id, cancel=cancel):
+                for event in self.events(config, call=call, cancel=cancel, **kwargs):
                     events_queue.put(('event', event))
                 call.ok()
                 usage = call.usage
@@ -135,7 +139,7 @@ class UnitDesignerChatView(APIView):
                 if threading.current_thread() is worker:
                     connection.close()  # this thread's own DB connection
 
-        worker = threading.Thread(target=produce, daemon=True, name='unit-designer-stream')
+        worker = threading.Thread(target=produce, daemon=True, name=f'{self.operation}-stream')
 
         def stream():
             worker.start()
@@ -161,6 +165,63 @@ class UnitDesignerChatView(APIView):
         response['Cache-Control'] = 'no-cache, no-store'
         response['X-Accel-Buffering'] = 'no'  # nginx (inner and edge) must not buffer the stream
         return response
+
+
+class UnitDesignerChatView(StreamingAssistantView):
+    """POST /ai/chat/unit-designer/ {messages: [{role, content}], language}
+    → text/event-stream: `delta` (text), `status` (tool use), `proposal`
+    ({unit, warnings, proposal_token} — validated against the city's
+    published catalogue), `error` ({detail, code}), `done` ({usage}), plus
+    `: ping` comments every 15 s. The proposal is NOT saved: the teacher
+    accepts it with POST /ai/unit-designer/create/."""
+
+    permission_classes = [IsEducationAuthor]
+    operation = 'unit_designer'
+
+    def prepare(self, request, config):
+        history = designer.clean_history(request.data.get('messages'))
+        city = get_request_city_or_default(request)
+        language = str(request.data.get('language') or getattr(city, 'default_language', 'es') or 'es')[:10]
+        return {'city': city, 'language': language, 'history': history, 'user_id': request.user.id}
+
+    def events(self, config, *, call, cancel, city, language, history, user_id):
+        return designer.run(config, city=city, language=language, history=history, call=call,
+                            user_id=user_id, cancel=cancel)
+
+
+class AskHeritageChatView(StreamingAssistantView):
+    """POST /ai/chat/ask-heritage/ {messages, language} — "Pregúntale al
+    patrimonio": a guide grounded ONLY on the city's published items. Events
+    as the designer's, plus `citations` ({items: [{id, title}]}: the cited
+    items, verified as published items of the city). Signed-in users by
+    default; AI_ASK_HERITAGE_ANONYMOUS=true opens it to visitors (one stream
+    per IP, per-IP throttle)."""
+
+    operation = 'ask_heritage'
+    throttle_scope = 'ask_heritage'
+
+    def get_permissions(self):
+        from django.conf import settings
+        if getattr(settings, 'AI_ASK_HERITAGE_ANONYMOUS', False):
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
+
+    def stream_owner(self, request):
+        if request.user.is_authenticated:
+            return request.user.id
+        return 'ip:' + (request.META.get('REMOTE_ADDR') or 'unknown')
+
+    def prepare(self, request, config):
+        history = designer.clean_history(request.data.get('messages'))
+        city = get_request_city_or_default(request)
+        language = str(request.data.get('language') or getattr(city, 'default_language', 'es') or 'es')[:10]
+        return {'city': city, 'language': language, 'history': history,
+                'user_id': request.user.id if request.user.is_authenticated else None}
+
+    def events(self, config, *, call, cancel, city, language, history, user_id):
+        from .heritage_chat import run
+        return run(config, city=city, language=language, history=history, call=call, user_id=user_id,
+                   cancel=cancel)
 
 
 class UnitDesignerCreateView(APIView):
@@ -376,6 +437,104 @@ class ContributionFromPhotoView(APIView):
             'historical_period': result.get('historical_period') if result.get('historical_period') in periods else None,
             'keywords': [str(k)[:60] for k in result.get('keywords') or [] if str(k).strip()][:10],
         })
+
+
+# ---------------------------------------------------------------------------
+# Inquiry assistants (Fase 3): question → visualization spec, interpretation
+# ---------------------------------------------------------------------------
+
+class IsInquiryAuthor(permissions.BasePermission):
+    """The AI inquiry helpers cost provider tokens: teachers, curators and
+    researchers (citizens build visualizations by hand)."""
+
+    def has_permission(self, request, view):
+        from apps.research.permissions import is_researcher
+        return can_author_education(request.user) or is_researcher(request.user)
+
+
+class ResearchAssistView(APIView):
+    """POST /ai/assist/research-visualization/ {question, language} →
+    {title, spec, rationale, data}: the spec is validated against the
+    inquiry catalogue (no SQL) and run, so what comes back is real data.
+    Public sources only — study data never goes to the provider here."""
+
+    permission_classes = [IsInquiryAuthor]
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from apps.cities.models import City
+        from apps.inquiry import engine
+        from apps.inquiry.views import filter_values
+
+        question = str(request.data.get('question') or '').strip()
+        if not 5 <= len(question) <= 1000:
+            raise ValidationError({'question': 'Between 5 and 1000 characters.'})
+        city = get_request_city_or_default(request)
+        language = str(request.data.get('language') or 'es')[:10]
+        public_catalogue = engine.catalogue()
+        public_catalogue['sources'] = {k: v for k, v in public_catalogue['sources'].items() if not v['study']}
+        public_catalogue['values'] = filter_values(city)
+        cities = ', '.join(f'{c.slug} ({c.name})' for c in City.objects.all()[:20])
+        result, config = _json_call(
+            request, 'research_assistant',
+            {**_vars(request, language, city=city),
+             'catalogue': json.dumps(public_catalogue, ensure_ascii=False), 'cities': cities},
+            {'question': question}, city=city,
+        )
+        spec = result.get('spec')
+        rationale = str(result.get('rationale') or '')[:2000]
+        if not spec:
+            return Response({'title': '', 'spec': None, 'rationale': rationale, 'data': None})
+        if isinstance(spec, dict) and spec.get('source') in ('field_evidence', 'instrument_responses'):
+            raise AIInvalidOutput('The assistant proposed study data; only public data is available here.')
+        try:
+            spec = engine.validate_spec(spec)
+            data = engine.run(spec, city=city)
+        except DjangoValidationError as exc:
+            raise AIInvalidOutput(f'The proposed chart is not valid: {exc.messages[0]}') from exc
+        return Response({'title': str(result.get('title') or question)[:200], 'spec': spec,
+                         'rationale': rationale, 'data': data})
+
+
+class InterpretVisualizationView(APIView):
+    """POST /ai/assist/interpret-visualization/ {visualization, language} →
+    {reading, caveats}. The data is recomputed server-side (never taken from
+    the client) and only aggregates are sent. Study visualizations: only for
+    the study's data team, and only if the study's current consent form
+    allows AI processing; always in the published (suppressed) form."""
+
+    permission_classes = [IsInquiryAuthor]
+
+    def post(self, request):
+        from apps.inquiry import engine
+        from apps.inquiry.views import _approved_study_access, _study_access, visible_visualizations
+        from apps.research.models import Study
+
+        viz = get_object_or_404(visible_visualizations(request.user),
+                                pk=_uuid(request.data.get('visualization'), 'visualization'))
+        access = None
+        if viz.is_study_data:
+            study = _study_access(request.user)(viz.spec['study'])
+            form = study.current_consent_form()
+            if form is None or not form.allows_ai_processing:
+                raise PermissionDenied("This study's consent does not cover AI processing.")
+            access = _approved_study_access(viz)
+        data = engine.run(viz.spec, city=viz.city, study_access=access, public=viz.is_study_data)
+        compact = json.dumps(data, ensure_ascii=False, default=str)
+        if data.get('kind') == 'regions':
+            compact = json.dumps({'kind': 'regions', 'rows': data.get('rows'), 'notes': data.get('notes')},
+                                 ensure_ascii=False)
+        elif data.get('kind') == 'points':
+            compact = json.dumps({'kind': 'points', 'count': len(data['points'])}, ensure_ascii=False)
+        language = str(request.data.get('language') or 'es')[:10]
+        result, _config = _json_call(
+            request, 'interpret_visualization', _vars(request, language, city=viz.city),
+            {'title': viz.title, 'spec': viz.spec, 'data': compact[:30000]}, city=viz.city,
+        )
+        caveats = result.get('caveats') if isinstance(result.get('caveats'), list) else []
+        return Response({'reading': str(result.get('reading') or '')[:3000],
+                         'caveats': [str(c)[:300] for c in caveats[:6]]})
 
 
 # ---------------------------------------------------------------------------

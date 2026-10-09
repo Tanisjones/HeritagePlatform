@@ -1024,6 +1024,11 @@ class LessonActivity(models.Model):
         'research.Campaign', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='lesson_activities', verbose_name=_('observation campaign'),
     )
+    # A live data visualization (Fase 3: data stories become units).
+    visualization = models.ForeignKey(
+        'inquiry.Visualization', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='lesson_activities', verbose_name=_('visualization'),
+    )
 
     class Meta:
         verbose_name = _('lesson activity')

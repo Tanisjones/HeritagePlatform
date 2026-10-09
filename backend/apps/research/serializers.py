@@ -6,7 +6,8 @@ from apps.cities.models import City
 from apps.cities.serializers import CityRefSerializer
 
 from .models import (
-    Campaign, ConsentForm, FieldEvidence, Instrument, InstrumentItem, LRSCredential, Study, StudyMember,
+    Campaign, ConsentForm, FieldEvidence, Instrument, InstrumentItem, LRSCredential, Study, StudyCondition,
+    StudyMember,
 )
 from .validation import validate_observation_form
 
@@ -52,6 +53,26 @@ class StudySerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     'People already take part: cities can be removed but not added. Create a new study.')
         return value
+
+
+class StudyConditionSerializer(serializers.ModelSerializer):
+    groups = serializers.SerializerMethodField()
+    lesson_title = serializers.CharField(source='lesson.title', read_only=True, default=None)
+
+    class Meta:
+        model = StudyCondition
+        fields = ['id', 'study', 'code', 'label', 'description', 'lesson', 'lesson_title', 'groups', 'created_at']
+        read_only_fields = ['created_at']
+
+    def get_groups(self, obj):
+        return [{'id': str(g.id), 'title': g.title, 'members': g.enrollments.count()} for g in obj.groups.all()]
+
+    def validate(self, attrs):
+        study = attrs.get('study') or getattr(self.instance, 'study', None)
+        lesson = attrs.get('lesson')
+        if lesson is not None and study is not None and not study.cities.filter(pk=lesson.city_id).exists():
+            raise serializers.ValidationError({'lesson': "The unit must belong to one of the study's cities."})
+        return attrs
 
 
 class ConsentFormSerializer(serializers.ModelSerializer):

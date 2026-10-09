@@ -43,3 +43,11 @@ textarea { width: 100%; font: inherit; padding: 10px; border-radius: 10px; borde
 .hp-score { font-size: 1.3em; font-weight: 700; }
 .hp-consent-body { white-space: pre-line; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Visualizations (data snapshot as an accessible table) */
+.hp-viz-figure { margin: 1rem 0; }
+.hp-viz { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.hp-viz th, .hp-viz td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #ddd; vertical-align: middle; }
+.hp-viz .hp-num { min-width: 8rem; }
+.hp-viz .hp-num span:first-child { display: inline-block; min-width: 3rem; }
+.hp-bar { display: inline-block; height: .6rem; background: #3b6e8f; border-radius: 2px; margin-left: .4rem; vertical-align: middle; }

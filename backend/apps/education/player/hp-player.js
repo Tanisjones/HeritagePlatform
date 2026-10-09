@@ -27,6 +27,8 @@
       consentNote: 'Participar es voluntario y no cambia nada en la actividad.',
       withdraw: 'Retirar mi participación en el estudio', withdrawn: 'Has retirado tu participación.',
       fieldTask: 'Tarea de campo', discussion: 'Para comentar', openOnPlatform: 'Abrir en la plataforma',
+      vizUnavailable: 'Esta visualización no está disponible fuera de la plataforma.', vizCount: '{n} elementos',
+      vizOpen: 'Ver la visualización interactiva',
       licence: 'Licencia',
       consentPending: 'Tu decisión se enviará en cuanto haya conexión.',
       consentOutdated: 'El estudio ha cambiado su información: avisa a tu docente para que actualice la actividad.',
@@ -42,6 +44,8 @@
       consentNote: 'Taking part is voluntary and changes nothing in the activity.',
       withdraw: 'Withdraw from the study', withdrawn: 'You have withdrawn.',
       fieldTask: 'Field task', discussion: 'To discuss', openOnPlatform: 'Open on the platform',
+      vizUnavailable: 'This visualization is not available outside the platform.', vizCount: '{n} items',
+      vizOpen: 'Open the interactive visualization',
       licence: 'Licence',
       consentPending: 'Your decision will be sent as soon as you are online.',
       consentOutdated: 'The study information changed: ask your teacher to update the activity.',
@@ -721,6 +725,36 @@
       if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus(); }
     },
 
+    renderVisualization: function (v) {
+      // The data travels as a table (works offline, readable by screen
+      // readers); bars are a visual aid drawn from the same numbers.
+      var t = this.t, parts = [el('h3', { text: v.title })];
+      if (v.description) parts.push(el('p', { text: v.description }));
+      if (v.unavailable) {
+        parts.push(el('p', { class: 'hp-muted', text: t.vizUnavailable }));
+      } else if (v.rows && v.rows.length) {
+        var max = 0;
+        v.rows.forEach(function (r) { var n = Number(r[r.length - 1]); if (n > max) max = n; });
+        var head = el('tr', {}, (v.columns || []).map(function (c) { return el('th', { scope: 'col', text: String(c) }); }));
+        var rows = v.rows.map(function (r) {
+          var value = Number(r[r.length - 1]);
+          var cells = r.slice(0, -1).map(function (c) { return el('td', { text: String(c) }); });
+          var bar = el('span', { class: 'hp-bar', 'aria-hidden': 'true' });
+          bar.style.width = (max > 0 ? Math.round(100 * value / max) : 0) + '%';
+          cells.push(el('td', { class: 'hp-num' }, [el('span', { text: String(r[r.length - 1]) }), bar]));
+          return el('tr', {}, cells);
+        });
+        parts.push(el('table', { class: 'hp-viz' }, [el('thead', {}, [head]), el('tbody', {}, rows)]));
+      } else if (v.count != null) {
+        parts.push(el('p', { text: t.vizCount.replace('{n}', v.count) }));
+      }
+      (v.notes || []).forEach(function (n) { parts.push(el('p', { class: 'hp-muted', text: n })); });
+      if (v.platform_url) {
+        parts.push(el('p', {}, [el('a', { href: v.platform_url, target: '_blank', rel: 'noopener', text: t.vizOpen })]));
+      }
+      return el('figure', { class: 'hp-viz-figure' }, parts);
+    },
+
     render: function () {
       var self = this, t = this.t, acts = this.unit.activities, total = acts.length;
       if (this.state.done || this.state.index >= total) return this.renderSummary();
@@ -735,6 +769,7 @@
       if (a.kind === 'discussion') body.push(el('p', { class: 'hp-tag', text: t.discussion }));
       if (a.instructions) body.push(el('div', { class: 'hp-instructions', html: a.instructions }));
       if (a.content) body.push(this.renderContent(a.content));
+      if (a.visualization) body.push(this.renderVisualization(a.visualization));
       if (a.platform_url) {
         body.push(el('p', {}, [el('a', { href: a.platform_url, target: '_blank', rel: 'noopener', text: t.openOnPlatform })]));
       }

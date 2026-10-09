@@ -105,6 +105,30 @@ class StudyMember(models.Model):
         return f'{self.user} · {self.study} ({self.role})'
 
 
+class StudyCondition(models.Model):
+    """A comparison arm of a study (e.g. "field" vs "classroom", "with AI" vs
+    "without AI"). Learning groups of the study are assigned to one; the
+    analysis panel compares conditions."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    study = models.ForeignKey(Study, on_delete=models.CASCADE, related_name='conditions')
+    code = models.SlugField(_('code'), max_length=40)
+    label = models.CharField(_('label'), max_length=120)
+    description = models.TextField(_('description'), blank=True)
+    # The unit this arm works with; assigning it creates an Assignment for
+    # every group in the condition (variants of a unit = one lesson per arm).
+    lesson = models.ForeignKey('education.LessonPlan', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [('study', 'code')]
+        ordering = ['study', 'created_at']
+
+    def __str__(self):
+        return f'{self.study} · {self.label}'
+
+
 class ConsentForm(models.Model):
     """One version of a study's informed-consent text. Versions are immutable
     once anyone has accepted them: changes create a new version."""
