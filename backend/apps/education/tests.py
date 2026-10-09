@@ -1849,19 +1849,24 @@ class SeedEducationCommandTest(TestCase):
         # Standards the plans align to must exist for the link to bind.
         call_command('seed_curriculum')
 
+        from data.education import riobamba as dataset
+        n_plans = len(dataset.LESSON_PLANS)
+        n_acts = sum(len(p['activities']) for p in dataset.LESSON_PLANS)
+
         call_command('seed_education', 'riobamba')
         res = EducationalResource.objects.filter(city=self.city).count()
         plans = LessonPlan.objects.filter(city=self.city).count()
         acts = LessonActivity.objects.filter(lesson__city=self.city).count()
         self.assertEqual(res, 4)
-        self.assertEqual(plans, 2)
-        self.assertEqual(acts, 10)
+        self.assertEqual(plans, n_plans)
+        self.assertEqual(acts, n_acts)
 
-        # Re-running does not duplicate (keyed by title+city; activities rebuilt).
+        # Re-running does not duplicate (keyed by title+city; activities upserted
+        # by position).
         call_command('seed_education', 'riobamba')
         self.assertEqual(EducationalResource.objects.filter(city=self.city).count(), 4)
-        self.assertEqual(LessonPlan.objects.filter(city=self.city).count(), 2)
-        self.assertEqual(LessonActivity.objects.filter(lesson__city=self.city).count(), 10)
+        self.assertEqual(LessonPlan.objects.filter(city=self.city).count(), n_plans)
+        self.assertEqual(LessonActivity.objects.filter(lesson__city=self.city).count(), n_acts)
 
         # A resource links the heritage items that exist.
         art = EducationalResource.objects.get(
