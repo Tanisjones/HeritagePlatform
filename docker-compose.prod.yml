@@ -32,13 +32,24 @@ services:
       retries: 10
       start_period: 20s
 
+
+  # Shared cache for rate limits / throttles / AI stream slots. Internal only
+  # (no published port); belongs to this project, not the shared host.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   backend:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
     image: heritage-platform-backend:latest
     restart: unless-stopped
     environment: &backend_env
+      REDIS_URL: redis://redis:6379/0
       # --- Django ---
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY}
@@ -94,6 +105,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
 
 
   # Background AI jobs (transcriptions): same image and environment as the
@@ -106,6 +119,8 @@ services:
     volumes:
       - backend_media:/app/backend/media
       - backend_private_media:/app/backend/private_media
+      # Whisper model weights, downloaded once (not on every restart).
+      - ai_models:/root/.cache/huggingface
     depends_on:
       - backend
 
@@ -140,3 +155,4 @@ volumes:
   backend_static:
   backend_media:
   backend_private_media:
+  ai_models:

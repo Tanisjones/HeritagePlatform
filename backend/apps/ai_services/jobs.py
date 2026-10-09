@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import tempfile
+import threading
 
 from django.conf import settings
 from django.db import transaction
@@ -19,6 +21,7 @@ from apps.heritage.models import MediaFile
 
 from .assist_views import _render_prompt
 from .availability import AIServiceUnavailable, CodedAPIException, require_ai_available
+from .budget import AIBudgetExceeded, enforce_budget
 from .governance import AICall
 from .llm import LLMClient
 from .models import AIJob
@@ -31,20 +34,58 @@ class TranscriptionUnavailable(Exception):
     pass
 
 
+_model = None
+_model_lock = threading.Lock()
+
+
+def _whisper_model():
+    """Loaded once per worker process (loading takes seconds and ~500 MB)."""
+    global _model
+    with _model_lock:
+        if _model is None:
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError as exc:  # optional dependency (requirements/ai-worker.txt)
+                raise TranscriptionUnavailable(
+                    'Local transcription is not installed (build the image with WITH_TRANSCRIPTION=true).'
+                ) from exc
+            _model = WhisperModel(getattr(settings, 'TRANSCRIPTION_MODEL', 'small'), device='cpu',
+                                  compute_type='int8')
+        return _model
+
+
+# Identifiers that must never leave the server in an oral-history transcript:
+# e-mails, national ids (EC cédula/RUC, ES DNI/NIE) and phone numbers.
+_REDACTIONS = (
+    (re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+'), '[email]'),
+    (re.compile(r'\b[XYZxyz][\s.-]?\d{7}[\s.-]?[A-Za-z]\b'), '[id]'),
+    (re.compile(r'\b\d{8}[\s.-]?[A-Za-z]\b'), '[id]'),
+    (re.compile(r'\b\d{9}-?\d(?:001)?\b'), '[id]'),
+)
+# Phone-like runs; only redacted with 9+ digits so dates ("12-05-1950") and
+# years survive — they are the substance of an oral history.
+_PHONE = re.compile(r'(?<![\w])\+?\d[\d\s().-]{7,}\d\b')
+
+
+def _phone(match):
+    return '[phone]' if sum(ch.isdigit() for ch in match.group()) >= 9 else match.group()
+
+
+def redact(text: str) -> str:
+    for pattern, label in _REDACTIONS:
+        text = pattern.sub(label, text)
+    return _PHONE.sub(_phone, text)
+
+
 def transcribe_file(path: str, language: str | None) -> str:
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as exc:  # optional dependency (requirements/ai-worker.txt)
-        raise TranscriptionUnavailable(
-            'Local transcription is not installed (build the image with WITH_TRANSCRIPTION=true).'
-        ) from exc
-    model = WhisperModel(getattr(settings, 'TRANSCRIPTION_MODEL', 'small'), device='cpu', compute_type='int8')
+    model = _whisper_model()
     segments, _info = model.transcribe(path, language=language or None, vad_filter=True)
     return ' '.join(segment.text.strip() for segment in segments).strip()
 
 
 def summarise_transcript(job: AIJob, text: str) -> dict:
     config = require_ai_available().for_operation('transcript_summary')
+    enforce_budget(user_id=job.user_id, config=config)  # the budget may have run out while queued
     call = AICall(user_id=job.user_id, city=job.city, operation='transcript_summary', config=config)
     city = job.city
     system = _render_prompt(config.prompts['transcript_summary'], variables={
@@ -54,7 +95,7 @@ def summarise_transcript(job: AIJob, text: str) -> dict:
     try:
         completion = LLMClient(config).complete([
             {'role': 'system', 'content': system + '\n\nReturn ONLY valid JSON.'},
-            {'role': 'user', 'content': text[:60000]},
+            {'role': 'user', 'content': redact(text)[:60000]},
         ], json_mode=True)
         call.add(completion.usage)
         data = json.loads(completion.content)
@@ -73,13 +114,13 @@ def process(job: AIJob) -> None:
         tmp.write(fh.read())
         tmp.flush()
         text = transcribe_file(tmp.name, job.params.get('language') or None)
-    media.text_content = text
-    media.save(update_fields=['text_content'])
+    # The transcript stays private to the job (its requester) until a curator
+    # of the item's city publishes it onto the media (AIJobViewSet.publish).
     result = {'transcript': text}
     if text:
         try:
             result['summary'] = summarise_transcript(job, text)
-        except (CodedAPIException, ValueError) as exc:
+        except (CodedAPIException, ValueError, AIBudgetExceeded) as exc:
             # The transcript is the valuable part; a failed summary is noted.
             result['summary_error'] = str(exc)
     job.result = result
@@ -118,4 +159,8 @@ def run_one() -> bool:
 def requeue_stale(minutes: int = 30) -> int:
     """Jobs left 'running' by a crashed worker go back to the queue."""
     cutoff = timezone.now() - timezone.timedelta(minutes=minutes)
-    return AIJob.objects.filter(status=AIJob.STATUS_RUNNING, started_at__lt=cutoff).update(status=AIJob.STATUS_QUEUED)
+    stale = AIJob.objects.filter(status=AIJob.STATUS_RUNNING, started_at__lt=cutoff)
+    # A job that crashes the worker every time must not loop forever.
+    stale.filter(attempts__gte=MAX_ATTEMPTS).update(
+        status=AIJob.STATUS_FAILED, error='Worker stopped while processing (gave up).', finished_at=timezone.now())
+    return stale.filter(attempts__lt=MAX_ATTEMPTS).update(status=AIJob.STATUS_QUEUED)

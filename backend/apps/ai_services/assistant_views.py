@@ -11,7 +11,10 @@ request city, and never a participant's personal data.
 from __future__ import annotations
 
 import json
+import queue
+import threading
 import time
+import uuid
 
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
@@ -19,6 +22,7 @@ from django.utils import timezone
 from rest_framework import mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -30,7 +34,7 @@ from apps.users.permissions import can_author_education, is_city_curator
 from . import catalog, designer
 from .assist_views import _render_prompt
 from .availability import AIInvalidOutput, AIServiceUnavailable, CodedAPIException, require_ai_available
-from .governance import begin
+from .governance import acquire_stream_slot, begin
 from .llm import LLMClient, image_part
 from .models import AIJob
 
@@ -55,15 +59,45 @@ def _sse(event: str, data) -> str:
 # Unit designer (streaming chat)
 # ---------------------------------------------------------------------------
 
+class EventStreamRenderer(BaseRenderer):
+    """Lets DRF accept `Accept: text/event-stream` (browsers' EventSource and
+    our fetch reader send it; JSON-only renderers answered 406). The stream
+    itself is a StreamingHttpResponse; this only renders early errors."""
+
+    media_type = 'text/event-stream'
+    format = 'event-stream'
+    charset = 'utf-8'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return json.dumps(data, ensure_ascii=False, default=str).encode()
+
+
+HEARTBEAT_SECONDS = 15
+
+
 class UnitDesignerChatView(APIView):
     """POST /ai/chat/unit-designer/ {messages: [{role, content}], language}
     → text/event-stream: `delta` (text), `status` (tool use), `proposal`
-    ({unit, warnings} — validated against the city's published catalogue),
-    `error` ({detail, code}), `done` ({usage}). The proposal is NOT saved:
-    the teacher accepts it with POST /ai/unit-designer/create/."""
+    ({unit, warnings, proposal_token} — validated against the city's
+    published catalogue), `error` ({detail, code}), `done` ({usage}), plus
+    `: ping` comments every 15 s so proxies don't cut silent tool rounds.
+    One stream per user and a few site-wide (429 ai_stream_busy /
+    ai_capacity). If the client goes away the provider read stops and the
+    tokens spent so far are still billed. The proposal is NOT saved: the
+    teacher accepts it with POST /ai/unit-designer/create/."""
 
     permission_classes = [IsEducationAuthor]
+    renderer_classes = [JSONRenderer, EventStreamRenderer]
     operation = 'unit_designer'
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if isinstance(response, Response):
+            # Errors before the stream starts are plain JSON whatever the Accept.
+            response.accepted_renderer = JSONRenderer()
+            response.accepted_media_type = 'application/json'
+            response['Content-Type'] = 'application/json'
+        return response
 
     def post(self, request):
         config = _config_for(self.operation)
@@ -72,44 +106,80 @@ class UnitDesignerChatView(APIView):
         language = str(request.data.get('language') or getattr(city, 'default_language', 'es') or 'es')[:10]
         call = begin(user_id=request.user.id, city=city, operation=self.operation, config=config,
                      rate_limit_per_minute=6)
+        release = acquire_stream_slot(request.user.id)
+        user_id = request.user.id
+        events_queue: queue.Queue = queue.Queue()
+        cancel = threading.Event()
 
-        def events():
+        def produce():
+            # Runs in its own thread so the response can send heartbeats while
+            # the provider is silent. It alone records usage (ok/failed/
+            # cancelled), so a disconnect never skips billing.
+            from django.db import connection
             try:
-                for event in designer.run(config, city=city, language=language, history=history, call=call):
-                    kind = event.pop('type')
-                    yield _sse(kind, event)
+                for event in designer.run(config, city=city, language=language, history=history, call=call,
+                                          user_id=user_id, cancel=cancel):
+                    events_queue.put(('event', event))
+                call.ok()
+                usage = call.usage
+                events_queue.put(('done', {'input_tokens': getattr(usage, 'input_tokens', None),
+                                           'output_tokens': getattr(usage, 'output_tokens', None)}))
             except CodedAPIException as exc:
                 call.failed(exc)
-                yield _sse('error', exc.detail)
-                return
+                events_queue.put(('error', exc.detail))
             except Exception as exc:  # noqa: BLE001 — the stream must end cleanly
                 call.failed(exc)
-                yield _sse('error', {'detail': 'The assistant failed.', 'code': 'ai_provider_error'})
-                return
-            call.ok()
-            usage = call.usage
-            yield _sse('done', {'input_tokens': getattr(usage, 'input_tokens', None),
-                                'output_tokens': getattr(usage, 'output_tokens', None)})
+                events_queue.put(('error', {'detail': 'The assistant failed.', 'code': 'ai_provider_error'}))
+            finally:
+                release()
+                if threading.current_thread() is worker:
+                    connection.close()  # this thread's own DB connection
 
-        response = StreamingHttpResponse(events(), content_type='text/event-stream; charset=utf-8')
+        worker = threading.Thread(target=produce, daemon=True, name='unit-designer-stream')
+
+        def stream():
+            worker.start()
+            try:
+                while True:
+                    try:
+                        kind, payload = events_queue.get(timeout=HEARTBEAT_SECONDS)
+                    except queue.Empty:
+                        yield ': ping\n\n'
+                        continue
+                    if kind == 'event':
+                        event_type = payload.pop('type')
+                        yield _sse(event_type, payload)
+                    else:
+                        yield _sse(kind, payload)
+                        return
+            finally:
+                # Normal end or client disconnect (GeneratorExit): stop the
+                # provider read at its next chunk.
+                cancel.set()
+
+        response = StreamingHttpResponse(stream(), content_type='text/event-stream; charset=utf-8')
         response['Cache-Control'] = 'no-cache, no-store'
         response['X-Accel-Buffering'] = 'no'  # nginx (inner and edge) must not buffer the stream
         return response
 
 
 class UnitDesignerCreateView(APIView):
-    """POST /ai/unit-designer/create/ {unit} → a DRAFT lesson plan owned by
-    the teacher (re-validated: the client can't smuggle unpublished items)."""
+    """POST /ai/unit-designer/create/ {unit, proposal_token} → a DRAFT lesson
+    plan owned by the teacher. The token (issued with the proposal, bound to
+    this user and city) is required; the unit may have been edited and is
+    re-validated strictly (published content of this city, size limits)."""
 
     permission_classes = [IsEducationAuthor]
 
     def post(self, request):
         city = get_request_city_or_default(request)
+        prompts = designer.read_proposal_token(request.data.get('proposal_token'), user_id=request.user.id,
+                                               city_id=city.pk)
         try:
-            unit, warnings = designer.validate_unit(request.data.get('unit'), city)
+            unit, warnings = designer.validate_unit(request.data.get('unit'), city, strict=True)
         except AIInvalidOutput as exc:
             raise ValidationError({'unit': str(exc.detail['detail'])}) from exc
-        plan = designer.create_plan(unit, city=city, author=request.user)
+        plan = designer.create_plan(unit, city=city, author=request.user, ai_prompts=prompts)
         return Response({'id': str(plan.id), 'warnings': warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -117,11 +187,19 @@ class UnitDesignerCreateView(APIView):
 # JSON assistants grounded on server-side data
 # ---------------------------------------------------------------------------
 
-def _json_call(request, operation, system_vars, user_content, *, images=None):
+def _uuid(value, field):
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValidationError({field: 'A valid id is required.'}) from exc
+
+
+def _json_call(request, operation, system_vars, user_content, *, images=None, city=None):
     """One governed JSON completion: system prompt from ai.yaml, user content
-    built by the server (plus optional images)."""
+    built by the server (plus optional images). Usage is charged to `city`
+    (the content's city) when given."""
     config = _config_for(operation)
-    city = get_request_city_or_default(request)
+    city = city or get_request_city_or_default(request)
     call = begin(user_id=request.user.id, city=city, operation=operation, config=config)
     content = [{'type': 'text', 'text': json.dumps(user_content, ensure_ascii=False, default=str)}]
     content += list(images or [])
@@ -144,8 +222,8 @@ def _json_call(request, operation, system_vars, user_content, *, images=None):
     return data, config
 
 
-def _vars(request, language):
-    city = get_request_city_or_default(request)
+def _vars(request, language, city=None):
+    city = city or get_request_city_or_default(request)
     return {'city': city.name, 'country': city.country_name, 'language': language}
 
 
@@ -212,18 +290,35 @@ class ItemSummaryViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewset
         item = self.request.query_params.get('heritage_item')
         return qs.filter(heritage_item_id=item) if item else qs
 
+    @staticmethod
+    def _require_can_change(user, summary):
+        """An APPROVED summary is public content: only a curator of the item's
+        city changes it (edit, regenerate). Drafts: their author or curators."""
+        city_id = summary.heritage_item.city_id
+        if is_city_curator(user, city_id):
+            return
+        if summary.status == ItemSummary.STATUS_APPROVED or summary.created_by_id != user.id:
+            raise PermissionDenied("Only a curator of the item's city can change this summary.")
+
     def perform_update(self, serializer):
+        self._require_can_change(self.request.user, serializer.instance)
         serializer.save(status=ItemSummary.STATUS_DRAFT, approved_by=None)
 
     @action(detail=False, methods=['post'])
     def generate(self, request):
-        item = get_object_or_404(HeritageItem, pk=request.data.get('heritage_item'), status='published')
+        item = get_object_or_404(HeritageItem, pk=_uuid(request.data.get('heritage_item'), 'heritage_item'),
+                                 status='published')
         level = request.data.get('level')
         if level not in dict(ItemSummary.LEVEL_CHOICES):
             raise ValidationError({'level': 'easy, general or advanced.'})
         language = str(request.data.get('language') or 'es')[:10]
-        result, config = _json_call(request, 'item_summary', {**_vars(request, language), 'level': level},
-                                    {'item': catalog.item_detail(item, max_chars=8000), 'level': level})
+        existing = ItemSummary.objects.filter(heritage_item=item, level=level, language=language).first()
+        if existing is not None:
+            self._require_can_change(request.user, existing)
+        result, config = _json_call(request, 'item_summary',
+                                    {**_vars(request, language, city=item.city), 'level': level},
+                                    {'item': catalog.item_detail(item, max_chars=8000), 'level': level},
+                                    city=item.city)
         text = str((result or {}).get('text') or '').strip()
         if not text:
             raise AIInvalidOutput()
@@ -255,9 +350,17 @@ class ContributionFromPhotoView(APIView):
         ids = request.data.get('media') or []
         if not isinstance(ids, list) or not 1 <= len(ids) <= 4:
             raise ValidationError({'media': 'Between 1 and 4 images.'})
-        media = list(MediaFile.objects.filter(pk__in=ids, uploaded_by=request.user, file_type='image'))
-        if len(media) != len(set(map(str, ids))):
-            raise ValidationError({'media': 'Only your own image uploads.'})
+        ids = {_uuid(i, 'media') for i in ids}
+        # Only the caller's own, not-yet-published uploads (a draft being
+        # documented): never published media, never research evidence.
+        media = list(
+            MediaFile.objects.filter(pk__in=ids, uploaded_by=request.user, file_type='image')
+            .exclude(heritage_items_main__status='published')
+            .exclude(heritage_items_as_image__status='published')
+            .exclude(field_evidence__isnull=False).distinct()
+        )
+        if len(media) != len(ids):
+            raise ValidationError({'media': 'Only your own, not yet published image uploads.'})
         images = []
         for m in media:
             with m.file.open('rb') as fh:
@@ -279,6 +382,9 @@ class ContributionFromPhotoView(APIView):
 # Background jobs (transcription)
 # ---------------------------------------------------------------------------
 
+MAX_TRANSCRIPTION_BYTES = 50 * 1024 * 1024
+
+
 class AIJobSerializer(serializers.ModelSerializer):
     class Meta:
         model = AIJob
@@ -295,23 +401,64 @@ class AIJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.Li
     serializer_class = AIJobSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def get_permissions(self):
+        if self.action == 'create':
+            # Transcription is a teaching/curation tool (and costs provider
+            # tokens): education authors only.
+            return [IsEducationAuthor()]
+        return super().get_permissions()
+
     def get_queryset(self):
-        return AIJob.objects.filter(user=self.request.user)
+        qs = AIJob.objects.filter(user=self.request.user).order_by('-created_at')
+        media = self.request.query_params.get('media')
+        if media:
+            qs = qs.filter(params__media=str(_uuid(media, 'media')))
+        return qs
 
     def create(self, request, *args, **kwargs):
         if request.data.get('kind') != AIJob.KIND_TRANSCRIBE:
             raise ValidationError({'kind': 'transcribe'})
-        _config_for('transcript_summary')
-        media = get_object_or_404(MediaFile, pk=request.data.get('media'), file_type__in=('audio', 'video'))
+        config = _config_for('transcript_summary')
+        media = get_object_or_404(
+            MediaFile.objects.exclude(field_evidence__isnull=False),  # research evidence never goes out
+            pk=_uuid(request.data.get('media'), 'media'), file_type__in=('audio', 'video'),
+        )
+        items = list(media.heritage_items_as_audio.all()) + list(media.heritage_items_as_video.all())
         allowed = media.uploaded_by_id == request.user.id or request.user.is_staff or any(
-            is_city_curator(request.user, item.city_id)
-            for item in list(media.heritage_items_as_audio.all()) + list(media.heritage_items_as_video.all())
+            is_city_curator(request.user, item.city_id) for item in items
         )
         if not allowed:
             raise PermissionDenied('Not your media.')
+        try:
+            size = media.size or media.file.size
+        except (OSError, ValueError) as exc:
+            raise ValidationError({'media': 'The file is not available.'}) from exc
+        if size > MAX_TRANSCRIPTION_BYTES:
+            raise ValidationError({'media': f'Files over {MAX_TRANSCRIPTION_BYTES // (1024 * 1024)} MB '
+                                            'cannot be transcribed.'})
         if AIJob.objects.filter(user=request.user, status__in=(AIJob.STATUS_QUEUED, AIJob.STATUS_RUNNING)).count() >= 3:
             raise ValidationError('Too many jobs in progress.')
-        city = get_request_city_or_default(request)
+        city = items[0].city if items else get_request_city_or_default(request)
+        # Admission control: budget/limits now, not only when the worker runs.
+        begin(user_id=request.user.id, city=city, operation='transcript_summary', config=config)
         job = AIJob.objects.create(kind=AIJob.KIND_TRANSCRIBE, user=request.user, city=city,
                                    params={'media': str(media.pk), 'language': str(request.data.get('language') or '')[:10]})
         return Response(AIJobSerializer(job).data, status=status.HTTP_202_ACCEPTED)
+
+    @action(detail=True, methods=['post'])
+    def publish(self, request, pk=None):
+        """A curator of the media's item city copies the (optionally edited)
+        transcript onto the media, where it becomes public text."""
+        job = self.get_object()
+        if job.status != AIJob.STATUS_DONE or not (job.result or {}).get('transcript'):
+            raise ValidationError('Nothing to publish.')
+        media = get_object_or_404(MediaFile, pk=job.params.get('media'))
+        items = list(media.heritage_items_as_audio.all()) + list(media.heritage_items_as_video.all())
+        if not (request.user.is_staff or any(is_city_curator(request.user, item.city_id) for item in items)):
+            raise PermissionDenied("Only a curator of the item's city can publish a transcript.")
+        text = request.data.get('text', job.result['transcript'])
+        if not isinstance(text, str) or len(text) > 200_000:
+            raise ValidationError({'text': 'Text up to 200000 characters.'})
+        media.text_content = text.strip()
+        media.save(update_fields=['text_content'])
+        return Response({'media': str(media.pk), 'text_content': media.text_content})

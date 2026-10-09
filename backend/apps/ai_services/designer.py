@@ -11,11 +11,15 @@ before it's shown, and again before it's saved.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import time
 from typing import Any, Iterator
 
+from django.core import signing
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
 from apps.education.models import ActivityQuestion, CurriculumStandard, LessonActivity, LessonPlan
 from apps.education.sanitize import sanitize_html
@@ -30,6 +34,11 @@ from .llm import LLMClient
 
 MAX_TOOL_ROUNDS = 6
 MAX_HISTORY_CHARS = 30000
+MAX_ACTIVITIES = 15
+MAX_QUESTIONS_PER_ACTIVITY = 20
+MAX_QUESTIONS = 100
+PROPOSAL_MAX_AGE = 24 * 3600
+_LINK_RE = re.compile(r'</?a\b[^>]*>', re.IGNORECASE)
 
 TOOLS = [
     {'type': 'function', 'function': {
@@ -76,9 +85,33 @@ _ACTIVITY_TYPES = {c for c, _l in LessonActivity.ACTIVITY_TYPE_CHOICES}
 _KINDS = {c for c, _l in LessonActivity.KIND_CHOICES}
 
 
-def validate_unit(unit: Any, city) -> tuple[dict, list[str]]:
+def _prompt_key(prompt: str) -> str:
+    return hashlib.sha256(' '.join(str(prompt).split()).lower().encode()).hexdigest()[:16]
+
+
+def proposal_token(unit: dict, *, user_id, city_id) -> str:
+    """Signed proof that a unit came from the designer (for this user/city),
+    with fingerprints of its questions: provenance flags are set from it,
+    never from the client's say-so."""
+    prompts = [_prompt_key(q['prompt']) for a in unit['activities'] for q in a['questions']]
+    return signing.dumps({'u': user_id, 'c': city_id, 'q': prompts}, salt='ai.unit-proposal', compress=True)
+
+
+def read_proposal_token(token, *, user_id, city_id) -> set[str]:
+    """The question fingerprints of a valid token for this user/city."""
+    try:
+        data = signing.loads(token or '', salt='ai.unit-proposal', max_age=PROPOSAL_MAX_AGE)
+    except signing.BadSignature as exc:
+        raise ValidationError({'proposal_token': 'Missing or invalid proposal; ask the assistant again.'}) from exc
+    if data.get('u') != user_id or data.get('c') != city_id:
+        raise ValidationError({'proposal_token': 'This proposal belongs to another user or city.'})
+    return set(data.get('q') or [])
+
+
+def validate_unit(unit: Any, city, *, strict: bool = False) -> tuple[dict, list[str]]:
     """Clean a proposed unit for `city`. Returns (unit, warnings); raises
-    AIInvalidOutput if it isn't a usable unit at all."""
+    AIInvalidOutput if it isn't a usable unit at all. `strict` (a client
+    submission) refuses oversize units instead of trimming them."""
     if not isinstance(unit, dict) or not isinstance(unit.get('activities'), list) or not unit.get('title'):
         raise AIInvalidOutput('The proposal is not a complete unit.')
     warnings: list[str] = []
@@ -91,7 +124,10 @@ def validate_unit(unit: Any, city) -> tuple[dict, list[str]]:
         'objectives': [str(o)[:300] for o in unit.get('objectives') or [] if str(o).strip()][:8],
         'activities': [],
     }
-    for position, raw in enumerate(unit['activities'][:15]):
+    if strict and len(unit['activities']) > MAX_ACTIVITIES:
+        raise ValidationError({'unit': f'At most {MAX_ACTIVITIES} activities.'})
+    total_questions = 0
+    for position, raw in enumerate(unit['activities'][:MAX_ACTIVITIES]):
         if not isinstance(raw, dict) or not raw.get('title'):
             warnings.append(f'Actividad {position + 1} descartada: incompleta.')
             continue
@@ -99,7 +135,9 @@ def validate_unit(unit: Any, city) -> tuple[dict, list[str]]:
             'title': str(raw['title'])[:200],
             'activity_type': raw.get('activity_type') if raw.get('activity_type') in _ACTIVITY_TYPES else 'explore',
             'kind': raw.get('kind') if raw.get('kind') in _KINDS else 'content',
-            'instructions': sanitize_html(str(raw.get('instructions') or '')[:5000]),
+            # Sanitized, and without links: model-written instructions must not
+            # carry anyone to an arbitrary site.
+            'instructions': _LINK_RE.sub('', sanitize_html(str(raw.get('instructions') or '')[:5000])),
             'duration_minutes': raw.get('duration_minutes') if isinstance(raw.get('duration_minutes'), int) else None,
             'heritage_item_id': None, 'heritage_item_title': None, 'route_id': None, 'route_title': None,
             'questions': [],
@@ -116,7 +154,19 @@ def validate_unit(unit: Any, city) -> tuple[dict, list[str]]:
                 activity['route_id'], activity['route_title'] = ref, routes[ref].title
             else:
                 warnings.append(f'«{activity["title"]}»: la ruta propuesta no existe; se ha quitado.')
-        for q_index, question in enumerate(raw.get('questions') or []):
+        raw_questions = raw.get('questions') or []
+        if not isinstance(raw_questions, list):
+            raw_questions = []
+        if strict and (len(raw_questions) > MAX_QUESTIONS_PER_ACTIVITY
+                       or total_questions + len(raw_questions) > MAX_QUESTIONS):
+            raise ValidationError({'unit': f'At most {MAX_QUESTIONS_PER_ACTIVITY} questions per activity '
+                                           f'and {MAX_QUESTIONS} in total.'})
+        room = min(MAX_QUESTIONS_PER_ACTIVITY, MAX_QUESTIONS - total_questions)
+        if len(raw_questions) > room:
+            warnings.append(f'«{activity["title"]}»: demasiadas preguntas; se han conservado {max(room, 0)}.')
+            raw_questions = raw_questions[:max(room, 0)]
+        total_questions += len(raw_questions)
+        for q_index, question in enumerate(raw_questions):
             serializer = ActivityQuestionSerializer(data={**(question if isinstance(question, dict) else {}), 'order': q_index})
             if serializer.is_valid():
                 data = dict(serializer.validated_data)
@@ -131,8 +181,10 @@ def validate_unit(unit: Any, city) -> tuple[dict, list[str]]:
 
 
 @transaction.atomic
-def create_plan(unit: dict, *, city, author) -> LessonPlan:
-    """Persist a validated unit as a DRAFT plan (never published by the AI)."""
+def create_plan(unit: dict, *, city, author, ai_prompts: set[str] | frozenset = frozenset()) -> LessonPlan:
+    """Persist a validated unit as a DRAFT plan (never published by the AI).
+    Questions are flagged ai_generated only when their prompt matches one the
+    designer actually proposed (`ai_prompts`, from the signed token)."""
     plan = LessonPlan.objects.create(
         city=city, author=author, title=unit['title'], summary=unit['summary'], subject=unit['subject'],
         grade_level=unit['grade_level'], objectives=unit['objectives'],
@@ -148,7 +200,8 @@ def create_plan(unit: dict, *, city, author) -> LessonPlan:
             if raw.get('route_id') else None,
         )
         for q_order, question in enumerate(raw['questions']):
-            ActivityQuestion.objects.create(activity=activity, ai_generated=True,
+            ActivityQuestion.objects.create(activity=activity,
+                                            ai_generated=_prompt_key(question['prompt']) in ai_prompts,
                                             **{**question, 'order': q_order})
     return plan
 
@@ -183,7 +236,7 @@ def _is_uuid(value) -> bool:
 def clean_history(messages: Any) -> list[dict]:
     """Only user/assistant text turns from the client; bounded."""
     if not isinstance(messages, list) or not messages:
-        raise AIServiceUnavailable('messages required')
+        raise ValidationError({'messages': 'Required.'})
     history, total = [], 0
     for m in messages[-20:]:
         if not isinstance(m, dict) or m.get('role') not in ('user', 'assistant'):
@@ -195,11 +248,11 @@ def clean_history(messages: Any) -> list[dict]:
         from .availability import AIInputTooLarge
         raise AIInputTooLarge()
     if not history or history[-1]['role'] != 'user':
-        raise AIServiceUnavailable('the last message must be the teacher\'s')
+        raise ValidationError({'messages': "The last message must be the teacher's."})
     return history
 
 
-def run(config, *, city, language, history, call) -> Iterator[dict]:
+def run(config, *, city, language, history, call, user_id=None, cancel=None) -> Iterator[dict]:
     """The conversation loop, as events: status (tool use), delta (text),
     proposal (validated unit + warnings), done."""
     system = _render_prompt(config.prompts['unit_designer'], variables={
@@ -209,9 +262,14 @@ def run(config, *, city, language, history, call) -> Iterator[dict]:
     messages = [{'role': 'system', 'content': system}, *history]
     client = LLMClient(config)
     deadline = time.monotonic() + config.request_timeout_seconds
-    for _round in range(MAX_TOOL_ROUNDS):
+    from .budget import enforce_budget
+    for round_index in range(MAX_TOOL_ROUNDS):
+        if round_index:
+            # Each round re-sends the catalogue: the monthly cap is re-checked
+            # so one request can't run far past it.
+            enforce_budget(user_id=user_id, config=config)
         completion = None
-        for event in client.stream(messages, tools=TOOLS, deadline=deadline):
+        for event in client.stream(messages, tools=TOOLS, deadline=deadline, cancel=cancel):
             if event['type'] == 'delta':
                 yield event
             else:
@@ -231,7 +289,8 @@ def run(config, *, city, language, history, call) -> Iterator[dict]:
                     result = {'error': str(exc)}
                     yield {'type': 'status', 'text': 'invalid_proposal'}
                 else:
-                    yield {'type': 'proposal', 'unit': unit, 'warnings': warnings}
+                    yield {'type': 'proposal', 'unit': unit, 'warnings': warnings,
+                           'proposal_token': proposal_token(unit, user_id=user_id, city_id=city.pk)}
                     return
             else:
                 yield {'type': 'status', 'text': tc.name}

@@ -13,11 +13,22 @@ services:
       timeout: 3s
       retries: 20
 
+
+  # Shared cache for rate limits / throttles / AI stream slots. Internal only
+  # (no published port); belongs to this project, not the shared host.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   backend:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
     environment: &backend_env
+      REDIS_URL: redis://redis:6379/0
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY:-change-me}
       DEBUG: "False"
@@ -53,6 +64,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - backend_static:/app/backend/staticfiles
       - backend_media:/app/backend/media
@@ -69,12 +82,17 @@ services:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
     entrypoint: ["python", "manage.py", "run_ai_worker"]
     restart: unless-stopped
     environment: *backend_env
     volumes:
       - backend_media:/app/backend/media
       - backend_private_media:/app/backend/private_media
+      # Whisper model weights, downloaded once (not on every restart).
+      - ai_models:/root/.cache/huggingface
     depends_on:
       - backend
 
@@ -127,4 +145,5 @@ volumes:
   backend_static:
   backend_media:
   backend_private_media:
+  ai_models:
   ollama:

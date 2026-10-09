@@ -96,6 +96,26 @@ class AITimeout(AIServiceUnavailable):
     default_detail = "The AI took too long to answer. Please try again."
 
 
+class AIStreamBusy(AIServiceUnavailable):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    default_code = "ai_stream_busy"
+    default_detail = "You already have an assistant answer in progress."
+
+
+class AICapacity(AIServiceUnavailable):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    default_code = "ai_capacity"
+    default_detail = "The assistants are busy right now. Please try again in a minute."
+
+
+class AIStreamCancelled(AIServiceUnavailable):
+    """The client went away mid-stream; carries the usage estimated so far."""
+
+    status_code = 499
+    default_code = "ai_cancelled"
+    default_detail = "Cancelled by the client."
+
+
 def provider_http_error(status_code: int) -> AIServiceUnavailable:
     """Map a provider HTTP error to the right AI error.
 

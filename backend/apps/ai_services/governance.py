@@ -6,6 +6,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from django.core.cache import cache
+
+from .availability import AICapacity, AIStreamBusy
 from .budget import AIBudgetExceeded, enforce_budget
 from .models import AIUsageRecord
 from .providers.base import TokenUsage, sum_usage
@@ -56,3 +59,38 @@ def begin(*, user_id, city, operation, config, rate_limit_per_minute=None) -> AI
         )
         raise
     return AICall(user_id=user_id, city=city, operation=operation, config=config)
+
+
+# Concurrent assistant streams. Each holds a gunicorn thread for up to ~2 min
+# (3 workers × 8 threads on the shared host), so they are capped per user and
+# site-wide. Counters live in the shared cache (Redis in the containers) with
+# a TTL, so a crashed request can't leak a slot forever.
+STREAM_SLOT_TTL = 180
+
+
+def acquire_stream_slot(user_id, *, per_user=1, site_wide=6):
+    """Reserve a stream slot or raise AIStreamBusy/AICapacity. Returns a
+    release() callable (idempotent)."""
+    user_key, site_key = f'ai:streams:user:{user_id}', 'ai:streams:site'
+    for key in (user_key, site_key):
+        cache.add(key, 0, STREAM_SLOT_TTL)
+    if cache.incr(user_key) > per_user:
+        cache.decr(user_key)
+        raise AIStreamBusy()
+    if cache.incr(site_key) > site_wide:
+        cache.decr(site_key)
+        cache.decr(user_key)
+        raise AICapacity()
+    released = []
+
+    def release():
+        if released:
+            return
+        released.append(True)
+        for key in (user_key, site_key):
+            try:
+                if cache.decr(key) < 0:
+                    cache.set(key, 0, STREAM_SLOT_TTL)
+            except ValueError:
+                pass  # expired meanwhile
+    return release

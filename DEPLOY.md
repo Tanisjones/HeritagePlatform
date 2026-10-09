@@ -147,8 +147,26 @@ server {
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
+
+    # AI assistants stream Server-Sent Events: no buffering, and a read
+    # timeout above the provider timeout (the app sends a `: ping` every 15 s).
+    location /api/v1/ai/chat/ {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
 }
 ```
+
+Without the `/api/v1/ai/chat/` block the unit designer still works (the app
+sets `X-Accel-Buffering: no`), but a strict edge config can cut long silent
+tool rounds; add it when enabling AI.
 
 Enable it and obtain the cert:
 

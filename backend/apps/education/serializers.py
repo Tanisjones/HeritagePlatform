@@ -317,9 +317,44 @@ class ActivityQuestionSerializer(serializers.ModelSerializer):
                   'points', 'source_question', 'ai_generated']
         read_only_fields = ['source_question', 'ai_generated']
 
+    MAX_CHOICES = 10
+    MAX_TEXT = 2000
+
+    def validate_points(self, value):
+        if value is not None and not 0 <= value <= 100:
+            raise serializers.ValidationError('Between 0 and 100.')
+        return value
+
+    def validate_prompt(self, value):
+        if len(value or '') > 4000:
+            raise serializers.ValidationError('Up to 4000 characters.')
+        return value
+
+    def validate_choices(self, value):
+        if value in (None, ''):
+            return []
+        if not isinstance(value, list) or len(value) > self.MAX_CHOICES:
+            raise serializers.ValidationError(f'A list of up to {self.MAX_CHOICES} choices.')
+        cleaned = []
+        for choice in value:
+            if not isinstance(choice, dict):
+                raise serializers.ValidationError('Each choice is an object.')
+            # Whitelist the stored keys: choices are copied verbatim into
+            # packages and learner views.
+            entry = {'id': str(choice.get('id') or '')[:40], 'text': str(choice.get('text') or '')[:self.MAX_TEXT]}
+            if choice.get('correct'):
+                entry['correct'] = True
+            cleaned.append(entry)
+        if len({c['id'] for c in cleaned}) != len(cleaned):
+            raise serializers.ValidationError('Choice ids must be unique.')
+        return cleaned
+
     def validate(self, attrs):
         qtype = attrs.get('question_type', 'single_choice')
         choices = attrs.get('choices') or []
+        for key in ('feedback', 'correct_response'):
+            if len(attrs.get(key) or '') > self.MAX_TEXT:
+                raise serializers.ValidationError({key: f'Up to {self.MAX_TEXT} characters.'})
         if qtype in ('single_choice', 'multiple_choice'):
             if len(choices) < 2 or not all(isinstance(c, dict) and c.get('id') and c.get('text') for c in choices):
                 raise serializers.ValidationError({'choices': 'At least two choices with id and text.'})

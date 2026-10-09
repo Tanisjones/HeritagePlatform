@@ -35,3 +35,15 @@ DEFAULT_FROM_EMAIL = env(  # noqa: F405
     "DEFAULT_FROM_EMAIL", default="noreply@heritageplatform.ddns.net"
 )
 
+# Shared cache (Redis, inside this compose project): rate limits, DRF
+# throttles and AI stream slots must count across all gunicorn workers and the
+# ai-worker — a per-process LocMem cache let "6/min" become 6/min per worker.
+REDIS_URL = env('REDIS_URL', default='')
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'TIMEOUT': 300,
+        }
+    }

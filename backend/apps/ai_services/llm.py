@@ -23,7 +23,9 @@ from .ai_config import AIConfig
 from .availability import (
     AIBlocked,
     AIOutputTruncated,
+    AIProviderError,
     AIServiceUnavailable,
+    AIStreamCancelled,
     AITimeout,
     provider_http_error,
 )
@@ -113,9 +115,16 @@ class LLMClient:
             raise AIServiceUnavailable(f'AI provider request failed: {exc}') from exc
         if resp.status_code >= 400:
             raise provider_http_error(resp.status_code)
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise AIProviderError('AI provider returned non-JSON response.') from exc
+        if not isinstance(data, dict) or data.get('error') or not isinstance(data.get('choices'), list) \
+                or not data['choices']:
+            # Some providers answer HTTP 200 with an error object.
+            raise AIProviderError('AI provider returned an error.', usage=_usage(data))
         usage = _usage(data)
-        choice = (data.get('choices') or [{}])[0]
+        choice = data['choices'][0] if isinstance(data['choices'][0], dict) else {}
         reason = choice.get('finish_reason')
         if reason == 'length':
             raise AIOutputTruncated(usage=usage)
@@ -128,19 +137,30 @@ class LLMClient:
             finish_reason=reason, usage=usage,
         )
 
-    def stream(self, messages, *, tools=None, deadline=None) -> Iterator[dict[str, Any]]:
+    def stream(self, messages, *, tools=None, deadline=None, cancel=None) -> Iterator[dict[str, Any]]:
         """Yield {'type': 'delta', 'text'} as tokens arrive, then exactly one
-        {'type': 'end', 'completion': Completion} (tool calls assembled)."""
+        {'type': 'end', 'completion': Completion} (tool calls assembled).
+        `cancel` (threading.Event): stop reading and raise AIStreamCancelled
+        with an estimate of the tokens spent so far."""
         deadline = deadline or time.monotonic() + self.config.request_timeout_seconds
         content, finish, usage = [], None, None
         calls: dict[int, dict[str, Any]] = {}
+        sent_chars = len(json.dumps(messages, ensure_ascii=False, default=str))
         try:
             with httpx.stream('POST', self._url(), headers=self._headers(),
                               json=self._body(messages, tools, True, False),
                               timeout=httpx.Timeout(max(1.0, deadline - time.monotonic()))) as resp:
                 if resp.status_code >= 400:
                     raise provider_http_error(resp.status_code)
+                if 'text/event-stream' not in (resp.headers.get('content-type') or 'text/event-stream'):
+                    # A 200 that isn't a stream is an error body (JSON or HTML).
+                    raise AIProviderError('AI provider did not stream.')
                 for line in resp.iter_lines():
+                    if cancel is not None and cancel.is_set():
+                        # ~4 chars per token: bill what was sent and received.
+                        raise AIStreamCancelled(usage=TokenUsage(
+                            input_tokens=sent_chars // 4, output_tokens=len(''.join(content)) // 4 + 1,
+                            total_tokens=sent_chars // 4 + len(''.join(content)) // 4 + 1))
                     if not line or not line.startswith('data:'):
                         continue
                     payload = line[5:].strip()
@@ -174,8 +194,9 @@ class LLMClient:
         if finish in _BLOCKED:
             raise AIBlocked(usage=usage)
         tool_calls = [
-            _tool_call({'id': c['id'], 'function': {'name': c['name'], 'arguments': c['arguments']}})
-            for _i, c in sorted(calls.items())
+            # Some providers omit ids; the tool reply must still reference one.
+            _tool_call({'id': c['id'] or f'call_{i}', 'function': {'name': c['name'], 'arguments': c['arguments']}})
+            for i, c in sorted(calls.items())
         ]
         yield {'type': 'end', 'completion': Completion(''.join(content).strip(), tool_calls, finish, usage)}
 
@@ -188,7 +209,9 @@ def _tool_call(raw: dict[str, Any]) -> ToolCall:
             arguments = json.loads(arguments or '{}')
         except ValueError:
             arguments = {'_invalid_json': arguments}
-    return ToolCall(id=raw.get('id') or '', name=fn.get('name') or '', arguments=arguments or {})
+    if not isinstance(arguments, dict):
+        arguments = {'_invalid_json': str(arguments)[:200]}
+    return ToolCall(id=raw.get('id') or 'call_0', name=fn.get('name') or '', arguments=arguments)
 
 
 def _usage(data: Any) -> TokenUsage | None:
