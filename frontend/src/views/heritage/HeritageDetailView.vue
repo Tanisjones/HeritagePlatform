@@ -21,6 +21,8 @@ import ItemSummaries from '@/components/ai/ItemSummaries.vue';
 import AiBadge from '@/components/ai/AiBadge.vue';
 import { useI18n } from 'vue-i18n';
 import { trackHeritageItemViewed } from '@/composables/useLearningTracker';
+// V3 Fase 3: "Pregúntale al patrimonio" drawer.
+import AskHeritageLauncher from '@/components/ask/AskHeritageLauncher.vue';
 
 const { t, te, locale } = useI18n();
 // Shared LOM vocab translator (aliased to keep the template's translateLom calls).
@@ -329,6 +331,10 @@ onMounted(fetchHeritageItem);
                 {{ item.parish?.name || t('heritage.detail.unknownLocation') }}
                 <span v-if="item.address" class="mx-2 text-gray-300">•</span>
                 <span v-if="item.address">{{ item.address }}</span>
+             </div>
+             <!-- V3 Fase 3: ask the city's heritage (grounded on its published items). -->
+             <div v-if="item.status === 'published' && item.city?.slug" class="mt-4">
+                <AskHeritageLauncher :city-slug="item.city.slug" :city-name="item.city.name" />
              </div>
          </div>
       </div>

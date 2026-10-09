@@ -20,6 +20,8 @@ import BaseSpinner from '../components/common/BaseSpinner.vue'
 import { heritageService, routeService } from '../services/api'
 import { parsePoint } from '../utils/geo'
 import { useI18n } from 'vue-i18n'
+// V3 Fase 3: "Pregúntale al patrimonio" drawer.
+import AskHeritageLauncher from '@/components/ask/AskHeritageLauncher.vue'
 
 interface HeritageMarker {
   id: string
@@ -163,6 +165,7 @@ onMounted(() => {
             <AppButton size="lg" variant="ghost" class="!bg-white/10 !text-white !border-white/20 hover:!bg-white/20 !px-8 !py-4 !text-lg backdrop-blur-sm" @click="router.push(cityPath('/contribute'))">
               {{ t('home.cta.contribute') }}
             </AppButton>
+            <AskHeritageLauncher :city-slug="cityStore.activeCity?.slug ?? citySegment" :city-name="cityName" tone="dark" size="lg" />
           </div>
         </div>
       </div>

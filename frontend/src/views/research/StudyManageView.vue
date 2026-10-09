@@ -13,6 +13,9 @@ import CampaignsTab from '@/components/research/team/CampaignsTab.vue'
 import TeamTab from '@/components/research/team/TeamTab.vue'
 import LrsTab from '@/components/research/team/LrsTab.vue'
 import ExportTab from '@/components/research/team/ExportTab.vue'
+// V3 Fase 3: comparison arms + analysis panel.
+import ConditionsTab from '@/components/research/team/ConditionsTab.vue'
+import AnalysisTab from '@/components/research/team/AnalysisTab.vue'
 import type { Study } from '@/types/research'
 
 /** /investigar/estudios/:id — one study, in tabs (?tab=…, so links can target one). */
@@ -20,8 +23,11 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const TABS = ['summary', 'consent', 'instruments', 'campaigns', 'team', 'lrs', 'export'] as const
+const TABS = ['summary', 'consent', 'instruments', 'campaigns', 'conditions', 'analysis', 'team', 'lrs', 'export'] as const
 type Tab = (typeof TABS)[number]
+/** Fase 3 tabs keep their labels in the studyAnalysis namespace. */
+const tabLabel = (name: Tab) =>
+  name === 'conditions' || name === 'analysis' ? `studyAnalysis.tabs.${name}` : `research.team.tabs.${name}`
 
 const study = ref<Study | null>(null)
 const loading = ref(true)
@@ -108,7 +114,7 @@ watch(id, load)
             @click="select(name)"
             @keydown="onKey($event, index)"
           >
-            {{ t(`research.team.tabs.${name}`) }}
+            {{ t(tabLabel(name)) }}
           </button>
         </div>
       </div>
@@ -118,6 +124,8 @@ watch(id, load)
         <ConsentTab v-else-if="tab === 'consent'" :study="study" />
         <InstrumentsTab v-else-if="tab === 'instruments'" :study="study" />
         <CampaignsTab v-else-if="tab === 'campaigns'" :study="study" />
+        <ConditionsTab v-else-if="tab === 'conditions'" :study="study" />
+        <AnalysisTab v-else-if="tab === 'analysis'" :study="study" />
         <TeamTab v-else-if="tab === 'team'" :study="study" />
         <LrsTab v-else-if="tab === 'lrs'" :study="study" />
         <ExportTab v-else-if="tab === 'export'" :study="study" />

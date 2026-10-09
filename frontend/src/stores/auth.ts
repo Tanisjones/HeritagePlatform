@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { authService } from '@/services/api';
 import { clearAllCaches, clearApiCache } from '@/utils/swCache';
 import { clearDesignerConversations } from '@/utils/designerStorage';
+import { clearAskConversations } from '@/utils/askStorage';
 
 /**
  * Auth Store
@@ -87,6 +88,7 @@ export const useAuthStore = defineStore('auth', () => {
         // Whoever signs in keeps their own AI-designer conversation (an expiry
         // followed by a re-login), never someone else's.
         clearDesignerConversations(userKeyOf(newUser));
+        clearAskConversations(userKeyOf(newUser));
         signOutReason.value = null;
         token.value = newToken;
         user.value = newUser;
@@ -112,6 +114,7 @@ export const useAuthStore = defineStore('auth', () => {
     function logout() {
         signOutReason.value = 'logout';
         clearDesignerConversations();
+        clearAskConversations();
         resetSession();
         void clearAllCaches();
     }
@@ -130,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
         // Keep only the expiring user's designer conversation: it comes back
         // when they sign in again.
         clearDesignerConversations(userKeyOf(user.value));
+        clearAskConversations(userKeyOf(user.value));
         resetSession();
         void clearApiCache();
     }
