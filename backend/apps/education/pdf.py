@@ -46,6 +46,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+from reportlab.platypus.doctemplate import LayoutError
 
 from .exports.common import (
     AI_LABEL,
@@ -55,10 +56,20 @@ from .exports.common import (
     ordered_activities,
     plan_attribution,
     plan_questions,
+    published_item,
+    published_route,
+    xml_safe,
 )
 from .sanitize import sanitize_html
 
 AUDIENCES = ('teacher', 'participant')
+# A table row can't split across pages: text inside a cell is capped so one
+# row always fits on a page (longer text is cut with "…").
+MAX_CELL_CHARS = 1500
+
+
+class PDFLayoutTooComplex(ValueError):
+    """The plan's content can't be laid out on A4 pages (reportlab LayoutError)."""
 
 _TAG_RE = re.compile(r'<[^>]+>')
 _BLOCK_END_RE = re.compile(r'<\s*(br\s*/?|/p|/li|/h[1-6]|/div|/tr|/blockquote)\s*>', re.I)
@@ -86,7 +97,7 @@ def _esc(value) -> str:
     """Plain text → reportlab markup (escaped, whitespace collapsed)."""
     if value is None:
         return ''
-    return _xml_escape(_WS_RE.sub(' ', str(value)).strip()).replace('\n', '<br/>')
+    return _xml_escape(_WS_RE.sub(' ', xml_safe(str(value))).strip()).replace('\n', '<br/>')
 
 
 def _html_paragraphs(value) -> list[str]:
@@ -95,7 +106,7 @@ def _html_paragraphs(value) -> list[str]:
         return []
     if not isinstance(value, str):
         value = str(value)
-    clean = sanitize_html(value) or ''
+    clean = xml_safe(sanitize_html(value) or '')
     clean = re.sub(r'<li[^>]*>', '• ', clean, flags=re.I)
     flat = _TAG_RE.sub(' ', _BLOCK_END_RE.sub('\n', clean))
     out = []
@@ -119,6 +130,11 @@ def _checklist_items(instructions) -> list[str]:
 def _truncate(text, limit=600) -> str:
     text = _WS_RE.sub(' ', str(text or '')).strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + '…'
+
+
+def _cell(text) -> str:
+    """Escaped markup for text shown inside a table cell (capped, see MAX_CELL_CHARS)."""
+    return _esc(_truncate(text, MAX_CELL_CHARS))
 
 
 def _styles():
@@ -176,11 +192,11 @@ def _checkboxes(texts, s, *, inline=False):
     if inline:
         row, widths = [], []
         for text in texts:
-            row += [_Box(), Paragraph(_esc(text), s['body'])]
+            row += [_Box(), Paragraph(_cell(text), s['body'])]
             widths += [6 * mm, 35 * mm]
         table = Table([row], colWidths=widths, hAlign='LEFT')
     else:
-        table = Table([[_Box(), Paragraph(_esc(t), s['body'])] for t in texts],
+        table = Table([[_Box(), Paragraph(_cell(t), s['body'])] for t in texts],
                       colWidths=[8 * mm, 158 * mm], hAlign='LEFT')
     table.setStyle(style)
     return table
@@ -200,15 +216,16 @@ def _activity_header(i, a, s):
 
 def _bound_content(a, s, *, limit=600):
     out = []
-    item = a.heritage_item
+    # Only still-published content is printed (a draft item bound earlier stays out).
+    item, route = published_item(a), published_route(a)
     if item is not None:
         out.append(Paragraph(f'<b>Patrimonio:</b> {_esc(item.title)}', s['body']))
         if item.description:
             out.append(Paragraph(_esc(_truncate(item.description, limit)), s['body']))
-    elif a.route_id:
-        out.append(Paragraph(f'<b>Ruta:</b> {_esc(a.route.title)}', s['body']))
-        if a.route.description:
-            out.append(Paragraph(_esc(_truncate(a.route.description, limit)), s['body']))
+    elif route is not None:
+        out.append(Paragraph(f'<b>Ruta:</b> {_esc(route.title)}', s['body']))
+        if route.description:
+            out.append(Paragraph(_esc(_truncate(route.description, limit)), s['body']))
     elif a.educational_resource_id:
         out.append(Paragraph(f'<b>Recurso:</b> {_esc(a.educational_resource.title)}', s['body']))
     if a.visualization_id:
@@ -259,7 +276,7 @@ def _teacher_story(plan, activities, groups, attribution, s):
         rows, running = [['#', 'Actividad', 'Tipo', 'Min', 'Acumulado']], 0
         for i, a in enumerate(activities, start=1):
             running += a.duration_minutes or 0
-            rows.append([str(i), Paragraph(_esc(a.title), s['body']),
+            rows.append([str(i), Paragraph(_cell(a.title), s['body']),
                          _KIND_LABELS.get(a.kind, a.kind), str(a.duration_minutes or '—'),
                          f'{running} min' if a.duration_minutes else '—'])
         story.append(_table(rows, [10 * mm, 80 * mm, 32 * mm, 15 * mm, 23 * mm]))
@@ -323,8 +340,8 @@ def _teacher_story(plan, activities, groups, attribution, s):
                     f"{lv.get('level', '')} ({lv.get('points', '')})"
                     for lv in (c.levels or []) if isinstance(lv, dict)
                 )
-                data.append([Paragraph(_esc(c.label), s['body']), str(c.max_points),
-                             Paragraph(_esc(levels or '—'), s['body'])])
+                data.append([Paragraph(_cell(c.label), s['body']), str(c.max_points),
+                             Paragraph(_cell(levels or '—'), s['body'])])
             story.append(_table(data, [55 * mm, 20 * mm, 85 * mm]))
 
     story.append(PageBreak())
@@ -375,7 +392,7 @@ def _participant_story(plan, activities, groups, attribution, s):
         if a.kind == 'field_task':
             story.append(Paragraph('Lista de comprobación', s['h3']))
             items = checklist or list(_DEFAULT_CHECKLIST)
-            if a.heritage_item is not None:
+            if published_item(a) is not None:
                 items.insert(0, f'Llega a: {a.heritage_item.title}')
             if (a.materials or '').strip():
                 items.append(f'Lleva: {a.materials}')
@@ -416,7 +433,13 @@ def build_lesson_plan_pdf(plan, audience='teacher', *, platform_base_url='') -> 
         title=plan.title, author='Heritage Platform',
         subject='Guía docente' if audience == 'teacher' else 'Hoja del participante',
     )
-    doc.build(story)
+    try:
+        doc.build(story)
+    except LayoutError as exc:
+        raise PDFLayoutTooComplex(
+            'Parte del contenido no cabe en una página A4 (un texto o una tabla demasiado grandes). '
+            'Acorta ese texto e inténtalo de nuevo.'
+        ) from exc
     buf.seek(0)
     suffix = 'guia-docente' if audience == 'teacher' else 'hoja-participante'
     return buf, f'{file_slug(plan.title, "plan")}-{suffix}.pdf'

@@ -20,8 +20,8 @@ Moodle, so it is NOT backslash-escaped (only flattened to one line).
 
 from __future__ import annotations
 
-from .common import attribution_lines, file_slug, flat_questions, one_line, text_to_html
-from .moodle import _fraction, category_path, question_name
+from .common import attribution_lines, file_slug, flat_questions, one_line, text_to_html, xml_safe
+from .moodle import _fraction, category_path, multichoice_fractions, question_name
 
 _SPECIALS = '\\~=#{}:'
 
@@ -52,12 +52,8 @@ def build_question(index: int, q: dict) -> str:
         answers = [('=' if c['correct'] else '~') + _html(c['text']) for c in q['choices']]
         body = '{\n\t' + '\n\t'.join(answers) + (f'\n\t{general}' if general else '') + '\n}'
     elif qtype == 'multiple_choice':
-        n_correct = sum(1 for c in q['choices'] if c['correct'])
-        n_wrong = len(q['choices']) - n_correct
-        answers = []
-        for c in q['choices']:
-            weight = (100 / n_correct) if c['correct'] else (-100 / n_wrong)
-            answers.append(f'~%{_fraction(weight)}%{_html(c["text"])}')
+        answers = [f'~%{_fraction(weight)}%{_html(c["text"])}'
+                   for c, weight in zip(q['choices'], multichoice_fractions(q['choices']))]
         body = '{\n\t' + '\n\t'.join(answers) + (f'\n\t{general}' if general else '') + '\n}'
     elif qtype == 'true_false':
         body = '{' + ('TRUE' if q.get('truth') else 'FALSE') + general + '}'
@@ -77,4 +73,6 @@ def build_gift(plan, groups, attribution) -> tuple[str, str]:
             lines.append('// Asistido por IA')
         lines.append(build_question(index, question))
         lines.append('')
-    return '\n'.join(lines), f'{file_slug(plan.title)}-gift.txt'
+    # Control characters would survive the escaping and break the importer
+    # (Moodle stores the questions as XML): strip what XML 1.0 forbids.
+    return xml_safe('\n'.join(lines)), f'{file_slug(plan.title)}-gift.txt'

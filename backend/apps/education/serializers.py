@@ -9,8 +9,31 @@ from .models import (
     CurriculumStandard, Rubric, RubricCriterion,
 )
 from .sanitize import sanitize_html
+from .exports.common import author_display_name, xml_safe, xml_safe_data
 from apps.cities.serializers import CityRefSerializer
 from apps.users.permissions import can_author_education, is_city_curator
+
+# Plan size caps (V3 Fase 4 review): every export renders the whole plan in
+# one request, so its size is bounded on write.
+MAX_ACTIVITIES_PER_PLAN = 60
+MAX_QUESTIONS_PER_ACTIVITY = 50
+
+
+class XMLSafeInputMixin:
+    """Strip characters XML 1.0 forbids (C0 controls, U+FFFE/FFFF, lone
+    surrogates) from every incoming string — nested JSON (objectives,
+    choices, levels) included — before validation. Plans, activities and
+    questions end up in XML packages; a stray vertical tab must not make
+    them ill-formed."""
+
+    def to_internal_value(self, data):
+        if hasattr(data, 'getlist') and hasattr(data, 'setlist'):  # QueryDict (form/multipart)
+            data = data.copy()
+            for key in list(data.keys()):
+                data.setlist(key, [xml_safe_data(v) for v in data.getlist(key)])
+        else:
+            data = xml_safe_data(data)
+        return super().to_internal_value(data)
 
 
 def _model_has_field(model, field_name):
@@ -306,7 +329,7 @@ def can_edit_plan(user, plan):
     )
 
 
-class ActivityQuestionSerializer(serializers.ModelSerializer):
+class ActivityQuestionSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Editor shape, answer key included. Plan editors only."""
 
     id = serializers.UUIDField(required=False)
@@ -381,7 +404,7 @@ class ActivityQuestionPublicSerializer(serializers.ModelSerializer):
         return [{'id': c.get('id'), 'text': c.get('text')} for c in obj.choices or [] if isinstance(c, dict)]
 
 
-class LessonActivitySerializer(serializers.ModelSerializer):
+class LessonActivitySerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Nested read/write shape for a lesson activity. `id` is optional-writable
     so the parent can reconcile the list by identity (see _sync_ordered_children).
     Read-only labels for the bound content help the UI render without extra fetches.
@@ -409,6 +432,15 @@ class LessonActivitySerializer(serializers.ModelSerializer):
             'lom_general_title', 'campaign_title', 'visualization_title', 'quiz_question_count', 'questions',
         ]
 
+    def _can_edit(self, plan):
+        """can_edit_plan for the requesting user, memoised per plan in the
+        (shared, root) serializer context — it is asked twice per activity."""
+        cache = self.context.setdefault('_can_edit_plan', {}) if isinstance(self.context, dict) else {}
+        if plan.pk not in cache:
+            request = self.context.get('request')
+            cache[plan.pk] = can_edit_plan(getattr(request, 'user', None), plan)
+        return cache[plan.pk]
+
     def get_quiz_question_count(self, obj):
         # Own questions first; a bound bank quiz (legacy) otherwise.
         own = obj.questions.count()
@@ -421,16 +453,29 @@ class LessonActivitySerializer(serializers.ModelSerializer):
     def get_questions(self, obj):
         """The activity's own questions — with the answer key only for the
         plan's editors. Written through /lesson-activities/{id}/questions/."""
-        request = self.context.get('request')
-        user = getattr(request, 'user', None)
         questions = obj.questions.all()
-        if can_edit_plan(user, obj.lesson):
+        if self._can_edit(obj.lesson):
             return ActivityQuestionSerializer(questions, many=True).data
         return ActivityQuestionPublicSerializer(questions, many=True).data
 
     def validate_instructions(self, value):
         # Rendered as HTML in the lesson view — sanitize on write. See sanitize.py.
         return sanitize_html(value)
+
+    # Bound content a non-editor may not see any more (it went back to draft,
+    # was withdrawn…): shown as unbound, title included.
+    _GATED_BINDINGS = (('heritage_item', 'heritage_item_title'), ('route', 'route_title'))
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if self._can_edit(instance.lesson):
+            return data
+        for field, title in self._GATED_BINDINGS:
+            bound = getattr(instance, field, None) if getattr(instance, f'{field}_id', None) else None
+            if bound is not None and bound.status != 'published':
+                data[field] = None
+                data[title] = None
+        return data
 
 
 class CurriculumStandardSerializer(serializers.ModelSerializer):
@@ -441,7 +486,7 @@ class CurriculumStandardSerializer(serializers.ModelSerializer):
         fields = ['id', 'code', 'country', 'framework', 'subject', 'grade_level', 'description']
 
 
-class RubricCriterionSerializer(serializers.ModelSerializer):
+class RubricCriterionSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Nested rubric criterion; `id` optional-writable for identity reconciliation."""
 
     id = serializers.UUIDField(required=False)
@@ -451,7 +496,7 @@ class RubricCriterionSerializer(serializers.ModelSerializer):
         fields = ['id', 'order', 'label', 'max_points', 'levels']
 
 
-class RubricSerializer(serializers.ModelSerializer):
+class RubricSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """A rubric with its ordered criteria, scoped to a lesson plan (P.6)."""
 
     criteria = RubricCriterionSerializer(many=True, required=False)
@@ -511,14 +556,16 @@ class LessonPlanSerializer(serializers.ModelSerializer):
         read_only_fields = ['author', 'ai_assisted', 'created_at', 'updated_at']
 
     def get_author_name(self, obj):
+        """Public name only — full name, else profile display name, else a
+        generic label. NEVER the e-mail (plans are public)."""
         author = obj.author
         if not author:
             return None
-        full = (author.get_full_name() or "").strip()
-        return full or getattr(author, 'email', None)
+        return author_display_name(author) or 'Docente'
 
 
-class LessonPlanWriteSerializer(serializers.ModelSerializer):
+
+class LessonPlanWriteSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Write shape: create/update the plan AND reconcile its `activities` in a
     single PATCH, matching activities by id (preserving UUIDs on reorder)."""
 
@@ -564,6 +611,31 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
             _sync_ordered_children(instance.activities, activities)
         return instance
 
+    def _plan_city(self):
+        from apps.cities.request import get_request_city_or_default
+
+        if self.instance is not None:
+            return self.instance.city
+        return get_request_city_or_default(self.context.get('request'))
+
+    @staticmethod
+    def _check_bindable(bound, city, label):
+        """A unit may only bind PUBLISHED content of its own city: packages and
+        PDFs carry the bound text out of the platform, and the plan's readers
+        must be able to open it."""
+        if bound.status != 'published':
+            raise serializers.ValidationError(f'Only a published {label} can be used in a unit.')
+        if city is not None and bound.city_id != city.pk:
+            raise serializers.ValidationError(f"The {label} must belong to the plan's city.")
+
+    def validate_related_route(self, route):
+        if route is None:
+            return route
+        if self.instance is not None and self.instance.related_route_id == route.pk:
+            return route  # unchanged
+        self._check_bindable(route, self._plan_city(), 'route')
+        return route
+
     def validate_standards(self, standards):
         """A plan aligns to its own country's curricula (a Riobamba unit can't
         cite Spain's LOMLOE, nor the other way round)."""
@@ -583,8 +655,23 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
         from apps.research.permissions import has_study_role
 
         request = self.context.get('request')
-        city = self.instance.city if self.instance is not None else get_request_city_or_default(request)
+        city = self._plan_city()
+        if len(activities) > MAX_ACTIVITIES_PER_PLAN:
+            raise serializers.ValidationError(f'A unit holds up to {MAX_ACTIVITIES_PER_PLAN} activities.')
+        # Bindings already on this plan's activities (id → {field: pk}): an
+        # unchanged binding is kept even if that content has since been
+        # unpublished (exports skip it), so editing an old unit still works.
+        current = {}
+        if self.instance is not None:
+            for row in self.instance.activities.values('id', 'heritage_item_id', 'route_id'):
+                current[row['id']] = row
         for activity in activities:
+            existing = current.get(activity.get('id'), {})
+            for field, label in (('heritage_item', 'heritage item'), ('route', 'route')):
+                bound = activity.get(field)
+                if bound is None or existing.get(f'{field}_id') == bound.pk:
+                    continue
+                self._check_bindable(bound, city, label)
             visualization = activity.get('visualization')
             if visualization is not None and visualization.visibility != 'public':
                 # Learners must be able to load it (and packages embed it).

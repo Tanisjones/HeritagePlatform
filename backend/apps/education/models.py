@@ -912,6 +912,11 @@ class LessonPlan(models.Model):
     )
     # Provenance: drafted with the AI unit designer (V3 D5).
     ai_assisted = models.BooleanField(_('AI-assisted'), default=False)
+    # Stable identity of a plan created by ``seed_education`` (``<city>:<key>``);
+    # blank for every user-authored plan. The seeder only updates plans that
+    # carry their key AND belong to the seed author.
+    seed_key = models.CharField(_('seed key'), max_length=100, blank=True, default='', db_index=True,
+                                editable=False)
     status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
     visibility = models.CharField(
         _('visibility'), max_length=20, choices=VISIBILITY_CHOICES, default=VISIBILITY_PRIVATE

@@ -40,6 +40,7 @@ from .serializers import (
     ResourceTypeSerializer, ResourceCategorySerializer,
     LessonPlanSerializer, LessonPlanWriteSerializer,
     ActivityQuestionSerializer, ActivityQuestionPublicSerializer, can_edit_plan,
+    MAX_QUESTIONS_PER_ACTIVITY,
     CurriculumStandardSerializer, RubricSerializer,
 )
 from apps.cities.request import get_request_city, get_request_city_or_default
@@ -557,6 +558,7 @@ class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     filterset_fields = ['lom_general', 'question_type']
     ordering_fields = ['order', 'created_at', 'updated_at']
     ordering = ['order']
+    throttle_scope = None  # per action: 'export' on export-qti
 
     def get_serializer_class(self):
         # Only education authors (teacher/curator/staff) see the answer key —
@@ -571,7 +573,7 @@ class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
             return [IsEducationAuthor()]
         return super().get_permissions()
 
-    @action(detail=False, methods=['get'], url_path='export-qti')
+    @action(detail=False, methods=['get'], url_path='export-qti', throttle_scope='export')
     def export_qti(self, request):
         """Export a learning object's questions as an IMS QTI 2.1 package.
 
@@ -586,7 +588,16 @@ class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        lom = get_object_or_404(LOMGeneral, pk=lom_general_id)
+        try:
+            uuid.UUID(str(lom_general_id))
+        except ValueError:
+            return Response({'error': 'lom_general must be a valid id'}, status=status.HTTP_400_BAD_REQUEST)
+        # Same visibility as /lom/: a pending/draft item's bank (answer key
+        # included) is not exportable by someone who can't see the item.
+        lom = get_object_or_404(
+            visible_lom_queryset(request.user, LOMGeneral.objects.select_related('heritage_item__city')),
+            pk=lom_general_id,
+        )
         questions = list(lom.questions.all())
         if not questions:
             return Response(
@@ -769,6 +780,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
     search_fields = ['title', 'summary', 'subject']
     ordering_fields = ['updated_at', 'created_at', 'title']
     ordering = ['-updated_at']
+    throttle_scope = None  # per action: 'export' on every export_* action
 
     def get_serializer_class(self):
         if self.action in ('create', 'update', 'partial_update'):
@@ -855,14 +867,15 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
     @staticmethod
     def _equivalent_in_city(model, title, city):
         """Best-effort 'same content in another city': exact title match (case-
-        insensitive) within the target city, preferring published records when
-        the model has a status field. Returns None when nothing matches."""
+        insensitive) within the target city — only PUBLISHED records when the
+        model has a status field (a unit may not bind someone's draft, see
+        LessonPlanWriteSerializer.validate_activities). None when nothing matches."""
         qs = model.objects.filter(city=city, title__iexact=title)
         try:
             model._meta.get_field('status')
         except Exception:
             return qs.first()
-        return qs.filter(status='published').first() or qs.first()
+        return qs.filter(status='published').first()
 
     @action(detail=True, methods=['post'])
     def duplicate(self, request, pk=None):
@@ -989,8 +1002,18 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                     question.id = None
                     question.activity = activity
                     question.save()
-            # Standards are platform-level (country/framework) — always carried.
-            clone.standards.set(source.standards.all())
+            # Standards belong to a country's curriculum: a copy re-homed in
+            # another country keeps only those of its new country (the same
+            # rule LessonPlanWriteSerializer.validate_standards enforces).
+            standards = list(source.standards.all())
+            country = getattr(clone_city, 'country', None)
+            kept = [st for st in standards if not country or st.country == country]
+            for st in standards:
+                if st not in kept:
+                    dropped += 1
+                    details.append({'field': 'standard', 'source_title': f'{st.code} ({st.framework})',
+                                    'matched_title': None})
+            clone.standards.set(kept)
             for rubric in source.rubrics.prefetch_related('criteria'):
                 criteria = list(rubric.criteria.all())
                 rubric.pk = None
@@ -1082,7 +1105,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         """Retire a plan (any non-archived state → archived)."""
         return self._transition(request, to_status=LessonPlan.STATUS_ARCHIVED)
 
-    @action(detail=True, methods=['get'], url_path='export-scorm')
+    @action(detail=True, methods=['get'], url_path='export-scorm', throttle_scope='export')
     def export_scorm(self, request, pk=None):
         """The plan as a playable package on the shared hp-player runtime.
 
@@ -1165,7 +1188,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         )
         return _zip_file_response(zip_file, filename)
 
-    @action(detail=True, methods=['get'], url_path='export-pdf')
+    @action(detail=True, methods=['get'], url_path='export-pdf', throttle_scope='export')
     def export_pdf(self, request, pk=None):
         """The plan as a printable PDF (P.6; two documents since V3 Fase 4).
 
@@ -1176,7 +1199,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         plan, signed in or not (visibility is enforced by get_queryset).
         """
         from rest_framework.exceptions import NotAuthenticated
-        from .pdf import AUDIENCES, build_lesson_plan_pdf
+        from .pdf import AUDIENCES, PDFLayoutTooComplex, build_lesson_plan_pdf
 
         audience = request.query_params.get('audience', 'teacher')
         if audience not in AUDIENCES:
@@ -1187,7 +1210,10 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         plan = self.get_object()
         if audience == 'teacher':
             self._require_answer_key_access(plan)
-        pdf_buf, filename = build_lesson_plan_pdf(plan, audience, platform_base_url=self._base_url(request))
+        try:
+            pdf_buf, filename = build_lesson_plan_pdf(plan, audience, platform_base_url=self._base_url(request))
+        except PDFLayoutTooComplex as exc:
+            return Response({'error': str(exc), 'code': 'pdf_layout'}, status=status.HTTP_400_BAD_REQUEST)
         response = FileResponse(pdf_buf, content_type='application/pdf')
         response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
         return response
@@ -1220,7 +1246,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         response['X-Content-Type-Options'] = 'nosniff'
         return response
 
-    @action(detail=True, methods=['get'], url_path='export-moodle-xml')
+    @action(detail=True, methods=['get'], url_path='export-moodle-xml', throttle_scope='export')
     def export_moodle_xml(self, request, pk=None):
         """The plan's questions as a Moodle XML quiz (category ``$course$/<title>``)."""
         from .exports.moodle import build_moodle_xml
@@ -1231,7 +1257,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         content, filename = build_moodle_xml(plan, groups, attribution)
         return self._attachment(content, 'application/xml; charset=utf-8', filename)
 
-    @action(detail=True, methods=['get'], url_path='export-gift')
+    @action(detail=True, methods=['get'], url_path='export-gift', throttle_scope='export')
     def export_gift(self, request, pk=None):
         """The plan's questions in Moodle GIFT (plain text)."""
         from .exports.gift import build_gift
@@ -1242,7 +1268,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         text, filename = build_gift(plan, groups, attribution)
         return self._attachment(text.encode('utf-8'), 'text/plain; charset=utf-8', filename)
 
-    @action(detail=True, methods=['get'], url_path='export-qti3')
+    @action(detail=True, methods=['get'], url_path='export-qti3', throttle_scope='export')
     def export_qti3(self, request, pk=None):
         """The plan's quiz as an IMS QTI 3.0 package (items + test + manifest)."""
         from .exports.qti3 import build_qti3_zip
@@ -1255,7 +1281,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                                             attribution=attribution, lang=lang)
         return _zip_file_response(zip_file, filename)
 
-    @action(detail=True, methods=['get'], url_path='export-cc')
+    @action(detail=True, methods=['get'], url_path='export-cc', throttle_scope='export')
     def export_cc(self, request, pk=None):
         """The whole unit as an IMS Common Cartridge 1.3 (``.imscc``)."""
         from .exports import export_context
@@ -1302,7 +1328,8 @@ class LessonActivityViewSet(viewsets.GenericViewSet):
                                 else ActivityQuestionPublicSerializer)
             return Response(serializer_class(activity.questions.all(), many=True).data)
         self._require_editor(activity)
-        serializer = ActivityQuestionSerializer(data=request.data, many=True)
+        serializer = ActivityQuestionSerializer(data=request.data, many=True,
+                                                max_length=MAX_QUESTIONS_PER_ACTIVITY)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             keep = {str(q['id']) for q in serializer.validated_data if q.get('id')}
@@ -1333,7 +1360,11 @@ class LessonActivityViewSet(viewsets.GenericViewSet):
             return Response({'detail': 'This activity has no bound question bank.'},
                             status=status.HTTP_400_BAD_REQUEST)
         offset = activity.questions.count()
-        for position, source in enumerate(activity.lom_general.questions.all()):
+        bank = list(activity.lom_general.questions.all())
+        if offset + len(bank) > MAX_QUESTIONS_PER_ACTIVITY:
+            return Response({'detail': f'An activity holds up to {MAX_QUESTIONS_PER_ACTIVITY} questions.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        for position, source in enumerate(bank):
             ActivityQuestion.objects.create(
                 activity=activity, order=offset + position, question_type=source.question_type,
                 prompt=source.prompt, choices=source.choices, correct_response=source.correct_response,

@@ -208,7 +208,7 @@ ITEMS = [
         },
         {
             "title": "Iglesia de Balbanera",
-            "description": "Reconocida como la primera iglesia católica de Ecuador, inaugurada el 15 de agosto de 1534 junto a la laguna de Colta. Tras el terremoto de 1977 el templo fue reconstruido en gran parte; solo la fachada de piedra, con detalles de talla indígena, conserva elementos originales del siglo XVI.",
+            "description": "Reconocida como la primera iglesia católica de Ecuador, inaugurada el 15 de agosto de 1534 junto a la laguna de Colta. Tras el terremoto de 1797 el templo fue reconstruido en gran parte; solo la fachada de piedra, con detalles de talla indígena, conserva elementos originales del siglo XVI.",
             "location": Point(-78.7626, -1.7235),
             "address": "Colta, Panamericana Sur",
             "parish": "Cacha", # Approximation

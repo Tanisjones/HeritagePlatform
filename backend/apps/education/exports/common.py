@@ -30,11 +30,61 @@ AI_LABEL = 'Asistido por IA'
 TRUE_VALUES = ('true', '1', 'yes', 'si', 'sí', 'verdadero', 'v', 't')
 QUESTION_TYPES = ('single_choice', 'multiple_choice', 'true_false', 'short_answer')
 
-_NCNAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_.-]*$')
+_NCNAME_RE = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*')  # used with fullmatch (``$`` would accept a trailing \n)
 _WS_RE = re.compile(r'\s+')
+# Characters XML 1.0 forbids (C0 controls except \t \n \r, lone surrogates,
+# U+FFFE/U+FFFF). ElementTree writes them out verbatim, producing a document
+# no parser (nor LMS) will read.
+_XML_ILLEGAL_RE = re.compile('[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
 
 # ---- text helpers -----------------------------------------------------------
+
+def xml_safe(value):
+    """``value`` with every character illegal in XML 1.0 removed. Non-strings
+    pass through unchanged. Every export builder runs its text through it (via
+    ``scorm._pretty_xml`` for the XML documents), and the plan / activity /
+    question serializers strip the same characters on write."""
+    if not isinstance(value, str):
+        return value
+    return _XML_ILLEGAL_RE.sub('', value)
+
+
+def xml_safe_data(value):
+    """:func:`xml_safe` applied recursively to a JSON-like structure."""
+    if isinstance(value, str):
+        return xml_safe(value)
+    if isinstance(value, list):
+        return [xml_safe_data(v) for v in value]
+    if isinstance(value, dict):
+        return {k: xml_safe_data(v) for k, v in value.items()}
+    return value
+
+
+# ---- bound content ----------------------------------------------------------
+
+def published_item(activity):
+    """The activity's heritage item, or None when it is (no longer) published:
+    a package or PDF leaves the platform, so a draft / withdrawn item must not
+    travel with it."""
+    item = getattr(activity, 'heritage_item', None) if getattr(activity, 'heritage_item_id', None) else None
+    return item if item is not None and item.status == 'published' else None
+
+
+def published_route(activity):
+    """The activity's route, or None when it is (no longer) published."""
+    route = getattr(activity, 'route', None) if getattr(activity, 'route_id', None) else None
+    return route if route is not None and route.status == 'published' else None
+
+
+def published_bank(activity):
+    """The legacy bound LOM question bank, only while its heritage item is published."""
+    lom = getattr(activity, 'lom_general', None) if getattr(activity, 'lom_general_id', None) else None
+    if lom is None:
+        return None
+    item = getattr(lom, 'heritage_item', None)
+    return lom if item is not None and item.status == 'published' else None
+
 
 def text_to_html(value) -> str:
     """Plain text → safe HTML fragment (escaped; line breaks kept)."""
@@ -62,7 +112,7 @@ def file_slug(title, fallback='unidad') -> str:
 def safe_identifier(raw, fallback: str, taken: set) -> str:
     """A QTI/XML-safe identifier (NCName) for a choice id, unique in ``taken``."""
     candidate = str(raw or '')
-    if not _NCNAME_RE.match(candidate) or candidate in taken:
+    if not _NCNAME_RE.fullmatch(candidate) or candidate in taken:
         candidate = fallback
         n = 1
         while candidate in taken:
@@ -132,8 +182,10 @@ def normalise_question(question, *, activity_title='', activity_id='') -> dict:
 
 def _activity_questions(activity):
     questions = list(activity.questions.all())
-    if not questions and activity.lom_general_id:
-        questions = list(activity.lom_general.questions.all())  # legacy bank binding
+    if not questions:
+        bank = published_bank(activity)  # legacy bank binding
+        if bank is not None:
+            questions = list(bank.questions.all())
     return questions
 
 
@@ -141,7 +193,7 @@ def ordered_activities(plan):
     return list(
         plan.activities.order_by('order').select_related(
             'heritage_item__main_image', 'heritage_item__city', 'route', 'educational_resource',
-            'lom_general', 'campaign', 'visualization',
+            'lom_general__heritage_item', 'campaign', 'visualization',
         ).prefetch_related('questions', 'lom_general__questions')
     )
 
@@ -184,11 +236,11 @@ def author_display_name(user) -> str:
     """Public name of an author — never their e-mail (packages leave the platform)."""
     if user is None:
         return ''
-    full = (user.get_full_name() or '').strip()
+    full = one_line(xml_safe(user.get_full_name() or ''))
     if full:
         return full
     profile = getattr(user, 'profile', None)
-    return (getattr(profile, 'display_name', '') or '').strip()
+    return one_line(xml_safe(getattr(profile, 'display_name', '') or ''))
 
 
 def plan_attribution(plan, *, platform_base_url='', activities=None, groups=None) -> dict:
@@ -201,7 +253,8 @@ def plan_attribution(plan, *, platform_base_url='', activities=None, groups=None
 
     sources, seen = [], set()
     for activity in activities:
-        item = activity.heritage_item
+        item = published_item(activity)
+        route = published_route(activity)
         if item is not None and ('item', item.pk) not in seen:
             seen.add(('item', item.pk))
             image = item.main_image
@@ -213,10 +266,10 @@ def plan_attribution(plan, *, platform_base_url='', activities=None, groups=None
                 'image_rights': rights_statement(getattr(image, 'license', '') or '',
                                                  getattr(image, 'attribution', '') or '') if image else '',
             })
-        if activity.route_id and ('route', activity.route_id) not in seen:
-            seen.add(('route', activity.route_id))
-            sources.append({'kind': 'route', 'title': activity.route.title, 'city': getattr(city, 'name', ''),
-                            'url': f'{base}/{city.slug}/routes/{activity.route_id}' if base else '',
+        if route is not None and ('route', route.pk) not in seen:
+            seen.add(('route', route.pk))
+            sources.append({'kind': 'route', 'title': route.title, 'city': getattr(city, 'name', ''),
+                            'url': f'{base}/{city.slug}/routes/{route.pk}' if base else '',
                             'image_rights': ''})
         if activity.educational_resource_id and ('resource', activity.educational_resource_id) not in seen:
             seen.add(('resource', activity.educational_resource_id))

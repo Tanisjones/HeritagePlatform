@@ -65,6 +65,8 @@ def story_text(flowables) -> str:
 
 class ExportFixture(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # export throttle counters (anonymous = one IP) must not leak between tests
         self.city = make_city()
         self._media_root = tempfile.mkdtemp(prefix='hp-test-exports-')
         self.addCleanup(lambda: shutil.rmtree(self._media_root, ignore_errors=True))

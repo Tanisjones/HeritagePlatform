@@ -32,14 +32,15 @@ match on the expected answer); a short answer with NO expected answer becomes
 from __future__ import annotations
 
 import html
-import io
+import shutil
+import tempfile
 import zipfile
 from xml.etree import ElementTree as ET
 
 from ..player import _lom_for_plan, unit_data
 from ..sanitize import sanitize_html
 from ..scorm import _pretty_xml, build_ieee_lom_xml
-from .common import attribution_html, file_slug, one_line, plain_title, text_to_html
+from .common import attribution_html, file_slug, one_line, plain_title, text_to_html, xml_safe
 
 CC_NS = 'http://www.imsglobal.org/xsd/imsccv1p3/imscp_v1p1'
 CC_LOM_MANIFEST_NS = 'http://ltsc.ieee.org/xsd/imsccv1p3/LOM/manifest'
@@ -73,7 +74,7 @@ _PAGE_CSS = (
 
 def _page(title, body, lang='es') -> str:
     e = html.escape
-    return (
+    return xml_safe(
         f'<!DOCTYPE html>\n<html lang="{e(lang)}">\n<head>\n<meta charset="utf-8">\n'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'<title>{e(title)}</title>\n<style>{_PAGE_CSS}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n'
@@ -236,7 +237,7 @@ def _cc_lom(lom_xml: str) -> ET.Element:
     """Reuse the platform's IEEE LOM builder, re-homed into the CC manifest
     LOM namespace (the platform extension block is not part of the CC
     profile and is dropped)."""
-    source = ET.fromstring(lom_xml.encode('utf-8'))
+    source = ET.fromstring(xml_safe(lom_xml).encode('utf-8'))
 
     def convert(node):
         if not node.tag.startswith(f'{{{_LOM_NS}}}'):
@@ -291,6 +292,14 @@ def build_manifest_xml(package_id, title, *, lom_xml, org_items, resources) -> s
     return _pretty_xml(manifest)
 
 
+def vcard_text(value) -> str:
+    """A vCard 3.0 text value (RFC 2426 §4): one line (CR/LF dropped — a
+    newline would let a name inject vCard properties), with ``\\``, ``,`` and
+    ``;`` backslash-escaped."""
+    text = ' '.join(str(value or '').replace('\r', ' ').replace('\n', ' ').split())
+    return text.replace('\\', '\\\\').replace(',', '\\,').replace(';', '\\;')
+
+
 def _lom_data(plan, data, attribution):
     lom = _lom_for_plan(plan, data)
     lom['id'] = attribution.get('plan_url') or f'urn:heritage-platform:lesson-plan:{plan.pk}'
@@ -298,79 +307,92 @@ def _lom_data(plan, data, attribution):
                      'description': attribution['ai_statement']}
     if attribution['authors']:
         lom['lifecycle'] = {'contributors': [
-            {'role': 'author', 'entity': f'BEGIN:VCARD\nVERSION:3.0\nFN:{name}\nEND:VCARD'}
+            {'role': 'author', 'entity': f'BEGIN:VCARD\nVERSION:3.0\nFN:{vcard_text(name)}\nEND:VCARD'}
             for name in attribution['authors']
         ]}
     return lom
 
 
+def _copy_media(zf, href, media_file) -> bool:
+    """Stream one bundled image into the zip (chunked: images are never all
+    held in memory). False when the file can't be read — a missing file must
+    not break the export."""
+    try:
+        media_file.file.open('rb')
+    except (FileNotFoundError, OSError, ValueError):
+        return False
+    try:
+        with zf.open(href, 'w') as dst:
+            shutil.copyfileobj(media_file.file, dst, 1024 * 1024)
+        return True
+    except (OSError, ValueError):
+        return False
+    finally:
+        try:
+            media_file.file.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def build_common_cartridge(plan, groups, attribution, *, platform_base_url=''):
-    """Return (BytesIO .imscc, filename)."""
+    """Return (file object positioned at 0 — spooled to disk when large, .imscc filename)."""
     data, media = unit_data(plan, platform_base_url=platform_base_url)
     lang = data['language']
     questions_by_activity = {g['activity_id']: g['questions'] for g in groups}
-    files: dict[str, bytes] = {}
-
-    # Media first: only images that could actually be read are referenced.
-    media_hrefs = {}
-    for path, media_file in media.items():
-        try:
-            with media_file.file.open('rb') as fh:
-                content = fh.read()
-        except (FileNotFoundError, OSError, ValueError):
-            continue  # a missing file must not break the export
-        href = f'web_resources/{path}'
-        files[href] = content
-        media_hrefs[path] = href
-
-    e = html.escape
-    footer = (f'{e(attribution["license_label"])} · {e(attribution["authors_text"])} · {e(attribution["city"])}'
-              + (f' · <strong>{e("Asistido por IA")}</strong>' if attribution['ai_used'] else '')
-              + ' · <a href="creditos.html">Créditos</a>')
-
-    resources, org_items = [], []
-    for n, activity in enumerate(data['activities'], start=1):
-        content = activity.get('content') or {}
-        image = media_hrefs.get(content.get('image')) if content else None
-        questions = questions_by_activity.get(activity['id'], [])
-        page_href = f'web_resources/actividad-{n:02d}.html'
-        files[page_href] = activity_page(
-            n, activity, image_href=image[len('web_resources/'):] if image else None,
-            n_questions=len(questions), footer=footer, lang=lang,
-        ).encode('utf-8')
-        res_id = f'RES-ACT-{n:02d}'
-        resources.append({'id': res_id, 'type': 'webcontent', 'href': page_href, 'files': [page_href],
-                          'deps': ['RES-MEDIA'] if image else []})
-        org_items.append((f'ITEM-ACT-{n:02d}', f'{n}. {activity["title"]}', res_id))
-        if questions:
-            quiz_href = f'assessments/quiz-{n:02d}/assessment.xml'
-            files[quiz_href] = build_cc_assessment_xml(
-                f'QUIZ_{n:02d}', f'Cuestionario · {activity["title"]}', questions).encode('utf-8')
-            quiz_id = f'RES-QUIZ-{n:02d}'
-            resources.append({'id': quiz_id, 'type': ASSESSMENT_TYPE, 'href': None, 'files': [quiz_href]})
-            org_items.append((f'ITEM-QUIZ-{n:02d}', f'Cuestionario · {activity["title"]}', quiz_id))
-
-    lom_xml = build_ieee_lom_xml(_lom_data(plan, data, attribution))
-    files['web_resources/metadata/lom.xml'] = lom_xml.encode('utf-8')
-    credits_body = f'<h1>Créditos</h1>\n{attribution_html(attribution)}\n<p><a href="metadata/lom.xml">Metadatos LOM</a></p>'
-    files['web_resources/creditos.html'] = _page(f'Créditos · {plan.title}', credits_body, lang).encode('utf-8')
-    resources.append({'id': 'RES-CREDITS', 'type': 'webcontent', 'href': 'web_resources/creditos.html',
-                      'files': ['web_resources/creditos.html', 'web_resources/metadata/lom.xml']})
-    org_items.append(('ITEM-CREDITS', 'Créditos y licencia', 'RES-CREDITS'))
-    if media_hrefs:
-        resources.append({'id': 'RES-MEDIA', 'type': 'webcontent', 'href': None,
-                          'files': sorted(set(media_hrefs.values()))})
-
-    package_id = f'HP-CC-{str(plan.pk)[:8].upper()}'
-    manifest = build_manifest_xml(package_id, plan.title, lom_xml=lom_xml, org_items=org_items, resources=resources)
-
-    out = io.BytesIO()
+    out = tempfile.SpooledTemporaryFile(max_size=50 * 1024 * 1024, mode='w+b')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr('imsmanifest.xml', manifest)
-        for name, content in files.items():
-            zf.writestr(name, content)
+        # Media first, streamed: only images that could actually be read are referenced.
+        media_hrefs = {}
+        for path, media_file in media.items():
+            href = f'web_resources/{path}'
+            if _copy_media(zf, href, media_file):
+                media_hrefs[path] = href
+
+        e = html.escape
+        footer = (f'{e(attribution["license_label"])} · {e(attribution["authors_text"])} · {e(attribution["city"])}'
+                  + (f' · <strong>{e("Asistido por IA")}</strong>' if attribution['ai_used'] else '')
+                  + ' · <a href="creditos.html">Créditos</a>')
+
+        resources, org_items = [], []
+        for n, activity in enumerate(data['activities'], start=1):
+            content = activity.get('content') or {}
+            image = media_hrefs.get(content.get('image')) if content else None
+            questions = questions_by_activity.get(activity['id'], [])
+            page_href = f'web_resources/actividad-{n:02d}.html'
+            zf.writestr(page_href, activity_page(
+                n, activity, image_href=image[len('web_resources/'):] if image else None,
+                n_questions=len(questions), footer=footer, lang=lang,
+            ).encode('utf-8'))
+            res_id = f'RES-ACT-{n:02d}'
+            resources.append({'id': res_id, 'type': 'webcontent', 'href': page_href, 'files': [page_href],
+                              'deps': ['RES-MEDIA'] if image else []})
+            org_items.append((f'ITEM-ACT-{n:02d}', f'{n}. {activity["title"]}', res_id))
+            if questions:
+                quiz_href = f'assessments/quiz-{n:02d}/assessment.xml'
+                zf.writestr(quiz_href, build_cc_assessment_xml(
+                    f'QUIZ_{n:02d}', f'Cuestionario · {activity["title"]}', questions).encode('utf-8'))
+                quiz_id = f'RES-QUIZ-{n:02d}'
+                resources.append({'id': quiz_id, 'type': ASSESSMENT_TYPE, 'href': None, 'files': [quiz_href]})
+                org_items.append((f'ITEM-QUIZ-{n:02d}', f'Cuestionario · {activity["title"]}', quiz_id))
+
+        lom_xml = build_ieee_lom_xml(_lom_data(plan, data, attribution))
+        zf.writestr('web_resources/metadata/lom.xml', lom_xml.encode('utf-8'))
+        credits_body = (f'<h1>Créditos</h1>\n{attribution_html(attribution)}\n'
+                        '<p><a href="metadata/lom.xml">Metadatos LOM</a></p>')
+        zf.writestr('web_resources/creditos.html',
+                    _page(f'Créditos · {plan.title}', credits_body, lang).encode('utf-8'))
+        resources.append({'id': 'RES-CREDITS', 'type': 'webcontent', 'href': 'web_resources/creditos.html',
+                          'files': ['web_resources/creditos.html', 'web_resources/metadata/lom.xml']})
+        org_items.append(('ITEM-CREDITS', 'Créditos y licencia', 'RES-CREDITS'))
+        if media_hrefs:
+            resources.append({'id': 'RES-MEDIA', 'type': 'webcontent', 'href': None,
+                              'files': sorted(set(media_hrefs.values()))})
+
+        package_id = f'HP-CC-{str(plan.pk)[:8].upper()}'
+        zf.writestr('imsmanifest.xml', build_manifest_xml(
+            package_id, plan.title, lom_xml=lom_xml, org_items=org_items, resources=resources))
     out.seek(0)
     return out, f'{file_slug(plan.title)}-cc13.imscc'
 
 
-__all__ = ['build_common_cartridge', 'build_cc_assessment_xml', 'activity_page']
+__all__ = ['build_common_cartridge', 'build_cc_assessment_xml', 'activity_page', 'vcard_text']

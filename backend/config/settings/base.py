@@ -195,6 +195,9 @@ REST_FRAMEWORK = {
         'account_delete': env('THROTTLE_ACCOUNT_DELETE', default='5/hour'),
         # Public "ask the heritage" chat: per user (or IP when anonymous).
         'ask_heritage': env('THROTTLE_ASK_HERITAGE', default='10/min'),
+        # Lesson-plan / question-bank exports (SCORM, CC, Moodle, GIFT, QTI, PDF):
+        # each one builds a whole package in the request — per user (or IP).
+        'export': env('THROTTLE_EXPORT', default='20/min'),
     },
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',

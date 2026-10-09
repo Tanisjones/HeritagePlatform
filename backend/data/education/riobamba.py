@@ -169,6 +169,7 @@ LESSON_PLANS = [
     # ── 1 · Centro histórico ────────────────────────────────────────────────
     {
         "title": "Nuestro centro histórico: leer la ciudad de Riobamba",
+        "key": "riobamba:centro-historico",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Un grupo de estudiantes universitarios o docentes en formación recorre "
             "el centro histórico de Riobamba, relaciona sus edificios con la "
@@ -381,6 +382,7 @@ LESSON_PLANS = [
     # ── 2 · Gastronomía y tradición oral ────────────────────────────────────
     {
         "title": "Sabores y leyendas: patrimonio inmaterial de Riobamba",
+        "key": "riobamba:sabores-y-leyendas",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Un grupo de personas adultas recorre la Ruta Gastronómica de Riobamba, "
             "documenta con una breve entrevista el saber de quienes cocinan y lee la "
@@ -579,6 +581,7 @@ LESSON_PLANS = [
     # ── 3 · Patrimonio religioso, terremotos y mestizaje ────────────────────
     {
         "title": "Fe, piedra y mestizaje: el patrimonio religioso de Riobamba y Colta",
+        "key": "riobamba:patrimonio-religioso",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Estudiantes universitarios comparan la Catedral de Riobamba y la Iglesia "
             "de Balbanera —dos templos marcados por terremotos— y el arte del Museo de "
@@ -623,7 +626,7 @@ LESSON_PLANS = [
                 "heritage_item_title": "Catedral de Riobamba",
             },
             {
-                "title": "Dos templos, dos terremotos",
+                "title": "Dos templos, un mismo terremoto",
                 "activity_type": "explore",
                 "kind": "content",
                 "duration_minutes": 30,
@@ -634,7 +637,7 @@ LESSON_PLANS = [
                     "<table><thead><tr><th></th><th>Iglesia de Balbanera</th><th>Catedral de Riobamba</th></tr></thead>"
                     "<tbody>"
                     "<tr><td>Ubicación</td><td>Junto a la laguna de Colta</td><td>Preside el Parque Maldonado</td></tr>"
-                    "<tr><td>Terremoto</td><td>1977</td><td>1797</td></tr>"
+                    "<tr><td>Terremoto</td><td>1797</td><td>1797</td></tr>"
                     "<tr><td>Qué se conserva</td><td>Solo la fachada de piedra conserva elementos originales del siglo XVI</td><td>La fachada barroca, rescatada piedra a piedra y reconstruida entre 1810 y 1835</td></tr>"
                     "<tr><td>Decoración</td><td>Detalles de talla indígena</td><td>Elementos decorativos indígenas y españoles</td></tr>"
                     "</tbody></table>"
@@ -716,7 +719,7 @@ LESSON_PLANS = [
                     # Iglesia de Balbanera
                     {
                         "question_type": "true_false",
-                        "prompt": "Tras el terremoto de 1977, la Iglesia de Balbanera conservó intacto todo su templo del siglo XVI.",
+                        "prompt": "Tras el terremoto de 1797, la Iglesia de Balbanera conservó intacto todo su templo del siglo XVI.",
                         "correct_response": "false",
                         "feedback": "Según la ficha de la Iglesia de Balbanera, el templo fue reconstruido en gran parte y solo su fachada de piedra conserva elementos originales del siglo XVI.",
                         "points": 1,
@@ -739,7 +742,7 @@ LESSON_PLANS = [
                             {"id": "c", "text": "Ambas funcionan hoy como museos.", "correct": False},
                             {"id": "d", "text": "Ambas presiden el Parque Maldonado.", "correct": False},
                         ],
-                        "feedback": "La fachada de la Catedral se rescató de las ruinas de 1797 y la de Balbanera es la única parte con elementos originales tras el terremoto de 1977, según sus fichas.",
+                        "feedback": "La fachada de la Catedral se rescató de las ruinas de 1797 y la de Balbanera es la única parte con elementos originales tras ese mismo terremoto, según sus fichas.",
                         "points": 1,
                     },
                     # Museo de las Conceptas
@@ -789,6 +792,7 @@ LESSON_PLANS = [
     # ── 4 · Fiesta, danza y oralidad ────────────────────────────────────────
     {
         "title": "Fiesta, danza y copla: el Pase del Niño y el Carnaval en Riobamba",
+        "key": "riobamba:pase-del-nino-y-carnaval",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Docentes en formación analizan el Pase del Niño, la Danza de los "
             "Curiquingues y las coplas del Carnaval como patrimonio vivo, hacen un "
@@ -990,6 +994,7 @@ LESSON_PLANS = [
     # ── 5 · Modernización y cambios de uso ──────────────────────────────────
     {
         "title": "Cambios de uso: la estación, el teatro y la plaza en la Riobamba moderna",
+        "key": "riobamba:cambios-de-uso",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Un grupo de personas adultas estudia cómo la Estación del Ferrocarril, el "
             "Teatro León y el Parque Maldonado han cambiado de función, observa y cuenta "
