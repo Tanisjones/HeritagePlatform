@@ -220,17 +220,14 @@ class UserViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=['get'], url_path='me/export')
     def export_data(self, request):
         """A copy of everything the platform holds about the caller (RGPD
-        arts. 15 and 20, LOPDP): JSON download."""
-        import json
-
+        arts. 15 and 20, LOPDP): ZIP with data.json and their files."""
         from django.http import HttpResponse
 
-        from .privacy import export_user_data
+        from .privacy import export_user_archive
 
-        payload = json.dumps(export_user_data(request.user), ensure_ascii=False, indent=2, default=str)
-        response = HttpResponse(payload, content_type='application/json; charset=utf-8')
+        response = HttpResponse(export_user_archive(request.user), content_type='application/zip')
         response['Content-Disposition'] = (
-            f'attachment; filename="mis-datos-{timezone.now().date().isoformat()}.json"')
+            f'attachment; filename="mis-datos-{timezone.now().date().isoformat()}.zip"')
         response['Cache-Control'] = 'no-store'
         return response
 
@@ -239,24 +236,26 @@ class UserViewSet(viewsets.GenericViewSet):
         """Delete the caller's account (RGPD art. 17, LOPDP): password + the
         word ELIMINAR. See users/privacy.py for what is kept (detached) and
         what is erased."""
-        from .privacy import SoleStudyLead, delete_account
+        from .privacy import DeletionBlocked, delete_account
 
         user = request.user
         errors = {}
         if not user.check_password(str(request.data.get('password') or '')):
             errors['password'] = ['La contraseña no es correcta.']
-        if str(request.data.get('confirm') or '').strip() != 'ELIMINAR':
+        if str(request.data.get('confirm') or '').strip().upper() != 'ELIMINAR':
             errors['confirm'] = ['Escribe ELIMINAR para confirmar.']
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
         try:
             delete_account(user)
-        except SoleStudyLead as exc:
-            return Response({
-                'detail': 'Eres la única persona responsable de: ' + ', '.join(exc.titles)
-                          + '. Añade otra persona responsable antes de eliminar tu cuenta.',
-                'code': 'sole_study_lead',
-            }, status=status.HTTP_400_BAD_REQUEST)
+        except DeletionBlocked as exc:
+            message = {
+                'sole_study_lead': 'Eres la única persona responsable activa de: {}. Añade otra persona '
+                                   'responsable antes de eliminar tu cuenta.',
+                'owns_groups': 'Tus grupos tienen participantes: {}. Transfiere o cierra esos grupos antes de '
+                               'eliminar tu cuenta.',
+            }[exc.code].format(', '.join(exc.titles))
+            return Response({'detail': message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['post'])

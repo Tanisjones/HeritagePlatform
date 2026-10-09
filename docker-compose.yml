@@ -31,6 +31,12 @@ services:
       REDIS_URL: redis://redis:6379/0
       # Proxies appending to X-Forwarded-For (frontend nginx): client-IP throttles.
       NUM_PROXIES: ${NUM_PROXIES:-1}
+      # Privacy notice: who the data controller is (shown at /privacidad).
+      PRIVACY_CONTROLLER_NAME: ${PRIVACY_CONTROLLER_NAME:-}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
+      # Optional error monitoring (no PII; see config/sentry.py).
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY:-change-me}
       DEBUG: "False"

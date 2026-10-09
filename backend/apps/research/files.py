@@ -11,6 +11,7 @@ from pathlib import Path
 
 from django.core import signing
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.urls import reverse
@@ -55,6 +56,8 @@ def verify(pk, token):
 
 @receiver(post_delete, sender=EvidenceFile)
 def _delete_stored_file(sender, instance, **kwargs):
-    # Erasure must remove the bytes, not just the row.
+    # Erasure must remove the bytes, not just the row — once the deletion is
+    # committed (a rolled-back erasure must not leave rows without files).
     if instance.file:
-        instance.file.delete(save=False)
+        storage, name = instance.file.storage, instance.file.name
+        transaction.on_commit(lambda: storage.delete(name))

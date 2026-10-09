@@ -24,7 +24,6 @@ from .serializers import (
 )
 from apps.cities.models import CityRole
 from apps.cities.request import get_request_city, get_request_city_or_default
-from .imaging import strip_image_metadata
 from apps.users.permissions import is_city_curator, is_curator_anywhere, user_city_ids
 from apps.gamification.services import handle_contribution_created
 
@@ -187,15 +186,8 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
     
     def perform_create(self, serializer):
-        extra = {}
-        upload = serializer.validated_data.get('file')
-        if upload is not None and serializer.validated_data.get('file_type') == 'image':
-            # Never keep EXIF (GPS, device, time) on the server — see imaging.py.
-            clean = strip_image_metadata(upload)
-            if clean is not None:
-                extra['file'] = clean
-                extra['size'] = clean.size
-        serializer.save(uploaded_by=self.request.user if self.request.user.is_authenticated else None, **extra)
+        # EXIF stripping and alt text: MediaFileCreateSerializer.validate.
+        serializer.save(uploaded_by=self.request.user if self.request.user.is_authenticated else None)
 
     def get_serializer_class(self):
         """Return appropriate serializer"""

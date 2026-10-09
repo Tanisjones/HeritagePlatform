@@ -48,3 +48,30 @@ def strip_image_metadata(uploaded):
             pass
     name = Path(getattr(uploaded, 'name', 'image') or 'image').stem
     return ContentFile(out.getvalue(), name=f'{name}.{_FORMATS[fmt]}')
+
+
+def sanitize_uploaded_image(uploaded):
+    """For user uploads that ARE images: the re-encoded, metadata-free file.
+    Formats that can't be rewritten (HEIC, TIFF, SVG — which can also carry
+    scripts —, corrupt files) are refused rather than stored with their EXIF,
+    so the privacy notice's promise holds on every path. Animated GIFs pass
+    unchanged (no GPS EXIF; re-encoding would drop frames)."""
+    from rest_framework.exceptions import ValidationError
+
+    try:
+        uploaded.seek(0)
+        with Image.open(uploaded) as probe:
+            fmt, animated = probe.format, getattr(probe, 'is_animated', False)
+    except (UnidentifiedImageError, OSError, ValueError):
+        fmt, animated = None, False
+    finally:
+        try:
+            uploaded.seek(0)
+        except (OSError, ValueError):
+            pass
+    if fmt == 'GIF' and animated:
+        return uploaded
+    clean = strip_image_metadata(uploaded) if fmt in _FORMATS else None
+    if clean is None:
+        raise ValidationError({'file': 'Formato de imagen no admitido: usa JPG, PNG, WebP o GIF.'})
+    return clean

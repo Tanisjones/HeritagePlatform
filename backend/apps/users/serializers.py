@@ -156,6 +156,14 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         unauthenticated account may only pick a non-privileged role (or none)."""
         return _reject_privileged_role(value, requesting_user=None)
 
+    def validate_email(self, value):
+        # The never-deliverable .invalid TLD (RFC 2606) is reserved for system
+        # accounts (the deleted-account placeholder).
+        domain = str(value).rsplit('@', 1)[-1].lower()
+        if domain == 'invalid' or domain.endswith('.invalid'):
+            raise serializers.ValidationError('Usa una dirección de correo real.')
+        return value
+
     def validate(self, attrs):
         """Validate password matching"""
         if attrs['password'] != attrs['password_confirm']:
@@ -300,6 +308,13 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
             'preferred_language', 'role_id', 'notification_preferences', 'interests',
             'first_name', 'last_name'
         ]
+
+    def validate_avatar(self, value):
+        # Avatars lose their EXIF too (privacy notice), like every image.
+        if value:
+            from apps.heritage.imaging import sanitize_uploaded_image
+            return sanitize_uploaded_image(value)
+        return value
 
     def validate_role_id(self, value):
         """Only staff may change a profile to a privileged role. Ordinary users

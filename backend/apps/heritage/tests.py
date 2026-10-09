@@ -603,7 +603,8 @@ class PhoneCaptureMediaTest(TestCase):
             MediaFile.objects.create(file='voz.ogg', file_type='image', uploaded_by=self.user)
 
     def test_contribution_links_several_media_of_each_kind(self):
-        img_ids = [MediaFile.objects.create(file=f'p{i}.jpg', file_type='image').id for i in range(3)]
+        img_ids = [MediaFile.objects.create(file=f'p{i}.jpg', file_type='image', alt_text=f'Foto {i}').id
+                   for i in range(3)]
         audio_id = MediaFile.objects.create(file='voz.webm', file_type='audio').id
         payload = {
             'title': 'Mural del mercado',

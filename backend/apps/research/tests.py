@@ -578,7 +578,7 @@ class Fase1AdversarialResearchFixesTest(EvidenceTest):
         from django.core.files.uploadedfile import SimpleUploadedFile
         r = self.client.post('/api/v1/media/', {
             'file': SimpleUploadedFile('gps.jpg', buf.getvalue(), content_type='image/jpeg'),
-            'file_type': 'image',
+            'file_type': 'image', 'alt_text': 'Fachada',
         }, format='multipart')
         self.assertEqual(r.status_code, 201, r.data)
         stored = MediaFile.objects.get(pk=r.data['id'])
@@ -599,7 +599,8 @@ class Fase1AdversarialResearchFixesTest(EvidenceTest):
             self.assertNotIn(0x8825, Image.open(fh).getexif())
         import os
         self.assertTrue(os.path.exists(path))
-        self.client.post(f'{PARTICIPATION}{self.study.id}/revoke/', {'delete_data': True}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):  # bytes go once the erasure commits
+            self.client.post(f'{PARTICIPATION}{self.study.id}/revoke/', {'delete_data': True}, format='json')
         self.assertFalse(EvidenceFile.objects.exists())
         self.assertFalse(os.path.exists(path))
 

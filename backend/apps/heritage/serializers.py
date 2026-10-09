@@ -51,10 +51,51 @@ class MediaFileSerializer(serializers.ModelSerializer):
 
 
 class MediaFileCreateSerializer(serializers.ModelSerializer):
+    # Early AI-assist upload of a photo the person hasn't described yet: the
+    # alt text is then required when the image is attached to an item.
+    provisional = serializers.BooleanField(write_only=True, required=False, default=False)
+
     class Meta:
         model = MediaFile
         fields = '__all__'
         read_only_fields = ['uploaded_by']
+
+    def validate(self, attrs):
+        from .imaging import sanitize_uploaded_image
+
+        provisional = attrs.pop('provisional', False)
+        file_type = attrs.get('file_type') or getattr(self.instance, 'file_type', None)
+        upload = attrs.get('file')
+        if upload is not None and file_type == 'image':
+            # Never keep EXIF (GPS, device, time) — on create AND on replace.
+            clean = sanitize_uploaded_image(upload)
+            attrs['file'] = clean
+            attrs['size'] = getattr(clean, 'size', None)
+        if file_type == 'image' and self.instance is None and not provisional \
+                and not str(attrs.get('alt_text') or '').strip():
+            raise serializers.ValidationError({'alt_text': ['Describe la imagen (texto alternativo).']})
+        if 'alt_text' in attrs:
+            attrs['alt_text'] = str(attrs['alt_text'] or '').strip()[:500]
+        return attrs
+
+
+class AttachedImagesAltMixin:
+    """Images newly attached to an item must carry alt text (WCAG 1.1.1);
+    existing attachments of older items are left alone."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        new = []
+        main = attrs.get('main_image')
+        if main is not None and (self.instance is None or self.instance.main_image_id != main.pk):
+            new.append(main)
+        images = attrs.get('images')
+        if images is not None:
+            current = set(self.instance.images.values_list('pk', flat=True)) if self.instance is not None else set()
+            new += [m for m in images if m.pk not in current]
+        if any(m.file_type == 'image' and not (m.alt_text or '').strip() for m in new):
+            raise serializers.ValidationError({'alt_text': ['Cada imagen necesita un texto alternativo.']})
+        return attrs
 
 
 class HeritageCategorySerializer(serializers.ModelSerializer):
@@ -224,7 +265,7 @@ class DatingValidationMixin:
         return attrs
 
 
-class HeritageItemCreateUpdateSerializer(ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemCreateUpdateSerializer(AttachedImagesAltMixin, ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer for creating and updating heritage items.
     Handles GeoJSON geometry fields.
@@ -249,7 +290,7 @@ class HeritageItemCreateUpdateSerializer(ClientUUIDMixin, DatingValidationMixin,
         ]
 
 
-class HeritageItemContributionSerializer(ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemContributionSerializer(AttachedImagesAltMixin, ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer used by the contribution wizard.
     Simplifies the creation process for end-users.
@@ -317,14 +358,19 @@ class HeritageItemGeoJSONSerializer(GeoFeatureModelSerializer):
 
 
 class AnnotationSerializer(serializers.ModelSerializer):
-    user_email = serializers.EmailField(source='user.email', read_only=True)
+    # Public: a display name, never the e-mail.
+    user_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Annotation
         fields = [
-            'id', 'heritage_item', 'user', 'user_email', 'content',
+            'id', 'heritage_item', 'user', 'user_name', 'content',
             'created_at', 'updated_at'
         ]
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'profile', None)
+        return (getattr(profile, 'display_name', '') or obj.user.first_name or 'Participante').strip()
         read_only_fields = ['id', 'user', 'created_at', 'updated_at']
 
     def create(self, validated_data):
