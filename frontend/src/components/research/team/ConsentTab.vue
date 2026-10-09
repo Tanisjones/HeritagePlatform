@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { consentFormService } from '@/services/research'
@@ -106,7 +107,7 @@ async function remove(form: ConsentForm) {
 
 function formatDate(value: string) {
   try {
-    return new Date(value).toLocaleDateString(locale.value === 'en' ? 'en-GB' : 'es-ES')
+    return new Date(value).toLocaleDateString(intlLocale(locale.value))
   } catch {
     return value
   }

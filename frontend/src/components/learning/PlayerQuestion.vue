@@ -55,7 +55,7 @@ const statusClass: Record<string, string> = {
   <fieldset class="bg-white border border-gray-200 rounded-xl p-4 space-y-3" :disabled="disabled">
     <legend class="sr-only">{{ t('learning.player.questionN', { n: number }) }}</legend>
     <p :id="`${uid}-prompt`" class="font-medium text-gray-900 whitespace-pre-line">
-      <span class="text-gray-400 mr-1">{{ number }}.</span>{{ question.prompt }}
+      <span class="text-gray-500 mr-1">{{ number }}.</span>{{ question.prompt }}
       <span v-if="question.points" class="ml-1 text-xs font-normal text-gray-500">
         ({{ t('learning.player.points', question.points) }})
       </span>

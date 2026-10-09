@@ -133,7 +133,9 @@ onMounted(() => {
       <!-- Background Image -->
       <div class="absolute inset-0 z-0">
         <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 hover:scale-105" :style="{ backgroundImage: `url('${heroImage}')` }"></div>
-        <div class="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-transparent"></div>
+        <!-- Phones: an even scrim (the text spans the whole width); md+: the
+             gradient leaves the right side of the photo visible. -->
+        <div class="absolute inset-0 bg-black/65 md:bg-transparent md:bg-gradient-to-r md:from-black/80 md:via-black/60 md:to-transparent"></div>
       </div>
 
       <div class="container mx-auto px-4 relative z-10 text-white">
@@ -152,9 +154,10 @@ onMounted(() => {
                   <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
                 </svg>
               </div>
-              <input v-model="searchQuery" @keyup.enter="performSearch" type="text" name="search" id="search" class="appearance-none bg-white text-gray-900 placeholder-gray-500 focus:ring-primary-500 focus:border-primary-500 block w-full h-14 rounded-none rounded-l-lg pl-10 text-lg border-0 ring-1 ring-inset ring-gray-300" :placeholder="t('home.search.placeholder')">
+              <label for="search" class="sr-only">{{ t('a11y.searchItems') }}</label>
+              <input v-model="searchQuery" @keyup.enter="performSearch" type="search" name="search" id="search" class="appearance-none bg-white text-gray-900 placeholder-gray-500 focus:ring-primary-500 focus:border-primary-500 block w-full h-14 rounded-none rounded-l-lg pl-10 text-lg border-0 ring-1 ring-inset ring-gray-300" :placeholder="t('home.search.placeholder')">
             </div>
-            <button @click="performSearch" class="-ml-px relative inline-flex items-center px-8 py-2 border border-transparent text-lg font-bold rounded-r-lg text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors shadow-lg">
+            <button type="button" @click="performSearch" class="-ml-px relative inline-flex items-center px-8 py-2 border border-transparent text-lg font-bold rounded-r-lg text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors shadow-lg">
               {{ t('home.search.button') }}
             </button>
           </div>
@@ -262,7 +265,7 @@ onMounted(() => {
         <AppCard hoverable class="cursor-pointer" @click="router.push(cityPath('/learn'))">
           <div class="text-center">
             <div class="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg class="w-8 h-8 text-primary-600" fill="currentColor" viewBox="0 0 20 20">
+              <svg class="w-8 h-8 text-primary-600" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M10.394 2.08a1 1 0 00-.788 0l-7 3a1 1 0 000 1.84L5.25 8.051a.999.999 0 01.356-.257l4-1.714a1 1 0 11.788 1.838L7.667 9.088l1.94.831a1 1 0 00.787 0l7-3a1 1 0 000-1.838l-7-3zM3.31 9.397L5 10.12v4.102a8.969 8.969 0 00-1.05-.174 1 1 0 01-.89-.89 11.115 11.115 0 01.25-3.762zM9.3 16.573A9.026 9.026 0 007 14.935v-3.957l1.818.78a3 3 0 002.364 0l5.508-2.361a11.026 11.026 0 01.25 3.762 1 1 0 01-.89.89 8.968 8.968 0 00-5.35 2.524 1 1 0 01-1.4 0zM6 18a1 1 0 001-1v-2.065a8.935 8.935 0 00-2-.712V17a1 1 0 001 1z"></path>
               </svg>
             </div>
@@ -276,7 +279,7 @@ onMounted(() => {
         <AppCard hoverable class="cursor-pointer" @click="router.push(cityPath('/explore'))">
           <div class="text-center">
             <div class="w-16 h-16 bg-secondary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg class="w-8 h-8 text-secondary-600" fill="currentColor" viewBox="0 0 20 20">
+              <svg class="w-8 h-8 text-secondary-600" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                 <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path>
               </svg>
             </div>
@@ -290,7 +293,7 @@ onMounted(() => {
         <AppCard hoverable class="cursor-pointer" @click="router.push(cityPath('/contribute'))">
           <div class="text-center">
             <div class="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg class="w-8 h-8 text-primary-600" fill="currentColor" viewBox="0 0 20 20">
+              <svg class="w-8 h-8 text-primary-600" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z"></path>
               </svg>
             </div>

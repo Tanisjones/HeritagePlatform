@@ -312,7 +312,7 @@ onMounted(load)
         <p v-if="!data.questions.length" class="text-sm text-gray-500">{{ t('learning.results.noQuestions') }}</p>
         <ol v-else class="space-y-3">
           <li v-for="(q, qi) in data.questions" :key="q.question" class="bg-white border border-gray-200 rounded-xl p-3">
-            <p class="text-sm text-gray-900"><span class="text-gray-400">{{ qi + 1 }}.</span> {{ q.prompt }}</p>
+            <p class="text-sm text-gray-900"><span class="text-gray-500">{{ qi + 1 }}.</span> {{ q.prompt }}</p>
             <div class="mt-2 flex items-center gap-3">
               <div class="flex-grow h-3 rounded-full bg-gray-200 overflow-hidden" aria-hidden="true">
                 <div class="h-full bg-green-600" :style="{ width: `${percent(q.correct, q.answered) ?? 0}%` }"></div>

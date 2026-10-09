@@ -184,7 +184,8 @@ onMounted(() => {
       <select
         v-if="standardsCatalog.length"
         v-model="standardFilter"
-        class="rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
+        :aria-label="t('learn.plans.standardFilter')"
+        class="min-h-11 px-3 py-2 border rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
       >
         <option value="">{{ t('lessonPlans.filters.allStandards') }}</option>
         <optgroup v-for="[subject, group] in standardsBySubject" :key="subject" :label="subject">
@@ -193,11 +194,11 @@ onMounted(() => {
           </option>
         </optgroup>
       </select>
-      <label class="inline-flex items-center gap-2 text-sm text-gray-700">
+      <label class="inline-flex items-center gap-2 min-h-11 text-sm text-gray-700 cursor-pointer">
         <input
           v-model="mineOnly"
           type="checkbox"
-          class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          class="h-5 w-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         {{ t('lessonPlans.filters.mineOnly') }}
       </label>
@@ -231,6 +232,8 @@ onMounted(() => {
     </p>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <!-- Cards use h3: the list gets its own (screen-reader) h2. -->
+      <h2 class="sr-only">{{ t('a11y.results') }}</h2>
       <AppCard v-for="plan in plans" :key="plan.id" hoverable>
         <div class="flex items-start justify-between gap-2">
           <h3 class="font-semibold text-gray-900">{{ plan.title }}</h3>
@@ -283,13 +286,13 @@ onMounted(() => {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="dupPlan = null"
     >
-      <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5" role="dialog" aria-modal="true">
-        <h3 class="text-lg font-semibold text-gray-900">{{ t('lessonPlans.duplicateTo.title') }}</h3>
+      <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5" role="dialog" aria-modal="true" aria-labelledby="dup-plan-title">
+        <h3 id="dup-plan-title" class="text-lg font-semibold text-gray-900">{{ t('lessonPlans.duplicateTo.title') }}</h3>
         <p class="mt-1 text-sm text-gray-600">{{ dupPlan.title }}</p>
-        <label class="block text-sm font-medium text-gray-700 mt-4 mb-1">
+        <label for="dup-plan-city" class="block text-sm font-medium text-gray-700 mt-4 mb-1">
           {{ t('lessonPlans.duplicateTo.targetCity') }}
         </label>
-        <select v-model="dupCity" class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
+        <select id="dup-plan-city" v-model="dupCity" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
           <option v-for="c in cityStore.cities" :key="c.slug" :value="c.slug">{{ cityOptionLabel(c) }}</option>
         </select>
         <p class="mt-2 text-xs text-gray-500">{{ t('lessonPlans.duplicateTo.help') }}</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lrsCredentialService } from '@/services/research'
@@ -94,7 +95,7 @@ async function revoke(credential: LRSCredential) {
 function formatDate(value: string | null) {
   if (!value) return '—'
   try {
-    return new Date(value).toLocaleString(locale.value === 'en' ? 'en-GB' : 'es-ES', { year: 'numeric', month: 'short', day: 'numeric' })
+    return new Date(value).toLocaleString(intlLocale(locale.value), { year: 'numeric', month: 'short', day: 'numeric' })
   } catch {
     return value
   }

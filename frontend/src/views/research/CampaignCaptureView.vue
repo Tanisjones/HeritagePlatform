@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -251,7 +252,7 @@ function another() {
 
 function formatDate(value: string) {
   try {
-    return new Date(value).toLocaleString(locale.value === 'en' ? 'en-GB' : 'es-ES', {
+    return new Date(value).toLocaleString(intlLocale(locale.value), {
       year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     })
   } catch {

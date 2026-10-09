@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
@@ -66,7 +67,7 @@ const createMarkerIcon = (type?: string) => {
           justify-content: center;
           height: 100%;
         ">
-          <svg style="width: 16px; height: 16px; fill: white;" viewBox="0 0 24 24">
+          <svg style="width: 16px; height: 16px; fill: white;" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
           </svg>
         </div>
@@ -119,7 +120,7 @@ const addMarkers = (markers: HeritageMarker[]) => {
     // user-contributed, so interpolating them into markup was an XSS vector.
     // The details button is wired inside the builder, so the parent owns routing.
     const popup = buildMarkerPopup(marker, detailsLabel, () => emit('viewDetails', marker))
-    const leafletMarker = L.marker(marker.coordinates, { icon })
+    const leafletMarker = L.marker(marker.coordinates, { icon, title: marker.title, alt: marker.title })
       .bindPopup(popup)
       // Clicking the marker opens the bound popup (Leaflet default) and notifies
       // the parent — it must NOT navigate, or the popup would never be usable.

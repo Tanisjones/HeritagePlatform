@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
@@ -17,6 +18,11 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
  */
 const { t } = useI18n()
 const cityStore = useCityStore()
+// Set by the privacy panel after "Eliminar mi cuenta" (204): a confirmation that survives the redirect.
+const route = useRoute()
+const router = useRouter()
+const accountDeleted = computed(() => route.query.cuenta === 'eliminada')
+const dismissDeleted = () => router.replace({ path: '/', query: {} })
 
 onMounted(() => {
   cityStore.load()
@@ -33,6 +39,16 @@ onMounted(() => {
         <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">
           {{ t('gateway.tagline') }}
         </p>
+      </div>
+
+      <div
+        v-if="accountDeleted"
+        class="mt-8 mx-auto max-w-2xl rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-green-900 flex items-start justify-between gap-3"
+        role="status"
+        data-testid="account-deleted"
+      >
+        <p>{{ t('privacy.delete.done') }}</p>
+        <button type="button" class="shrink-0 min-h-11 px-3 rounded-lg font-medium underline" @click="dismissDeleted">{{ t('common.dismiss') }}</button>
       </div>
 
       <div v-if="cityStore.loadError" class="mt-10">
@@ -82,7 +98,7 @@ onMounted(() => {
       <div v-if="cityStore.loaded || cityStore.loadError" class="text-center mt-10">
         <RouterLink
           to="/all/explore"
-          class="text-sm font-medium text-primary-700 hover:text-primary-900 underline"
+          class="inline-flex items-center min-h-11 text-sm font-medium text-primary-700 hover:text-primary-900 underline"
         >
           {{ t('gateway.exploreAll') }}
         </RouterLink>

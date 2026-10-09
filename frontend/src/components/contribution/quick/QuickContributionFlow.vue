@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { imagesMissingAlt } from '@/utils/altText';
+import { scrollBehaviorPreference } from '@/utils/a11y'
 /**
  * QuickContributionFlow — the default, phone-first way to contribute (Fase 1):
  *
@@ -147,6 +149,7 @@ const draftState = computed<QuickDraftState>(() => ({
   textOnly: textOnly.value,
   recording: recording.value,
   processing: processing.value,
+  imagesWithoutAlt: imagesMissingAlt(media.value).length,
   fields,
   parishesAvailable: parishes.value.length > 0,
 }));
@@ -173,7 +176,7 @@ async function goTo(next: QuickStep) {
   // Move focus to the new step's heading so keyboard / screen-reader users
   // land on it instead of on a button that no longer exists.
   headingEl.value?.focus();
-  window.scrollTo?.({ top: 0, behavior: 'smooth' });
+  window.scrollTo?.({ top: 0, behavior: scrollBehaviorPreference() });
 }
 
 async function showErrors(errors: string[]) {
@@ -350,7 +353,8 @@ async function submit() {
       return void finish('queued');
     }
     const result = await sendContributionEntry(entry, {
-      upload: (file, kind) => uploader.uploadFile(file, kind),
+      upload: (file, kind, meta) => uploader.uploadFile(file, kind, meta),
+      setAlt: (id, altText) => mediaService.update(id, { alt_text: altText }),
       post: postContribution,
       onProgress: (p) => (sendProgress.value = p),
     });
@@ -390,7 +394,7 @@ async function finish(result: Exclude<Outcome, null>) {
   outcome.value = result;
   await nextTick();
   successHeading.value?.focus();
-  window.scrollTo?.({ top: 0, behavior: 'smooth' });
+  window.scrollTo?.({ top: 0, behavior: scrollBehaviorPreference() });
 }
 
 function reset() {
@@ -423,10 +427,10 @@ defineExpose({
         :class="outcome === 'sent' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'"
         aria-hidden="true"
       >
-        <svg v-if="outcome === 'sent'" class="h-9 w-9" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <svg v-if="outcome === 'sent'" class="h-9 w-9" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
         </svg>
-        <svg v-else class="h-9 w-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <svg v-else class="h-9 w-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       </div>
@@ -527,6 +531,7 @@ defineExpose({
           v-if="step === 'capture'"
           v-model:media="media"
           v-model:text-only="textOnly"
+          :show-alt-errors="shownErrors.includes('a11y.altText.missing')"
           @recording="recording = $event"
           @processing="processing = $event"
         />

@@ -172,3 +172,66 @@
     line-height: 44px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Accessibility (WCAG 2.2 AA) — see frontend/ACCESSIBILITY.md
+ * ------------------------------------------------------------------------- */
+
+/* Focus visible (2.4.7 / 2.4.11). Unlayered on purpose: it must win over a
+ * `focus:outline-none` utility on controls that never got a replacement
+ * ring. Controls that draw their own focus ring (focus:ring-* /
+ * focus-visible:ring-*) keep their design. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1']), [role='button'], [role='tab'], [contenteditable='true']):focus-visible:not([class*='focus:ring']):not([class*='focus-visible:ring']) {
+  outline: 3px solid var(--color-primary-700);
+  outline-offset: 2px;
+}
+/* Dark surfaces (footer, hero) need a light ring to stay visible. */
+.hp-on-dark :where(a[href], button, input, select, textarea):focus-visible:not([class*='focus:ring']):not([class*='focus-visible:ring']) {
+  outline-color: #fff;
+}
+/* Programmatic focus targets (skip link destination, page h1 after a
+ * navigation) are not controls: no ring around the whole page. */
+main[tabindex='-1']:focus,
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* "Saltar al contenido": first focusable element, visible only on focus. */
+.hp-skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  min-height: 44px;
+  border-radius: 0.5rem;
+  background: var(--color-primary-800);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  transform: translateY(-200%);
+}
+.hp-skip-link:focus {
+  transform: none;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--color-primary-800);
+}
+
+/* Reduced motion (2.3.3): no transitions, animations or smooth scrolling.
+ * JS-driven motion checks utils/a11y.ts → prefersReducedMotion(). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Spinners still need to read as "busy": slow, not frozen. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

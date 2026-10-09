@@ -1,3 +1,4 @@
+import { mediaService } from '@/services/aiAssistants';
 import { defineStore } from 'pinia';
 import { computed, ref, toRaw, watch } from 'vue';
 import api from '@/services/api';
@@ -134,6 +135,25 @@ export const useOutboxStore = defineStore('outbox', () => {
     await refresh();
   }
 
+  /**
+   * Account deleted (privacy "Eliminar mi cuenta"): drop every queued draft of
+   * that user from this device — their media blobs included. Other accounts'
+   * drafts on a shared device stay.
+   */
+  async function purgeOwner(owner: number | string) {
+    try {
+      const all = await getDb().getAll();
+      for (const e of all) {
+        if (e.ownerId !== null && e.ownerId !== undefined && String(e.ownerId) === String(owner)) {
+          await getDb().delete(e.id);
+        }
+      }
+    } catch (err) {
+      console.error('Outbox purge failed:', err);
+    }
+    await refresh();
+  }
+
   async function runReplay(options: ReplayOptions): Promise<ReplayReport> {
     return replayOutbox(
       getDb(),
@@ -143,7 +163,8 @@ export const useOutboxStore = defineStore('outbox', () => {
         tokenUsable: () => isTokenUsable(localStorage.getItem('token')),
         send: (entry) =>
           sendContributionEntry(entry, {
-            upload: (file, kind) => uploader.uploadFile(file, kind),
+            upload: (file, kind, meta) => uploader.uploadFile(file, kind, meta),
+            setAlt: (id, altText) => mediaService.update(id, { alt_text: altText }),
             post: postContribution,
             persist: (e) => getDb().put(e),
             onProgress: (p) => (progress.value = p),
@@ -220,6 +241,7 @@ export const useOutboxStore = defineStore('outbox', () => {
     refresh,
     enqueue,
     remove,
+    purgeOwner,
     replay,
   };
 });

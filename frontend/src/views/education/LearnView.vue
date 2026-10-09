@@ -301,10 +301,11 @@ onMounted(() => {
           <p class="text-sm text-gray-600">{{ t('learn.plans.description') }}</p>
         </div>
         <div v-if="standardsCatalog.length">
-          <label class="sr-only">{{ t('learn.plans.standardFilter') }}</label>
+          <label for="learn-plan-standard" class="sr-only">{{ t('learn.plans.standardFilter') }}</label>
           <select
+            id="learn-plan-standard"
             v-model="planStandard"
-            class="rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
+            class="min-h-11 px-3 py-2 border rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.plans.allStandards') }}</option>
             <optgroup v-for="[subject, group] in standardsBySubject" :key="subject" :label="subject">
@@ -338,7 +339,7 @@ onMounted(() => {
               :title="std.description"
             >{{ std.code }}</span>
           </div>
-          <p class="mt-2 text-xs text-gray-400">
+          <p class="mt-2 text-xs text-gray-600">
             {{ plan.activities.length }} {{ t('lessonPlans.activitiesCount') }}
           </p>
         </RouterLink>
@@ -348,40 +349,44 @@ onMounted(() => {
 
     <!-- Tabs -->
     <div class="mb-6 border-b border-gray-200">
-      <nav class="-mb-px flex space-x-8 overflow-x-auto" aria-label="Tabs">
+      <div class="-mb-px flex space-x-8 overflow-x-auto" role="group" :aria-label="t('learn.filters.context')">
         <button
           v-for="tab in tabs"
           :key="tab.value"
+          type="button"
+          :aria-pressed="filters.context === tab.value"
           @click="setContext(tab.value)"
           :class="[
             filters.context === tab.value
               ? 'border-primary-500 text-primary-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300',
-            'whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm focus:outline-none transition-colors'
+              : 'border-transparent text-gray-600 hover:text-gray-700 hover:border-gray-300',
+            'whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors'
           ]"
         >
           {{ t(tab.label) }}
         </button>
-      </nav>
+      </div>
     </div>
 
     <section class="bg-white shadow-sm border border-gray-200 rounded-xl p-5 md:p-6 mb-8">
       <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <div class="col-span-1 md:col-span-2">
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.search') }}</label>
+          <label for="learn-f-search" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.search') }}</label>
           <input
+            id="learn-f-search"
             v-model="filters.search"
             type="text"
             :placeholder="t('learn.filters.searchPlaceholder')"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           />
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.level') }}</label>
+          <label for="learn-f-level" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.level') }}</label>
           <select
+            id="learn-f-level"
             v-model="filters.level"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="all">{{ t('learn.options.all') }}</option>
             <option value="beginner">{{ t('learn.options.beginner') }}</option>
@@ -391,10 +396,11 @@ onMounted(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.resourceType') }}</label>
+          <label for="learn-f-type" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.resourceType') }}</label>
           <select
+            id="learn-f-type"
             v-model="filters.resourceType"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.options.allTypes') }}</option>
             <option v-for="type in learningResourceTypes" :key="type.value" :value="type.value">
@@ -404,10 +410,11 @@ onMounted(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.difficulty') }}</label>
+          <label for="learn-f-difficulty" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.difficulty') }}</label>
           <select
+            id="learn-f-difficulty"
             v-model="filters.difficulty"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.options.any') }}</option>
             <option v-for="option in difficultyOptions" :key="option.value" :value="option.value">
@@ -417,10 +424,11 @@ onMounted(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.language') }}</label>
+          <label for="learn-f-language" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.language') }}</label>
           <select
+            id="learn-f-language"
             v-model="filters.language"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.options.any') }}</option>
             <option v-for="lang in languages" :key="lang.value" :value="lang.value">
@@ -430,10 +438,11 @@ onMounted(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.age') }}</label>
+          <label for="learn-f-age" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.age') }}</label>
           <select
+            id="learn-f-age"
             v-model="filters.ageBand"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.options.any') }}</option>
             <option value="children">{{ t('learn.ageBands.children') }}</option>
@@ -443,10 +452,11 @@ onMounted(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.time') }}</label>
+          <label for="learn-f-time" class="block text-sm font-semibold text-gray-700 mb-1">{{ t('learn.filters.time') }}</label>
           <select
+            id="learn-f-time"
             v-model="filters.timeBand"
-            class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
+            class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500"
           >
             <option value="">{{ t('learn.options.any') }}</option>
             <option value="short">{{ t('learn.timeBands.short') }}</option>
@@ -459,20 +469,20 @@ onMounted(() => {
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          class="inline-flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+          class="inline-flex items-center min-h-11 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
           @click="fetchLom"
         >
           {{ t('learn.filters.refresh') }}
         </button>
         <button
           type="button"
-          class="inline-flex items-center px-4 py-2 text-primary-700 border border-primary-100 bg-primary-50 rounded-lg hover:bg-primary-100 transition-colors"
+          class="inline-flex items-center min-h-11 px-4 py-2 text-primary-700 border border-primary-100 bg-primary-50 rounded-lg hover:bg-primary-100 transition-colors"
           @click="clearFilters"
         >
           {{ t('learn.filters.clear') }}
         </button>
-        <label class="inline-flex items-center gap-2 text-sm text-gray-700">
-          <input v-model="filters.withObjectives" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+        <label class="inline-flex items-center gap-2 min-h-11 text-sm text-gray-700 cursor-pointer">
+          <input v-model="filters.withObjectives" type="checkbox" class="h-5 w-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
           {{ t('learn.filters.withObjectives') }}
         </label>
         <span class="text-sm text-gray-500">{{ t('learn.filters.showing', { count: filteredResources.length, total: totalCount }) }}</span>
@@ -547,7 +557,7 @@ onMounted(() => {
 
             <div class="text-sm text-gray-700 space-y-1 mb-4">
                 <p v-if="resource.educational?.typical_learning_time" class="flex items-center">
-                    <svg class="w-4 h-4 mr-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <svg class="w-4 h-4 mr-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     <!-- A.2: "PT1H" → "1 h" (fall back to the raw value if unparseable) -->
                     <span class="font-medium text-gray-900 mr-1">{{ t('learn.labels.typicalTime') }}:</span>
                     {{ formatIsoDuration(resource.educational.typical_learning_time) || resource.educational.typical_learning_time }}
@@ -569,7 +579,7 @@ onMounted(() => {
               <RouterLink
                   v-if="resource.heritage_item_id"
                   :to="cityPath(`/heritage/${resource.heritage_item_id}`)"
-                  class="w-full inline-flex justify-center items-center px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors"
+                  class="w-full inline-flex justify-center items-center min-h-11 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors"
               >
                   {{ t('learn.labels.viewItem') }}
               </RouterLink>
@@ -578,14 +588,14 @@ onMounted(() => {
                   v-if="authStore.isAuthenticated"
                   @click="downloadScorm(resource)"
                   :disabled="downloadingId === resource.heritage_item_id || !resource.heritage_item_id"
-                  class="w-full inline-flex justify-center items-center px-4 py-2 text-sm font-medium text-primary-700 bg-primary-50 border border-primary-100 rounded-lg hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  class="w-full inline-flex justify-center items-center min-h-11 px-4 py-2 text-sm font-medium text-primary-700 bg-primary-50 border border-primary-100 rounded-lg hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   <BaseSpinner v-if="downloadingId === resource.heritage_item_id" class="-ml-1 mr-2 h-4 w-4 text-primary-700" />
-                  <svg v-else class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                  <svg v-else class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                   {{ downloadingId === resource.heritage_item_id ? t('learn.labels.downloading') : t('learn.labels.download') }}
               </button>
               <p v-else-if="resource.heritage_item_id" class="text-xs text-center text-gray-500">
-                  <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="text-primary-700 hover:underline">
+                  <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="inline-flex items-center min-h-11 text-primary-700 underline">
                       {{ t('learn.labels.loginToDownload') }}
                   </RouterLink>
               </p>

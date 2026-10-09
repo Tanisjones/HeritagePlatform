@@ -97,6 +97,10 @@ export const mediaService = {
   remove: async (id: string) => {
     await api.delete(`/media/${id}/`, { skipAnonymousRetry: true })
   },
+  /** Uploader-only metadata edit (e.g. alt_text written after an early upload). */
+  update: async (id: string, payload: { alt_text?: string; caption?: string }) => {
+    await api.patch(`/media/${id}/`, payload, { skipAnonymousRetry: true })
+  },
 }
 
 export const aiJobService = {

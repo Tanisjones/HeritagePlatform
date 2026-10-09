@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import { parseLineString } from '@/utils/geo'
 import { useCityStore } from '@/stores/city'
@@ -97,7 +98,7 @@ function render() {
         ${stop.arrival_instructions ? `<div style="color:#4b5563; font-size: 13px;">${escapeHtml(stop.arrival_instructions)}</div>` : ''}
       </div>
     `
-    L.marker(latlng, { icon }).bindPopup(popupHtml).addTo(markersLayer)
+    L.marker(latlng, { icon, title: `${stop.order}. ${stop.heritage_item.title}` }).bindPopup(popupHtml).addTo(markersLayer)
   }
 
   const line = routeLineCoords()

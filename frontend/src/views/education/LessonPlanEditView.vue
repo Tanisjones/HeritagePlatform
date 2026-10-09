@@ -362,6 +362,14 @@ function onDrop(index: number) {
   dragIndex.value = null
   reindex()
 }
+// WCAG 2.5.7: dragging must have a single-pointer/keyboard alternative.
+function moveActivity(index: number, delta: -1 | 1) {
+  const target = index + delta
+  if (target < 0 || target >= form.activities.length) return
+  const [moved] = form.activities.splice(index, 1)
+  if (moved) form.activities.splice(target, 0, moved)
+  reindex()
+}
 function reindex() {
   form.activities.forEach((a, i) => (a.order = i))
 }
@@ -602,13 +610,13 @@ onMounted(load)
             <span class="font-medium">{{ t('lessonPlans.fields.relatedRoute') }}:</span>
             {{ relatedRouteTitle || form.related_route }}
           </span>
-          <button type="button" class="text-xs text-red-600 hover:underline" @click="unlinkRoute">
+          <button type="button" class="min-h-11 px-2 text-xs text-red-700 hover:underline" @click="unlinkRoute">
             {{ t('lessonPlans.content.unlink') }}
           </button>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.summary') }}</label>
-          <textarea v-model="form.summary" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"></textarea>
+          <label :for="`${uid}-summary`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.summary') }}</label>
+          <textarea :id="`${uid}-summary`" v-model="form.summary" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"></textarea>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <AppInput v-model="form.subject" :label="t('lessonPlans.fields.subject')" />
@@ -618,8 +626,8 @@ onMounted(load)
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <AppInput v-model="form.curriculum_alignment" :label="t('lessonPlans.fields.curriculum')" />
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.approach') }}</label>
-            <select v-model="form.pedagogical_approach" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+            <label :for="`${uid}-approach`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.approach') }}</label>
+            <select :id="`${uid}-approach`" v-model="form.pedagogical_approach" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
               <option value="">{{ t('lessonPlans.fields.approachNone') }}</option>
               <option v-for="a in APPROACHES" :key="a" :value="a">{{ t(`lessonPlans.approaches.${a}`) }}</option>
             </select>
@@ -636,15 +644,15 @@ onMounted(load)
           <p class="mt-1 text-xs text-gray-500">{{ t('licenses.lessonHelp') }}</p>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.objectives') }}</label>
-          <textarea v-model="form.objectivesText" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" :placeholder="t('lessonPlans.fields.objectivesPlaceholder')"></textarea>
+          <label :for="`${uid}-objectives`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.objectives') }}</label>
+          <textarea :id="`${uid}-objectives`" v-model="form.objectivesText" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" :placeholder="t('lessonPlans.fields.objectivesPlaceholder')"></textarea>
           <p class="mt-1 text-xs text-gray-500">{{ t('lessonPlans.fields.objectivesHelp') }}</p>
         </div>
 
         <!-- A.1: browsable curriculum-standards picker (search + subject/grade
              filters, full descriptions — teachers must see WHAT they align to) -->
         <div v-if="standardsCatalog.length">
-          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.standards') }}</label>
+          <p :id="`${uid}-standards`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.standards') }}</p>
 
           <ul v-if="selectedStandards.length" class="mb-2 space-y-1">
             <li
@@ -659,8 +667,8 @@ onMounted(load)
               </span>
               <button
                 type="button"
-                class="text-red-600 text-xs hover:underline flex-shrink-0"
-                :aria-label="t('lessonPlans.content.unlink')"
+                class="hit-area text-red-700 text-xs hover:underline flex-shrink-0"
+                :aria-label="`${t('lessonPlans.content.unlink')}: ${std.code}`"
                 @click="toggleStandard(std.id)"
               >✕</button>
             </li>
@@ -703,14 +711,15 @@ onMounted(load)
             <input
               v-model="stdSearch"
               type="search"
-              class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
+              :aria-label="t('lessonPlans.standardsPicker.search')"
+              class="min-h-11 px-3 py-1.5 border border-gray-300 rounded-lg text-sm"
               :placeholder="t('lessonPlans.standardsPicker.search')"
             />
-            <select v-model="stdSubject" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+            <select v-model="stdSubject" :aria-label="t('lessonPlans.standardsPicker.allSubjects')" class="min-h-11 px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
               <option value="">{{ t('lessonPlans.standardsPicker.allSubjects') }}</option>
               <option v-for="s in stdSubjects" :key="s" :value="s">{{ s }}</option>
             </select>
-            <select v-model="stdGrade" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+            <select v-model="stdGrade" :aria-label="t('lessonPlans.standardsPicker.allGrades')" class="min-h-11 px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
               <option value="">{{ t('lessonPlans.standardsPicker.allGrades') }}</option>
               <option v-for="g in stdGrades" :key="g" :value="g">{{ g }}</option>
             </select>
@@ -723,36 +732,39 @@ onMounted(load)
               type="button"
               class="w-full text-left px-3 py-2 flex gap-2 items-start hover:bg-primary-50 text-sm"
               :class="form.standards.includes(std.id) ? 'bg-primary-50/70' : ''"
+              :aria-pressed="form.standards.includes(std.id)"
               @click="toggleStandard(std.id)"
             >
+              <!-- Visual tick only: the button carries the state (aria-pressed). -->
               <input
                 type="checkbox"
                 tabindex="-1"
+                aria-hidden="true"
                 :checked="form.standards.includes(std.id)"
                 class="mt-1 pointer-events-none rounded border-gray-300 text-primary-600"
               />
               <span class="flex-grow">
                 <span class="font-medium text-gray-900">{{ std.code }}</span>
                 <span class="text-gray-600"> — {{ std.description }}</span>
-                <span class="block text-xs text-gray-400">{{ std.subject }}<template v-if="std.grade_level"> · {{ std.grade_level }}</template></span>
+                <span class="block text-xs text-gray-500">{{ std.subject }}<template v-if="std.grade_level"> · {{ std.grade_level }}</template></span>
               </span>
             </button>
-            <div v-if="!filteredStandards.length" class="px-3 py-3 text-xs text-gray-400 text-center">
+            <div v-if="!filteredStandards.length" class="px-3 py-3 text-xs text-gray-500 text-center">
               {{ t('lessonPlans.standardsPicker.noMatch') }}
             </div>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.status') }}</label>
+            <span :id="`${uid}-status`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.status') }}</span>
             <!-- status is read-only; it changes via the submit/publish/archive buttons below -->
-            <div class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
+            <div :aria-labelledby="`${uid}-status`" role="status" class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
               {{ t(`lessonPlans.status.${form.status}`) }}
             </div>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.visibility') }}</label>
-            <select v-model="form.visibility" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+            <label :for="`${uid}-visibility`" class="block text-sm font-medium text-gray-700 mb-1">{{ t('lessonPlans.fields.visibility') }}</label>
+            <select :id="`${uid}-visibility`" v-model="form.visibility" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
               <option v-for="v in ['private','unlisted','public']" :key="v" :value="v">{{ t(`lessonPlans.visibility.${v}`) }}</option>
             </select>
           </div>
@@ -799,9 +811,25 @@ onMounted(load)
           @drop="onDrop(index)"
         >
           <div class="flex items-start gap-3">
-            <div class="mt-2 cursor-move text-gray-400 select-none" :title="t('lessonPlans.dragToReorder')">⠿</div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="mt-2 cursor-move text-gray-500 select-none" :title="t('lessonPlans.dragToReorder')" aria-hidden="true">⠿</div>
+              <button
+                type="button"
+                class="h-11 w-11 inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                :disabled="index === 0"
+                :aria-label="t('a11y.moveActivityUp', { n: index + 1 })"
+                @click="moveActivity(index, -1)"
+              ><span aria-hidden="true">↑</span></button>
+              <button
+                type="button"
+                class="h-11 w-11 inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                :disabled="index === form.activities.length - 1"
+                :aria-label="t('a11y.moveActivityDown', { n: index + 1 })"
+                @click="moveActivity(index, 1)"
+              ><span aria-hidden="true">↓</span></button>
+            </div>
             <div class="flex-grow space-y-3">
-              <AppInput v-model="activity.title" :placeholder="t('lessonPlans.fields.activityTitle')" />
+              <AppInput v-model="activity.title" :aria-label="t('lessonPlans.fields.activityTitle')" :placeholder="t('lessonPlans.fields.activityTitle')" />
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label :for="`${uid}-kind-${index}`" class="block text-xs font-medium text-gray-600 mb-0.5">
@@ -828,7 +856,7 @@ onMounted(load)
                   </select>
                 </div>
               </div>
-              <textarea v-model="activity.instructions" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" :placeholder="t('lessonPlans.fields.instructions')"></textarea>
+              <textarea v-model="activity.instructions" :aria-label="t('lessonPlans.fields.instructions')" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" :placeholder="t('lessonPlans.fields.instructions')"></textarea>
 
               <!-- content picker: bind a real heritage item / route / resource / quiz -->
               <ActivityContentPicker
@@ -909,9 +937,9 @@ onMounted(load)
               </p>
 
               <div class="flex items-center gap-3">
-                <input v-model.number="activity.duration_minutes" type="number" min="0" class="w-28 px-3 py-1.5 border border-gray-300 rounded-lg" :placeholder="t('lessonPlans.fields.minutes')" />
-                <span class="text-xs text-gray-400">{{ t('lessonPlans.fields.minutes') }}</span>
-                <button type="button" class="ml-auto text-sm text-red-600 hover:underline" @click="removeActivity(index)">
+                <input v-model.number="activity.duration_minutes" type="number" min="0" :aria-label="t('lessonPlans.fields.minutes')" class="w-28 min-h-11 px-3 py-1.5 border border-gray-300 rounded-lg" :placeholder="t('lessonPlans.fields.minutes')" />
+                <span class="text-xs text-gray-500">{{ t('lessonPlans.fields.minutes') }}</span>
+                <button type="button" class="ml-auto min-h-11 px-2 text-sm text-red-700 hover:underline" @click="removeActivity(index)">
                   {{ t('common.delete') }}
                 </button>
               </div>

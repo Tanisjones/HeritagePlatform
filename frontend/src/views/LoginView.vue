@@ -61,12 +61,12 @@ const handleLogin = async () => {
 <template>
   <div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
     <div class="sm:mx-auto sm:w-full sm:max-w-md">
-      <h2 class="mt-6 text-center text-3xl font-display font-bold text-gray-900">
+      <h1 class="mt-6 text-center text-3xl font-display font-bold text-gray-900">
         {{ t('auth.login.welcome') }}
-      </h2>
+      </h1>
       <p class="mt-2 text-center text-sm text-gray-600">
         {{ t('auth.login.or') }}
-        <router-link to="/register" class="font-medium text-primary-600 hover:text-primary-500">
+        <router-link to="/register" class="inline-block py-1 font-medium text-primary-700 hover:text-primary-600 underline">
           {{ t('auth.login.createAccount') }}
         </router-link>
       </p>
@@ -120,7 +120,7 @@ const handleLogin = async () => {
             </div>
           </div>
 
-          <div v-if="error" class="text-red-600 text-sm text-center">
+          <div v-if="error" class="text-red-700 text-sm text-center" role="alert">
             {{ error }}
           </div>
 

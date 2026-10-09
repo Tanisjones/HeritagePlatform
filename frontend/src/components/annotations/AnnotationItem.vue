@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Annotation {
   id: string;
@@ -14,9 +16,11 @@ const props = defineProps<{
   annotation: Annotation;
 }>();
 
+const { locale } = useI18n();
+
 const formattedDate = computed(() => {
   const date = new Date(props.annotation.created_at);
-  return new Intl.DateTimeFormat('es-ES', {
+  return new Intl.DateTimeFormat(intlLocale(locale.value), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

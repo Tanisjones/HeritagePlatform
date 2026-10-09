@@ -1,0 +1,3352 @@
+{
+  "common": {
+    "brand": "Plataforma de Patrimoni",
+    "citySwitcher": "Ciutat",
+    "search": "Cerca",
+    "allStatus": "Tots els estats",
+    "title": "Títol",
+    "type": "Tipus",
+    "status": "Estat",
+    "contributor": "Col·laborador",
+    "date": "Data",
+    "actions": "Accions",
+    "saved": "S'ha desat correctament",
+    "description": "Descripció",
+    "heritageType": "Tipus de patrimoni",
+    "category": "Categoria",
+    "historicalPeriod": "Període històric",
+    "externalUrl": "URL del registre extern",
+    "location": "Ubicació",
+    "parish": "Parròquia",
+    "address": "Adreça",
+    "cancel": "Cancel·la",
+    "save": "Desa",
+    "select": "Selecciona...",
+    "errorLoading": "Error en carregar les dades",
+    "errorSaving": "Error en desar les dades",
+    "edit": "Edita",
+    "delete": "Elimina",
+    "previous": "Anterior",
+    "next": "Següent",
+    "pageInfo": "Pàgina {page} de {total}",
+    "noResults": "No s'han trobat resultats",
+    "loading": "Carregant...",
+    "clickToUpdateMap": "Fes clic al mapa per actualitzar el marcador d'ubicació.",
+    "mainImage": "Imatge principal",
+    "errorUploading": "Error en pujar la imatge",
+    "waitUpload": "Espera que acabi la càrrega",
+    "retry": "Torna-ho a provar",
+    "dismiss": "Descarta",
+    "confirm": "Confirma",
+    "error": "Error",
+    "errorGeneric": "Alguna cosa no ha anat bé. Torna-ho a provar.",
+    "back": "Torna",
+    "allCities": "Totes les ciutats",
+    "language": "Idioma",
+    "brandShort": "Patrimoni"
+  },
+  "nav": {
+    "home": "Inici",
+    "explore": "Explorar",
+    "routes": "Rutes",
+    "myRoutes": "Les meves rutes",
+    "activeRoutes": "Rutes actives",
+    "learn": "Aprendre",
+    "contribute": "Aportar",
+    "myContributions": "Les meves aportacions",
+    "moderation": "Moderació",
+    "dashboard": "Tauler",
+    "profile": "Perfil",
+    "progress": "El meu progrés",
+    "login": "Inicia la sessió",
+    "signup": "Registra't",
+    "logout": "Tanca la sessió",
+    "notifications": "Notificacions",
+    "myAccount": "El meu compte",
+    "teach": "Ensenyar",
+    "aiUsage": "Ús de la IA",
+    "openMenu": "Obre el menú",
+    "closeMenu": "Tanca el menú",
+    "me": "Jo",
+    "tabBar": "Navegació principal",
+    "research": "Investigar",
+    "researchTeam": "Estudis (equip)",
+    "myAssignments": "Les meves tasques"
+  },
+  "footer": {
+    "description": "Preservem i compartim el patrimoni cultural a través de la innovació digital col·laborativa.",
+    "quickLinks": "Enllaços ràpids",
+    "copyright": "© {year} {brand}.",
+    "rights": "Tots els drets reservats.",
+    "allCities": "Totes les ciutats",
+    "cityTitle": "Ciutat"
+  },
+  "a11y": {
+    "skipToContent": "Salta al contingut",
+    "pageChanged": "Pàgina carregada: {title}",
+    "results": "Resultats",
+    "searchItems": "Cerca elements patrimonials",
+    "searchRoutes": "Cerca rutes",
+    "sortBy": "Ordena per",
+    "typeFilter": "Tipus de patrimoni",
+    "viewMode": "Manera de veure els resultats",
+    "contentKind": "Tipus de contingut",
+    "locationMarker": "Ubicació seleccionada",
+    "notificationsUnread": "Notificacions: {n} sense llegir",
+    "moveActivityUp": "Puja l'activitat {n}",
+    "moveActivityDown": "Baixa l'activitat {n}",
+    "altText": {
+      "label": "Text alternatiu",
+      "labelFor": "Text alternatiu de {subject}",
+      "photoN": "la foto {n}",
+      "placeholder": "p. ex. Façana de pedra de la catedral amb dues torres",
+      "hint": "Descriu en una frase el que s'hi veu, per a qui no pot veure la imatge. No repeteixis el títol ni comencis amb «foto de».",
+      "required": "Escriu el text alternatiu (com a mínim 3 caràcters).",
+      "missing": "Cada imatge necessita el seu text alternatiu abans de continuar.",
+      "preview": "Previsualització de la imatge {n}"
+    }
+  },
+  "privacy": {
+    "policyLink": "Política de privadesa",
+    "registerNotice": "En crear un compte tractem les teves dades segons la nostra",
+    "panel": {
+      "title": "Les teves dades",
+      "intro": "Pots baixar una còpia de les teves dades o eliminar el teu compte quan vulguis. Més informació a la"
+    },
+    "export": {
+      "title": "Baixa les meves dades",
+      "description": "Un fitxer JSON amb el teu compte, el teu perfil i el que has creat o registrat a la plataforma.",
+      "button": "Baixa les meves dades",
+      "downloading": "S'està preparant la baixada…",
+      "done": "Baixada a punt: {file}",
+      "error": "No s'han pogut baixar les teves dades. Torna-ho a provar."
+    },
+    "delete": {
+      "sectionTitle": "Elimina el meu compte",
+      "sectionDescription": "Esborra el teu compte i les teves dades personals de manera definitiva.",
+      "open": "Elimina el meu compte…",
+      "title": "Vols eliminar el teu compte?",
+      "intro": "Abans de confirmar, revisa què s'esborra i què es conserva.",
+      "deletedTitle": "S'elimina",
+      "keptTitle": "Es conserva",
+      "effects": {
+        "account": "El teu compte i el teu perfil (nom, correu, preferències, assoliments).",
+        "research": "La teva participació en estudis: es retira i s'esborren les teves dades de recerca.",
+        "groups": "Els grups d'aprenentatge que vas crear, amb les seves tasques.",
+        "personal": "Les teves notificacions, els intents de qüestionaris i l'historial de converses amb la IA.",
+        "drafts": "Les teves preguntes, visualitzacions i històries privades o en esborrany, i els esborranys desats en aquest dispositiu.",
+        "contributions": "Les fitxes de patrimoni i les unitats didàctiques publicades: són contingut públic amb llicència oberta (CC), per això es mantenen, però ja no mostren el teu nom.",
+        "inquiry": "Les preguntes, visualitzacions i històries públiques: es mantenen sota «Compte eliminat»."
+      },
+      "irreversible": "Aquesta acció no es pot desfer.",
+      "password": "La teva contrasenya",
+      "confirmLabel": "Escriu {word} per confirmar",
+      "confirmHint": "En majúscules, exactament: {word}",
+      "submit": "Elimina definitivament",
+      "deleting": "S'està eliminant…",
+      "done": "El teu compte s'ha eliminat. Gràcies per haver-hi participat.",
+      "errors": {
+        "passwordRequired": "Escriu la teva contrasenya.",
+        "wrongPassword": "La contrasenya no és correcta.",
+        "confirmWord": "Escriu {word} per confirmar.",
+        "throttled": "Massa intents. Torna-ho a provar més tard.",
+        "generic": "No s'ha pogut eliminar el compte. Torna-ho a provar més tard."
+      }
+    },
+    "page": {
+      "title": "Política de privadesa",
+      "version": "Versió {version} · actualitzada el {date}",
+      "controller": "Responsable del tractament: {name}.",
+      "toc": "Contingut",
+      "error": "No s'ha pogut carregar la política de privadesa.",
+      "rightsHint": "Pots exercir els teus drets d'accés, portabilitat i supressió des de",
+      "rightsLink": "Les teves dades (al teu perfil)"
+    }
+  },
+  "legal": {
+    "footerNav": "Informació legal",
+    "privacy": "Privadesa",
+    "licensesLink": "Llicències",
+    "accessibilityLink": "Accessibilitat",
+    "contact": "Contacte",
+    "newWindow": "(s'obre en una finestra nova)",
+    "licenses": {
+      "title": "Llicències",
+      "intro": "El que es publica a la plataforma és patrimoni compartit: cada fitxa, imatge o unitat indica amb quina llicència es pot reutilitzar.",
+      "contentTitle": "Contingut aportat",
+      "content": "Qui aporta un contingut en tria la llicència. Les llicències Creative Commons permeten reutilitzar-lo citant-ne l'autoria; «Tots els drets reservats» o una llicència sense especificar no permeten reutilitzar-lo sense permís.",
+      "readLicense": "Llegeix la llicència",
+      "noReuse": "Reutilització només amb permís",
+      "attributionTitle": "Com citar",
+      "attribution": "Cita el títol, l'autoria que apareix a la fitxa («Atribució»), la plataforma i la llicència, amb un enllaç a la fitxa original.",
+      "mapsTitle": "Mapes",
+      "maps": "Els mapes fan servir dades i tessel·les de"
+    },
+    "accessibility": {
+      "title": "Accessibilitat",
+      "intro": "Volem que tothom pugui explorar, aprendre i aportar patrimoni, també amb lector de pantalla, només amb teclat, amb zoom o des del mòbil.",
+      "statusTitle": "Estat de compliment",
+      "status": "La plataforma té com a objectiu les Pautes d'Accessibilitat per al Contingut Web (WCAG) 2.2, nivell AA. És parcialment conforme: les limitacions conegudes s'indiquen a continuació.",
+      "measuresTitle": "Què hem fet",
+      "measures": [
+        "Enllaç «Salta al contingut» i focus visible en tots els controls.",
+        "En canviar de pàgina, el focus va al títol i el lector de pantalla l'anuncia.",
+        "Controls d'almenys 44 × 44 píxels a la navegació i als botons d'icona.",
+        "Etiquetes als formularis i missatges d'error associats a cada camp.",
+        "Text alternatiu obligatori en pujar imatges.",
+        "Es respecta la preferència de reduir el moviment.",
+        "Interfície en castellà, anglès i català."
+      ],
+      "limitationsTitle": "Limitacions conegudes",
+      "limitations": [
+        "Els mapes interactius no són del tot utilitzables amb teclat o lector de pantalla; la mateixa informació és a les llistes.",
+        "Alguns gràfics de les històries de dades només tenen una taula com a alternativa.",
+        "Els paquets SCORM baixats i part del contingut aportat per la comunitat poden no complir totes les pautes.",
+        "Algunes pantalles de gestió (moderació, equips de recerca) encara no s'han revisat a fons."
+      ],
+      "contactTitle": "Has trobat una barrera?",
+      "contact": "Explica'ns a quina pàgina i quin problema; intentarem resoldre'l o donar-te la informació en un altre format.",
+      "reviewed": "Darrera revisió: octubre de 2026."
+    }
+  },
+  "home": {
+    "hero": {
+      "title": "Descobreix el patrimoni cultural de {city}",
+      "subtitle": "Explora, aprèn i contribueix a preservar els nostres tresors culturals a través de la innovació digital col·laborativa."
+    },
+    "search": {
+      "placeholder": "Cerca elements patrimonials...",
+      "button": "Cerca"
+    },
+    "cta": {
+      "explore": "Explora el patrimoni",
+      "contribute": "Comença a aportar"
+    },
+    "stats": {
+      "items": "Elements patrimonials",
+      "tangible": "Material",
+      "intangible": "Immaterial",
+      "routes": "Rutes"
+    },
+    "map": {
+      "title": "Mapa patrimonial interactiu",
+      "subtitle": "Fes clic als marcadors per explorar els llocs patrimonials de {city}",
+      "loading": "Carregant elements patrimonials...",
+      "error": "Error en carregar els elements patrimonials",
+      "tryAgain": "Torna-ho a provar",
+      "viewDetails": "Mostra els detalls"
+    },
+    "features": {
+      "title": "Per què fer servir Heritage Platform?",
+      "learn": {
+        "title": "Aprendre",
+        "desc": "Descobreix continguts educatius sobre el ric patrimoni cultural de {city}"
+      },
+      "explore": {
+        "title": "Explorar",
+        "desc": "Navega per mapes interactius i descobreix llocs patrimonials a prop teu"
+      },
+      "contribute": {
+        "downloadScorm": "Baixa el paquet SCORM",
+        "downloadingScorm": "Baixant el SCORM...",
+        "downloadScormError": "No s'ha pogut baixar el paquet SCORM.",
+        "title": "Aportar",
+        "desc": "Comparteix coneixement i ajuda a preservar el nostre patrimoni cultural per a les generacions futures"
+      }
+    }
+  },
+  "explore": {
+    "title": "Elements patrimonials",
+    "searchPlaceholder": "Cerca...",
+    "filters": {
+      "all": "Tots",
+      "tangible": "Material",
+      "intangible": "Immaterial",
+      "category": "Categoria",
+      "parish": "Parròquia",
+      "media": "Mitjans",
+      "mediaImages": "Imatge",
+      "mediaAudio": "Àudio",
+      "mediaVideo": "Vídeo",
+      "mediaDocuments": "Document",
+      "mediaTextOnly": "Text narratiu",
+      "sortNewest": "Més recents",
+      "sortMostViewed": "Més vistos",
+      "sortMostFavorited": "Més desats",
+      "clear": "Neteja",
+      "tags": "Temes:"
+    },
+    "offline": {
+      "download": "Baixa per fer servir sense connexió",
+      "downloading": "Baixant...",
+      "ready": "Paquet sense connexió a punt",
+      "mustBeOnline": "Has d'estar en línia per baixar una zona i fer-la servir sense connexió.",
+      "downloadError": "No s'ha pogut fer la baixada sense connexió. Torna-ho a provar."
+    },
+    "view": {
+      "list": "Llista",
+      "map": "Mapa"
+    }
+  },
+  "routes": {
+    "title": "Rutes patrimonials",
+    "noRoutes": "No s'han trobat rutes.",
+    "empty": {
+      "title": "Encara no hi ha rutes",
+      "hint": "Crea la primera ruta patrimonial d'aquesta ciutat."
+    },
+    "actions": {
+      "create": "Crea una ruta"
+    }
+  },
+  "learn": {
+    "header": {
+      "subtitle": "Aprendre",
+      "title": "Aprèn sobre el patrimoni",
+      "description": "Recursos educatius sobre el patrimoni de la ciutat. Cerca per tema i filtra per tipus d'activitat, nivell, edat o idioma per trobar el que s'adapti millor a la teva classe o a tu."
+    },
+    "filters": {
+      "search": "Cerca",
+      "searchPlaceholder": "Paraules clau, títol, descripció",
+      "level": "Nivell de l'estudiant",
+      "resourceType": "Tipus de recurs",
+      "context": "Context",
+      "difficulty": "Dificultat",
+      "language": "Idioma",
+      "refresh": "Actualitza",
+      "clear": "Neteja els filtres",
+      "showing": "Es mostren {count} de {total} recursos",
+      "noResults": "No hi ha cap recurs que coincideixi amb els filtres seleccionats.",
+      "age": "Edat",
+      "time": "Durada",
+      "withObjectives": "Només amb objectius"
+    },
+    "options": {
+      "all": "Tots",
+      "allTypes": "Tots els tipus",
+      "anyContext": "Qualsevol context",
+      "any": "Qualsevol",
+      "beginner": "Principiant (molt fàcil / fàcil)",
+      "intermediate": "Intermedi (mitjà)",
+      "advanced": "Avançat (difícil / molt difícil)"
+    },
+    "labels": {
+      "interactivity": "Interactivitat",
+      "typicalTime": "Temps típic",
+      "keywords": "Paraules clau",
+      "download": "Baixa el paquet SCORM",
+      "downloading": "Baixant...",
+      "downloadError": "Error en la baixada.",
+      "loadError": "Ara mateix no es poden carregar els recursos d'aprenentatge.",
+      "objectives": "Objectius",
+      "viewItem": "Mostra l'element patrimonial",
+      "loginToDownload": "Inicia la sessió per baixar el paquet SCORM",
+      "loadMore": "Carrega'n més",
+      "loadingMore": "Carregant…"
+    },
+    "resourceTypes": {
+      "exercise": "Exercici",
+      "simulation": "Simulació",
+      "questionnaire": "Qüestionari",
+      "diagram": "Diagrama",
+      "figure": "Figura",
+      "graph": "Gràfic",
+      "slide": "Diapositiva",
+      "table": "Taula",
+      "narrative_text": "Text narratiu",
+      "exam": "Examen",
+      "experiment": "Experiment",
+      "problem_statement": "Plantejament del problema",
+      "self_assessment": "Autoavaluació",
+      "lecture": "Lliçó"
+    },
+    "difficulties": {
+      "very_easy": "Molt fàcil",
+      "easy": "Fàcil",
+      "medium": "Mitjana",
+      "difficult": "Difícil",
+      "very_difficult": "Molt difícil"
+    },
+    "languages": {
+      "es": "Castellà",
+      "en": "Anglès",
+      "qu": "Kichwa"
+    },
+    "tabs": {
+      "all": "Tots els nivells",
+      "school": "Primària / Secundària",
+      "higher_education": "Educació superior",
+      "training": "Formació professional",
+      "other": "Altres"
+    },
+    "ageBands": {
+      "children": "Infància (<12)",
+      "teens": "Adolescència (12-17)",
+      "adults": "Adults (18+)"
+    },
+    "timeBands": {
+      "short": "Curta (<30 min)",
+      "medium": "Mitjana (30-90 min)",
+      "long": "Llarga (>90 min)"
+    },
+    "ages": {
+      "all": "Totes les edats",
+      "range": "{range} anys",
+      "plus": "{age}+ anys"
+    },
+    "plans": {
+      "title": "Plans de classe",
+      "description": "Seqüències didàctiques creades per docents amb el patrimoni de la ciutat.",
+      "standardFilter": "Estàndard curricular",
+      "allStandards": "Tots els estàndards",
+      "emptyForStandard": "Encara no hi ha plans publicats per a aquest estàndard."
+    }
+  },
+  "ai": {
+    "draftButton": "Esborrany amb IA",
+    "metadataButton": "Suggereix metadades amb IA",
+    "metadataGenerating": "Analitzant…",
+    "metadataApplied": "S'han aplicat les metadades suggerides. Revisa-les abans de continuar.",
+    "metadataKeywordsOnly": "La IA ha suggerit paraules clau. Revisa-les més avall.",
+    "metadataNothing": "La IA no ha pogut suggerir metadades per a aquest recurs.",
+    "generating": "Generant…",
+    "unavailable": "La IA no està disponible en aquesta instal·lació.",
+    "rateLimited": "Massa sol·licituds a la IA. Torna-ho a provar d'aquí a una estona.",
+    "genericError": "La sol·licitud a la IA ha fallat.",
+    "educationalButton": "Genera metadades educatives amb IA",
+    "educationalGenerating": "Generant metadades educatives…",
+    "educationalApplied": "S'han aplicat les metadades educatives suggerides. Revisa-les i edita-les.",
+    "errors": {
+      "inputTooLarge": "El contingut és massa llarg per a la IA. Escurça'l i torna-ho a provar.",
+      "outputTruncated": "La resposta de la IA ha quedat incompleta. Torna-ho a provar.",
+      "invalidOutput": "La IA ha retornat una resposta que no s'ha pogut interpretar. Torna-ho a provar.",
+      "blocked": "La IA no pot processar aquest contingut. Revisa'l o continua sense assistència.",
+      "budgetExceeded": "S'ha arribat al límit mensual d'ús de la IA. Torna-ho a provar el mes vinent.",
+      "timeout": "La IA ha trigat massa a respondre. Torna-ho a provar.",
+      "providerError": "El servei d'IA no ha pogut completar aquesta petició. Torna-ho a provar.",
+      "streamBusy": "Ja tens un disseny en marxa. Espera que acabi (o atura'l) abans d'enviar un altre missatge.",
+      "capacity": "Ara mateix l'assistent està molt ocupat. Torna-ho a provar d'aquí a un minut.",
+      "sessionExpired": "La teva sessió ha caducat. Torna a iniciar la sessió per fer servir la IA.",
+      "forbidden": "No tens permís per fer servir aquest assistent aquí.",
+      "badRequest": "La IA no ha pogut processar aquesta petició. Revisa les dades i torna-ho a provar."
+    },
+    "badge": "Assistit per IA",
+    "panel": {
+      "close": "Tanca"
+    },
+    "proposal": {
+      "current": "Ara",
+      "suggested": "Proposta",
+      "empty": "(buit)",
+      "accept": "Accepta",
+      "acceptEdited": "Accepta amb els meus canvis",
+      "edit": "Edita",
+      "discard": "Descarta",
+      "regenerate": "Regenera",
+      "regenerating": "Regenerant…"
+    },
+    "designer": {
+      "cta": "Dissenya amb IA",
+      "back": "Torna a Ensenyar",
+      "title": "Dissenya una unitat amb IA",
+      "subtitle": "Explica a l'assistent què vols ensenyar. Et proposarà una unitat amb fitxes i rutes publicades de la ciutat; no es desa res fins que no creïs l'esborrany.",
+      "newConversation": "Conversa nova",
+      "cityLabel": "Ciutat:",
+      "cityHint": "L'assistent només fa servir contingut publicat d'aquesta ciutat.",
+      "unavailable": "Ara mateix l'assistent d'IA no està disponible.",
+      "manualPlan": "Crea un pla a mà",
+      "intro": {
+        "title": "Quina unitat vols preparar?",
+        "text": "Indica el curs, l'assignatura, la durada i què vols que aprengui el teu grup. Pots començar amb un exemple:"
+      },
+      "examples": {
+        "one": "Una unitat de 3 sessions d'Història per a 8è de bàsica sobre el patrimoni colonial de {city}.",
+        "two": "Una sortida de camp de 2 hores per {city} amb una ruta publicada i un qüestionari final.",
+        "three": "Una sessió de Llengua per a batxillerat que faci servir llegendes i tradicions orals de {city}."
+      },
+      "conversation": "Conversa amb l'assistent",
+      "you": "Tu",
+      "assistant": "Assistent",
+      "toolsUsed": "Consultes de l'assistent",
+      "thinking": "L'assistent està pensant…",
+      "stopped": "Resposta aturada.",
+      "retry": "Torna-ho a provar",
+      "proposalReady": "Proposta d'unitat a punt per revisar.",
+      "inputLabel": "El teu missatge",
+      "changesLabel": "Què vols canviar de la proposta?",
+      "placeholder": "Descriu la unitat que vols preparar…",
+      "changesPlaceholder": "Per exemple: més curta, per a 6è de bàsica, amb una activitat a la catedral…",
+      "inputHint": "Retorn per enviar · Maj+Retorn per a una línia nova.",
+      "stop": "Atura",
+      "send": "Envia",
+      "editorHint": "Prefereixes que la IA et proposi una unitat completa?",
+      "created": "S'ha creat l'esborrany. Revisa'l abans de publicar-lo.",
+      "createdWithWarnings": "S'ha creat l'esborrany amb {count} avís/avisos. Revisa'l abans de publicar-lo.",
+      "errors": {
+        "create": "No s'ha pogut crear l'esborrany.",
+        "incomplete": "La resposta s'ha tallat abans d'acabar. Torna-ho a provar.",
+        "sessionExpired": "La teva sessió ha caducat. La conversa s'ha desat: inicia la sessió i podràs continuar."
+      },
+      "status": {
+        "search_heritage": "Cercant fitxes…",
+        "get_heritage": "Llegint una fitxa…",
+        "list_routes": "Consultant rutes…",
+        "search_curriculum": "Cercant al currículum…",
+        "invalid_proposal": "La proposta no era vàlida; l'assistent la corregeix…",
+        "max_rounds": "L'assistent ha arribat al límit de consultes.",
+        "working": "Treballant…"
+      },
+      "proposal": {
+        "label": "Proposta d'unitat",
+        "minutes": "{n} min",
+        "activityCount": "1 activitat | {count} activitats",
+        "questionCount": "1 pregunta | {count} preguntes",
+        "objectives": "Objectius",
+        "activities": "Activitats",
+        "item": "Fitxa",
+        "route": "Ruta",
+        "warnings": "Avisos de la revisió automàtica",
+        "requestChanges": "Demana canvis",
+        "openDraft": "Obre l'esborrany",
+        "create": "Crea l'esborrany",
+        "creating": "Creant…",
+        "draftNote": "Es desarà com a esborrany privat marcat «Assistit per IA»; podràs editar-ho tot."
+      },
+      "login": "Inicia la sessió",
+      "sessionExpiredHint": "La teva sessió ha caducat: inicia la sessió per continuar amb aquesta conversa."
+    },
+    "quiz": {
+      "open": "Genera preguntes amb IA",
+      "title": "Genera preguntes amb IA",
+      "generating": "Generant preguntes…",
+      "items": "Fitxes en què basar-se (màx. {max})",
+      "noItems": "Aquesta activitat encara no té fitxes vinculades: cerca'n alguna.",
+      "searchLabel": "Afegeix una altra fitxa",
+      "searchPlaceholder": "Cerca fitxes publicades…",
+      "count": "Quantes",
+      "types": "Tipus",
+      "generate": "Genera",
+      "proposals": "1 pregunta proposada | {count} preguntes proposades",
+      "acceptAll": "Afegeix-les totes",
+      "accept": "Afegeix al qüestionari",
+      "correct": "Correcta",
+      "answer": "Resposta",
+      "announce": "La IA proposa 1 pregunta. | La IA proposa {count} preguntes.",
+      "nothing": "La IA no ha proposat cap pregunta.",
+      "added": "S'ha afegit 1 pregunta a l'esborrany; desa per conservar-la. | S'han afegit {count} preguntes a l'esborrany; desa per conservar-les.",
+      "badge": "Generada per IA"
+    },
+    "summaries": {
+      "title": "Llegeix al teu nivell",
+      "levelLabel": "Nivell de lectura",
+      "levels": {
+        "easy": "Fàcil",
+        "general": "General",
+        "advanced": "Avançat"
+      },
+      "reviewed": "Resum revisat per l'equip de curadors.",
+      "fallback": "Encara no hi ha cap resum aprovat d'aquest nivell en el teu idioma; es mostra la descripció.",
+      "authorTitle": "Resums (docents i curadors)",
+      "generating": "Generant el resum…",
+      "language": "Idioma",
+      "languages": {
+        "es": "Castellà",
+        "en": "Anglès"
+      },
+      "status": {
+        "draft": "Esborrany: només el veuen docents i curadors",
+        "approved": "Aprovat: visible per a tothom"
+      },
+      "editLabel": "Text del resum",
+      "editNote": "En desar-lo, el resum torna a ser un esborrany i cal aprovar-lo de nou.",
+      "none": "Encara no hi ha cap resum d'aquest nivell i idioma.",
+      "generate": "Genera el resum",
+      "regenerate": "Regenera",
+      "approve": "Aprova",
+      "needsCurator": "Només un curador de la ciutat d'aquesta fitxa el pot aprovar.",
+      "regenerateTitle": "Vols regenerar el resum?",
+      "regenerateMessage": "El text actual (encara que estigui aprovat o editat) se substituirà per un esborrany nou de la IA.",
+      "generated": "S'ha generat l'esborrany. Revisa'l abans d'aprovar-lo.",
+      "saved": "S'ha desat el resum com a esborrany.",
+      "approved": "Resum aprovat: ja és visible per a tothom.",
+      "errors": {
+        "approveForbidden": "Només un curador de la ciutat d'aquesta fitxa pot aprovar resums.",
+        "approvedForbidden": "Només un curador de la ciutat d'aquesta fitxa pot canviar un resum aprovat."
+      },
+      "proposeDraft": "Proposa un esborrany",
+      "approvedLocked": "Aquest resum ja està aprovat. Només un curador de la ciutat d'aquesta fitxa el pot editar o regenerar."
+    },
+    "transcribe": {
+      "button": "Transcriu",
+      "again": "Torna a transcriure",
+      "title": "Transcripció",
+      "recordings": "Enregistraments",
+      "saved": "S'ha desat la transcripció",
+      "copyTranscript": "Copia la transcripció",
+      "copySummary": "Copia el resum",
+      "copied": "S'ha copiat al porta-retalls.",
+      "copyFailed": "No s'ha pogut copiar.",
+      "status": {
+        "starting": "Enviant…",
+        "queued": "A la cua: la transcripció començarà aviat…",
+        "running": "Transcrivint… pot trigar uns minuts.",
+        "stale": "La transcripció encara és a la cua. Torna més tard per veure'n el resultat."
+      },
+      "errors": {
+        "forbidden": "No pots transcriure aquest fitxer.",
+        "failed": "La transcripció ha fallat.",
+        "poll": "S'ha perdut la connexió en consultar la transcripció. Torna a carregar la pàgina per veure'n el resultat.",
+        "notInstalled": "La transcripció no està disponible en aquest servidor."
+      },
+      "empty": "No s'ha detectat veu a l'enregistrament.",
+      "transcript": "Transcripció automàtica",
+      "reviewNote": "Transcripció automàtica: revisa-la abans de fer-la servir.",
+      "summary": "Resum",
+      "fields": {
+        "topics": "Temes",
+        "people": "Persones",
+        "places": "Llocs",
+        "dates": "Dates",
+        "possible_errors": "Possibles errors de transcripció"
+      },
+      "summaryFailed": "No s'ha pogut generar el resum; la transcripció sí que està disponible.",
+      "details": "Detalls tècnics",
+      "checkAgain": "Torna a comprovar-ho"
+    }
+  },
+  "embed": {
+    "openPlatform": "Obre la plataforma"
+  },
+  "ask": {
+    "title": "Pregunta-li al patrimoni",
+    "subtitle": "Fes preguntes sobre el patrimoni de {city}. Les respostes es basen només en les fitxes publicades de la ciutat i hi enllacen.",
+    "launcher": "Pregunta-li al patrimoni",
+    "openFullPage": "Pantalla completa",
+    "close": "Tanca",
+    "backToCity": "Torna a {city}",
+    "notice": "Assistit per IA: es pot equivocar; comprova les fitxes citades.",
+    "unavailable": "Ara mateix l'assistent no està disponible. Mentrestant, pots explorar les fitxes.",
+    "signInPrompt": "Inicia la sessió per fer preguntes al patrimoni de {city}.",
+    "signIn": "Inicia la sessió",
+    "intro": {
+      "title": "Què vols saber de {city}?",
+      "text": "Pregunta amb les teves paraules. L'assistent cerca a les fitxes publicades i et diu d'on surt cada dada."
+    },
+    "examples": {
+      "one": "Quins edificis colonials puc visitar a {city}?",
+      "two": "Quines festes tradicionals se celebren a {city}?",
+      "three": "Proposa un passeig curt pel centre històric de {city}."
+    },
+    "conversation": "Conversa",
+    "you": "Tu",
+    "assistant": "Assistent",
+    "inputLabel": "La teva pregunta",
+    "placeholder": "Escriu una pregunta…",
+    "inputHint": "Retorn envia · Maj+Retorn, línia nova.",
+    "sessionExpiredHint": "La teva sessió ha caducat. Torna a iniciar la sessió per continuar.",
+    "send": "Pregunta",
+    "stop": "Atura",
+    "retry": "Torna-ho a provar",
+    "newConversation": "Conversa nova",
+    "thinking": "Cercant a les fitxes…",
+    "stopped": "Resposta aturada.",
+    "answerReady": "Resposta a punt.",
+    "citedItems": "Fitxes citades",
+    "status": {
+      "search_heritage": "Cercant fitxes…",
+      "get_heritage": "Llegint una fitxa…",
+      "list_routes": "Consultant les rutes…",
+      "max_rounds": "Acabant la resposta…",
+      "working": "Treballant…"
+    },
+    "errors": {
+      "incomplete": "La resposta s'ha tallat abans d'acabar. Torna-ho a provar.",
+      "sessionExpired": "La teva sessió ha caducat."
+    }
+  },
+  "studyAnalysis": {
+    "tabs": {
+      "conditions": "Condicions",
+      "analysis": "Anàlisi"
+    },
+    "conditions": {
+      "intro": "Les condicions són els braços de l'estudi: cadascuna treballa amb una unitat i amb uns grups d'aprenentatge. L'anàlisi compara els participants segons la seva condició.",
+      "new": "Condició nova",
+      "readOnly": "Només les persones investigadores i la responsable de l'estudi poden canviar les condicions.",
+      "code": "Codi",
+      "codeHelp": "Curt i sense espais, p. ex. A o control.",
+      "label": "Nom",
+      "description": "Descripció",
+      "unit": "Unitat",
+      "noUnit": "Sense unitat",
+      "unitHelp": "Unitats publicades de les ciutats de l'estudi.",
+      "unitsError": "No s'han pogut carregar les unitats publicades.",
+      "missing": "Indica el codi i el nom.",
+      "none": "Encara no hi ha condicions.",
+      "deleteConfirm": "Vols eliminar la condició «{label}»? Els seus grups es quedaran sense condició.",
+      "groups": "Grups",
+      "noGroupsInArm": "Cap grup en aquesta condició.",
+      "members": "{n} inscrits",
+      "inArm": "ara a «{arm}»",
+      "removeGroup": "Treu el grup {group} de la condició",
+      "addGroup": "Afegeix un grup de l'estudi",
+      "pickGroup": "Tria un grup…",
+      "addToArm": "Afegeix a la condició",
+      "assign": "Assigna la unitat als grups",
+      "assignHelp": "Per assignar-la, la condició necessita una unitat publicada i almenys un grup.",
+      "assigned": "Unitat assignada: {n} tasques noves.",
+      "assignedNone": "Tots els grups ja tenien aquesta unitat assignada.",
+      "assignError": "No s'ha pogut assignar la unitat.",
+      "groupsHidden": "Només les persones docents veuen els seus grups d'aprenentatge. Els grups que ja són en una condició hi apareixen.",
+      "noGroups": "No tens grups d'aprenentatge vinculats a aquest estudi. Crea'n un a Docència › Grups i vincula'l a l'estudi."
+    },
+    "analysis": {
+      "intro": "Estadística descriptiva dels participants amb consentiment vigent. Les puntuacions van de 0 a 100.",
+      "dataRolesOnly": "L'anàlisi només està disponible per a la responsable de l'estudi i les persones investigadores.",
+      "prePicker": "Pretest",
+      "postPicker": "Postest",
+      "autoPair": "Aparella automàticament",
+      "compare": "Compara",
+      "pickBoth": "Tria un pretest i un postest, o deixa'ls tots dos en automàtic.",
+      "sample": "Mostra",
+      "participants": "Participants",
+      "noCondition": "Sense condició",
+      "total": "Total",
+      "noPrePost": "No hi ha cap parell pretest/postest per comparar. Crea dos instruments amb codis com ara «coneixement-pre» i «coneixement-post».",
+      "prepostTitle": "{pre} → {post}",
+      "prepostTable": "Taula pre/post per condició",
+      "prepostCaption": "Comparació {pre} → {post} per condició",
+      "condition": "Condició",
+      "meanPre": "Mitjana pre",
+      "meanPost": "Mitjana post",
+      "gain": "Guany mitjà ± DE",
+      "dzLong": "Mida de l'efecte aparellat (d de Cohen per a mesures repetides)",
+      "nDetail": "pre {pre} · post {post}",
+      "contrastTitle": "Contrast entre «{a}» i «{b}»",
+      "contrastText": "El guany mitjà de «{a}» supera el de «{b}» en {diff} punts; g de Hedges = {g}",
+      "magnitude": {
+        "negligible": "efecte negligible",
+        "small": "efecte petit",
+        "medium": "efecte mitjà",
+        "large": "efecte gran"
+      },
+      "barsTitle": "Mitjana pre i post per condició",
+      "barText": "{condition}: mitjana pre {pre}, mitjana post {post}.",
+      "pre": "Pre",
+      "post": "Post",
+      "scale": "Escala de 0 a 100. Sense barra: cel·la amb pocs participants.",
+      "processTitle": "Traces d'activitat",
+      "processIntro": "Declaracions xAPI registrades per participant, per condició.",
+      "noProcess": "Encara no hi ha activitat registrada.",
+      "processLegend": "Cada cel·la: mitjana ± DE per participant · % amb almenys una.",
+      "verbs": {
+        "statements": "Total",
+        "attempted": "Intents",
+        "answered": "Respostes",
+        "completed": "Completades",
+        "used-ai": "Ús de la IA",
+        "arrived": "Parades",
+        "submitted": "Enviaments"
+      },
+      "notesTitle": "Notes",
+      "tooFewExplain": "{marker}: la cel·la té menys de {n} participants; per privadesa i solidesa no se'n mostren els estadístics.",
+      "totalHidden": "Total {marker}: s'amaga perquè un grup té menys de {n} participants; amb el total i els altres grups se'n podrien recalcular els estadístics.",
+      "toExport": "Ves a l'exportació de dades"
+    }
+  },
+  "walk": {
+    "start": "Comença el passeig",
+    "startHint": "Pantalla completa amb la parada següent, la distància i l'arribada automàtica.",
+    "title": "Mode passeig",
+    "exit": "Surt",
+    "progressLabel": "Parades completades",
+    "nextStop": "Parada {n} de {total}",
+    "meters": "{n} m",
+    "kilometers": "{n} km",
+    "minutes": "{n} min a peu",
+    "noDistance": "S'espera la teva ubicació per calcular la distància.",
+    "compass": {
+      "n": "al nord",
+      "ne": "al nord-est",
+      "e": "a l'est",
+      "se": "al sud-est",
+      "s": "al sud",
+      "sw": "al sud-oest",
+      "w": "a l'oest",
+      "nw": "al nord-oest"
+    },
+    "arrived": "Ja hi soc",
+    "skip": "Salta",
+    "details": "Mostra la parada",
+    "autoHint": "Quan t'hi acostis a uns 30 m, la parada es marcarà sola.",
+    "locating": "Cercant la teva ubicació…",
+    "deniedTitle": "Sense permís d'ubicació",
+    "deniedText": "Activa la ubicació per a aquest web a la configuració del navegador per veure la distància i l'arribada automàtica. Mentrestant, fes servir «Ja hi soc».",
+    "retryLocation": "Torna-ho a provar",
+    "unsupported": "Aquest navegador no ofereix ubicació: fes servir «Ja hi soc» a cada parada.",
+    "unavailable": "Ara no es pot obtenir la teva ubicació. Ho continuem intentant.",
+    "lowAccuracy": "Ubicació imprecisa (±{m} m)",
+    "lowBattery": "Bateria baixa: ubicació en mode d'estalvi",
+    "screenOn": "Pantalla encesa",
+    "offline": "Sense connexió",
+    "offlineSaved": "Sense connexió · ruta desada",
+    "offlineNotSaved": "Sense connexió i aquesta ruta no està desada. Baixa-la per fer-la servir sense connexió.",
+    "loadError": "No s'ha pogut carregar la ruta.",
+    "retry": "Torna-ho a provar",
+    "youArrived": "Ja hi ets!",
+    "openItem": "Mostra la fitxa",
+    "continue": "Continua el passeig",
+    "nextArrival": "Arribada següent ({n} més)",
+    "close": "Tanca",
+    "noStops": "Aquesta ruta no té parades.",
+    "finishedTitle": "Passeig completat!",
+    "finishedText": "Has recorregut les {n} parades.",
+    "complete": "Completa la ruta",
+    "completed": "Ruta completada. Enhorabona!",
+    "completeError": "No s'ha pogut completar la ruta. Torna-ho a provar amb connexió.",
+    "announceArrived": "Has arribat a {stop}. Parada següent: {next}.",
+    "announceFinished": "Has arribat a {stop}. Era l'última parada.",
+    "announceSkipped": "Parada saltada. Següent: {next}.",
+    "announceDone": "Parada saltada. No queden més parades."
+  },
+  "myContributions": {
+    "title": "Les meves aportacions",
+    "refresh": "Actualitza",
+    "loginRequiredTitle": "Cal iniciar la sessió",
+    "loginRequiredText": "Inicia la sessió per veure les teves aportacions.",
+    "statusLabel": "Estat",
+    "loading": "Carregant…",
+    "empty": "No hi ha aportacions.",
+    "filters": {
+      "all": "Totes",
+      "pending": "Pendent",
+      "changesRequested": "Canvis sol·licitats",
+      "published": "Publicada",
+      "rejected": "Rebutjada",
+      "draft": "Esborrany"
+    },
+    "submitDraft": "Envia a revisió",
+    "stats": {
+      "title": "Les meves estadístiques d'aportació",
+      "total": "Total",
+      "pending": "Pendents",
+      "changes": "Canvis",
+      "published": "Publicades",
+      "rejected": "Rebutjades"
+    },
+    "card": {
+      "submitted": "Enviada:",
+      "feedback": "Comentaris",
+      "edit": "Edita"
+    },
+    "detailTitle": "Aportació",
+    "editTitle": "Edita l'aportació",
+    "edit": {
+      "save": "Desa",
+      "resubmit": "Torna a enviar a revisió"
+    },
+    "feedbackCard": {
+      "title": "Comentaris del curador",
+      "empty": "Encara no hi ha comentaris.",
+      "message": "Missatge",
+      "total": "Total",
+      "completeness": "Completesa",
+      "accuracy": "Precisió",
+      "media": "Mitjans"
+    }
+  },
+  "heritage": {
+    "detail": {
+      "unknownLocation": "Ubicació desconeguda",
+      "document": "Document",
+      "viewOriginal": "Mostra l'original",
+      "about": "Sobre el patrimoni",
+      "educationalContext": "Context educatiu",
+      "resourceType": "Tipus de recurs",
+      "difficulty": "Dificultat",
+      "targetAudience": "Públic destinatari",
+      "learningTime": "Temps d'aprenentatge",
+      "selfPaced": "Al teu ritme",
+      "unspecified": "No especificat",
+      "na": "N/D",
+      "general": "General",
+      "rightsUsage": "Drets i ús",
+      "cost": "Cost",
+      "paid": "De pagament",
+      "free": "Gratuït",
+      "metadata": "Metadades",
+      "language": "Idioma",
+      "coverage": "Cobertura",
+      "global": "Global",
+      "communityInsights": "Perspectives de la comunitat",
+      "exploreLocation": "Explora la ubicació",
+      "getDirections": "Com arribar-hi",
+      "quickFacts": "Dades ràpides",
+      "created": "Creat",
+      "relationsTitle": "Relacions",
+      "relationsNone": "Encara no hi ha relacions.",
+      "relationsAdd": "Afegeix una relació",
+      "relationsTargetMedia": "Mitjà",
+      "relationsTargetItem": "Element patrimonial",
+      "relationsTargetUrl": "URL",
+      "relationsKind": "Tipus de relació",
+      "relationsTarget": "Destinació",
+      "relationsChoose": "Tria…",
+      "relationsNeedMoreMedia": "Adjunta almenys dos fitxers multimèdia per relacionar-los.",
+      "relationsItemIdPlaceholder": "Enganxa l'UUID de l'element patrimonial",
+      "relationsDescription": "Descripció (opcional)",
+      "relationsSave": "Desa la relació",
+      "relationsSaving": "Desant…",
+      "relationsSelectTarget": "Selecciona una destinació.",
+      "relationsMissingLom": "Aquest element encara no té metadades LOM.",
+      "relationKinds": {
+        "is_part_of": "És part de",
+        "has_part": "Té com a part",
+        "is_version_of": "És versió de",
+        "has_version": "Té versió",
+        "is_format_of": "És format de",
+        "has_format": "Té format",
+        "references": "Fa referència a",
+        "is_referenced_by": "Referenciat per",
+        "is_similar_to": "És similar a",
+        "requires": "Requereix",
+        "is_required_by": "Requerit per"
+      },
+      "notFound": "No s'ha trobat l'element",
+      "notFoundDesc": "L'element patrimonial que cerques no existeix.",
+      "downloadScorm": "Baixa el paquet SCORM",
+      "downloadingScorm": "Baixant el SCORM...",
+      "downloadScormError": "No s'ha pogut baixar el paquet SCORM.",
+      "backToExplore": "Torna a Explorar",
+      "editEducational": "Edita les metadades educatives",
+      "noEducationalYet": "Encara no hi ha metadades educatives. Fes servir «Edita» per afegir-ne.",
+      "noMedia": "Aquest element encara no té fitxers multimèdia.",
+      "relationsSaveError": "No s'ha pogut desar la relació. Torna-ho a provar.",
+      "mediaTitles": {
+        "mainImage": "Imatge principal",
+        "image": "Imatge",
+        "video": "Vídeo",
+        "audio": "Àudio",
+        "document": "Document",
+        "text": "Text",
+        "cover": "Imatge de portada"
+      },
+      "questionBank": {
+        "title": "Banc de preguntes de la fitxa",
+        "help": "Preguntes compartides d'aquesta fitxa. Els plans de classe les copien amb «Importa les preguntes de la fitxa».",
+        "edit": "Edita les preguntes",
+        "hide": "Amaga les preguntes"
+      }
+    },
+    "annotations": {
+      "title": "Anotacions de la comunitat",
+      "add": "Afegeix una anotació",
+      "empty": "Encara no hi ha anotacions",
+      "emptyDesc": "Sigues el primer a compartir les teves observacions sobre aquest element patrimonial.",
+      "loginReq": "per afegir les teves pròpies anotacions i contribuir al coneixement de la comunitat.",
+      "loginLink": "Inicia la sessió",
+      "form": {
+        "title": "Afegeix la teva anotació",
+        "placeholder": "Comparteix les teves observacions, coneixements o records sobre aquest element patrimonial...",
+        "cancel": "Cancel·la",
+        "submit": "Envia l'anotació",
+        "submitting": "Enviant...",
+        "reward": "Guanyaràs 10 punts per afegir una anotació!",
+        "errorEmpty": "Escriu el contingut de la teva anotació.",
+        "errorSubmit": "Error en crear l'anotació. Torna-ho a provar."
+      }
+    }
+  },
+  "contribute": {
+    "title": "Aportar",
+    "modeQuick": "Mode ràpid",
+    "modeFull": "Mode complet",
+    "toFull": "Passa al mode complet",
+    "toQuick": "Torna al mode ràpid",
+    "modeFullHint": "Tots els camps, inclosa la capa educativa (IEEE-LOM) i documents PDF.",
+    "routePrompt": "Prefereixes unir diversos llocs en un recorregut?",
+    "routeLink": "Crea una ruta"
+  },
+  "routesUi": {
+    "createRouteTitle": "Crea una ruta cultural",
+    "createRouteDesc": "Combina diversos elements patrimonials en una ruta perquè els visitants la segueixin.",
+    "createRoute": "Crea una ruta",
+    "loading": "Carregant…",
+    "pages": {
+      "createRouteTitle": "Crea una ruta",
+      "myRoutesTitle": "Les meves rutes",
+      "activeRoutesTitle": "Rutes actives"
+    },
+    "nav": {
+      "back": "Torna",
+      "myRoutes": "Les meves rutes",
+      "active": "Actives",
+      "followMe": "Segueix la meva ubicació",
+      "stopFollowing": "Deixa de seguir",
+      "distanceToNext": "A {meters} m de la parada següent"
+    },
+    "actions": {
+      "startRoute": "Inicia la ruta",
+      "inProgress": "En curs",
+      "complete": "Completa",
+      "startAgain": "Torna a començar",
+      "viewStops": "Mostra les parades",
+      "submitForReview": "Envia a revisió",
+      "checkIn": "Registra",
+      "skip": "Omet",
+      "search": "Cerca",
+      "add": "Afegeix",
+      "remove": "Elimina",
+      "saveRoute": "Desa la ruta",
+      "share": "Comparteix",
+      "archive": "Arxiva"
+    },
+    "states": {
+      "noStopsYet": "Encara no hi ha parades.",
+      "routeNotFound": "No s'ha trobat la ruta.",
+      "noActiveRoutes": "No hi ha rutes actives.",
+      "noRoutesYet": "Encara no tens rutes.",
+      "addAtLeastOneStop": "Afegeix almenys una parada cercant elements patrimonials a dalt."
+    },
+    "detail": {
+      "completedAt": "Completada el {datetime}"
+    },
+    "progress": {
+      "title": "Progrés",
+      "visitedSummary": "{visited} / {total} parades visitades ({percent}%)",
+      "started": "Iniciada: {startedAt}",
+      "next": "Següent: {title}",
+      "allVisited": "Has visitat totes les parades. Ja pots completar la ruta."
+    },
+    "stop": {
+      "suggestedTime": "Temps suggerit: {time}",
+      "stopLabel": "Parada {order}",
+      "suggestedTimeLabel": "Temps suggerit (HH:MM:SS)",
+      "arrivalInstructionsLabel": "Instruccions d'arribada",
+      "arrivalInstructionsPlaceholder": "p. ex., Troba't a l'entrada principal"
+    },
+    "rating": {
+      "title": "Valora aquesta ruta",
+      "outOfFive": "{rating}/5",
+      "optionalCommentPlaceholder": "Comentari opcional…",
+      "submit": "Envia la valoració"
+    },
+    "form": {
+      "routeDetailsTitle": "Detalls de la ruta",
+      "titleLabel": "Títol",
+      "titlePlaceholder": "p. ex., Passeig pel centre històric",
+      "themeLabel": "Tema (text lliure)",
+      "themePlaceholder": "p. ex., Arquitectura colonial",
+      "themeCategoryLabel": "Categoria temàtica",
+      "themeCategoryNone": "— Sense categoria —",
+      "descriptionLabel": "Descripció",
+      "descriptionPlaceholder": "Descriu la ruta…",
+      "estimatedDurationLabel": "Durada estimada (HH:MM:SS)",
+      "distanceLabel": "Distància (km)",
+      "stopsTitle": "Parades",
+      "searchHeritageItemsPlaceholder": "Cerca elements patrimonials…"
+    },
+    "filters": {
+      "searchPlaceholder": "Cerca rutes…",
+      "wheelchairAccessible": "Accessible amb cadira de rodes"
+    },
+    "difficulty": {
+      "label": "Dificultat",
+      "easy": "Fàcil",
+      "medium": "Mitjana",
+      "hard": "Difícil"
+    },
+    "bestSeason": {
+      "label": "Millor temporada",
+      "spring": "Primavera",
+      "summer": "Estiu",
+      "autumn": "Tardor",
+      "winter": "Hivern",
+      "yearRound": "Tot l'any"
+    },
+    "metadata": {
+      "stop": "{count} parada",
+      "stops": "{count} parades",
+      "wheelchair": "Cadira de rodes"
+    },
+    "status": {
+      "draft": "Esborrany",
+      "pending": "Pendent de revisió",
+      "changes_requested": "Canvis sol·licitats",
+      "rejected": "Rebutjada",
+      "archived": "Arxivada",
+      "published": "Publicada"
+    },
+    "mapTitle": "Mapa",
+    "mapSubtitle": "Parades i ruta suggerida.",
+    "stopsTitle": "Parades",
+    "routeCompletedTitle": "Ruta completada",
+    "congratsTitle": "Felicitats!",
+    "congratsBody": "Has completat aquesta ruta.",
+    "close": "Tanca",
+    "builder": {
+      "moreDetailsTitle": "Detalls addicionals",
+      "editRouteTitle": "Edita la ruta",
+      "estimatedCostLabel": "Cost estimat",
+      "costNotesLabel": "Notes sobre el cost",
+      "accessibilityNotesLabel": "Notes d'accessibilitat",
+      "publicTransitAccessible": "Accessible amb transport públic",
+      "availableLanguagesLabel": "Idiomes disponibles",
+      "language_es": "Castellà",
+      "language_en": "Anglès",
+      "dragToReorder": "Arrossega per reordenar",
+      "moveUp": "Puja",
+      "moveDown": "Baixa",
+      "suggestWithAI": "Suggereix amb IA",
+      "suggesting": "Generant…",
+      "aiHint": "La IA proposa la descripció, el tema, la dificultat i la durada a partir de les parades.",
+      "edit": "Edita",
+      "delete": "Elimina",
+      "confirmDelete": "Vols eliminar aquesta ruta? Aquesta acció no es pot desfer.",
+      "deleteError": "No s'ha pogut eliminar la ruta.",
+      "confirmArchive": "Vols arxivar aquesta ruta? Deixarà d'aparèixer al catàleg públic.",
+      "archiveError": "No s'ha pogut arxivar la ruta.",
+      "notAllowedToEdit": "No tens permís per editar aquesta ruta."
+    },
+    "exports": {
+      "gpx": "Exporta en GPX",
+      "kml": "Exporta en KML",
+      "error": "No s'ha pogut exportar la ruta."
+    },
+    "audio": {
+      "title": "Audioguia",
+      "nowPlaying": "S'està reproduint: {title}"
+    },
+    "gamification": {
+      "pointsEarned": "+{points} punts",
+      "newBadge": "{name}"
+    },
+    "similar": {
+      "title": "Rutes similars"
+    },
+    "offline": {
+      "title": "Ús sense connexió",
+      "description": "Baixa el mapa, les dades i el contingut d'aquesta ruta per seguir-la sense cobertura.",
+      "download": "Baixa per fer servir sense connexió",
+      "confirm": "Es baixaran unes {count} tessel·les de mapa i el contingut de les parades. Vols continuar?",
+      "confirmDownload": "Baixa",
+      "downloading": "Baixant… {percent}%",
+      "saved": "Disponible sense connexió",
+      "remove": "Elimina la baixada",
+      "tilesCached": "{count} tessel·les desades",
+      "mustBeOnline": "Necessites connexió per baixar-la."
+    },
+    "nearby": {
+      "button": "Rutes a prop meu",
+      "showing": "Es mostren les rutes properes a la teva ubicació.",
+      "showAll": "Mostra-les totes",
+      "noneNear": "No hi ha rutes a prop teu.",
+      "unsupported": "El teu navegador no admet la geolocalització.",
+      "denied": "No s'ha pogut obtenir la teva ubicació.",
+      "error": "No s'han pogut carregar les rutes properes."
+    },
+    "directions": {
+      "title": "Indicacions pas a pas",
+      "subtitle": "Indicacions per fer la ruta a peu.",
+      "continue": "Continua",
+      "maneuvers": {
+        "depart": "Comença el recorregut",
+        "arrive": "Arribada",
+        "turn_left": "Gira a l'esquerra",
+        "turn_right": "Gira a la dreta",
+        "turn_sharp_left": "Gira tancat a l'esquerra",
+        "turn_sharp_right": "Gira tancat a la dreta",
+        "turn_slight_left": "Gira lleugerament a l'esquerra",
+        "turn_slight_right": "Gira lleugerament a la dreta",
+        "turn_straight": "Continua recte",
+        "continue": "Continua",
+        "continue_straight": "Continua recte",
+        "new_name": "Continua",
+        "roundabout": "Agafa la rotonda",
+        "rotary": "Entra a la plaça giratòria",
+        "fork_left": "A la bifurcació, mantén-te a l'esquerra",
+        "fork_right": "A la bifurcació, mantén-te a la dreta",
+        "merge": "Incorpora't",
+        "end_of_road_left": "Al final del carrer, gira a l'esquerra",
+        "end_of_road_right": "Al final del carrer, gira a la dreta"
+      }
+    }
+  },
+  "contribution": {
+    "title": "Aportar",
+    "progress": "Pas {current} de {total}",
+    "steps": {
+      "1": "Afegeix un recurs",
+      "2": "Informació general",
+      "3": "Ubicació i mapa",
+      "4": "Detalls històrics",
+      "5": "Capa educativa",
+      "6": "Revisa i envia"
+    },
+    "step1": {
+      "uploading": "Pujant…",
+      "wait": "Espera, això pot trigar una estona.",
+      "cancel": "Cancel·la la pujada",
+      "instruction": "Opcional: afegeix un recurs (imatge, àudio, vídeo o PDF). Si no tens cap fitxer, tria “Text / sense pujada” i continua.",
+      "resourceType": "Tipus de recurs",
+      "types": {
+        "image": "Imatge",
+        "imageDesc": "JPG, PNG, WEBP…",
+        "audio": "Àudio",
+        "audioDesc": "MP3, WAV…",
+        "video": "Vídeo",
+        "videoDesc": "MP4, WEBM…",
+        "document": "Document",
+        "documentDesc": "PDF",
+        "text": "Text narratiu",
+        "textDesc": "Escriu el text narratiu aquí",
+        "textPlaceholder": "Escriu el teu text narratiu aquí..."
+      },
+      "uploadLabel": "Puja {type}",
+      "clickToUpload": "Fes clic per pujar",
+      "selected": "Seleccionat: {name}",
+      "noUploadNeeded": "No cal pujar res.",
+      "errors": {
+        "selectFile": "Puja un fitxer, o tria “Text / sense pujada” per continuar.",
+        "uploadFailed": "Error en la pujada. Torna-ho a provar.",
+        "uploadFailedStatus": "Error en la pujada ({status}).",
+        "tooLarge": "El fitxer supera el màxim de {max} MB."
+      },
+      "uploadingWait": "Espera, això pot trigar una estona.",
+      "cancelUpload": "Cancel·la la pujada",
+      "hints": {
+        "image": "JPG, PNG, WebP o GIF · màx. {max} MB · ideal ≥ 1200 px d'amplada",
+        "audio": "MP3, WAV, M4A, OGG o WebM · màx. {max} MB",
+        "video": "MP4, WebM o MOV · màx. {max} MB",
+        "document": "PDF · màx. {max} MB"
+      }
+    },
+    "step2": {
+      "fields": {
+        "title": "Títol",
+        "description": "Descripció",
+        "heritageType": "Tipus de patrimoni",
+        "selectType": "Selecciona el tipus",
+        "category": "Categoria",
+        "selectCategory": "Selecciona la categoria",
+        "placeholders": {
+          "title": "p. ex., La Catedral Vella",
+          "description": "Descriu l'element patrimonial..."
+        }
+      },
+      "suggestCategory": {
+        "link": "No trobes cap categoria adequada? Suggereix-ne una",
+        "label": "Suggereix una categoria",
+        "placeholder": "p. ex. Patrimoni industrial",
+        "hint": "El teu suggeriment s'enviarà als curadors de la ciutat juntament amb l'aportació."
+      }
+    },
+    "step3": {
+      "fields": {
+        "parish": "Parròquia",
+        "selectParish": "Selecciona la parròquia",
+        "address": "Adreça / referència",
+        "addressPlaceholder": "p. ex., Cantonada de la 5a Avinguda amb el Carrer Principal",
+        "pinLocation": "Fixa la ubicació al mapa",
+        "coordinates": "Coordenades: {lat}, {lng}"
+      },
+      "useMyLocation": "Fes servir la meva ubicació",
+      "locating": "Localitzant...",
+      "geolocationError": "No s'ha pogut obtenir la teva ubicació. Revisa els permisos del navegador."
+    },
+    "step4": {
+      "fields": {
+        "historicalPeriod": "Període històric",
+        "selectPeriod": "Selecciona el període",
+        "externalUrl": "URL del registre extern (opcional)",
+        "urlPlaceholder": "https://...",
+        "suggestedKeywords": "Paraules clau suggerides per la IA",
+        "tags": "Etiquetes",
+        "tagsPlaceholder": "p. ex. independència, barroc, gastronomia andina",
+        "tagsHint": "Temes lliures que ajuden a trobar aquest element (Retorn o «Afegeix» per afegir-los).",
+        "addTag": "Afegeix",
+        "removeTag": "Treu l'etiqueta",
+        "addAsTag": "Afegeix com a etiqueta",
+        "suggestedKeywordsHint": "Toca una paraula clau per afegir-la com a etiqueta."
+      }
+    },
+    "step5": {
+      "summary": "Resum",
+      "media": "Mitjans",
+      "none": "Cap"
+    },
+    "actions": {
+      "back": "Enrere",
+      "next": "Pas següent",
+      "submit": "Envia l'aportació",
+      "submitting": "Enviant...",
+      "success": "S'ha enviat l'aportació correctament! Està pendent de revisió.",
+      "error": "Error en enviar l'aportació. Torna-ho a provar.",
+      "saveDraft": "Desa l'esborrany",
+      "savingDraft": "Desant l'esborrany...",
+      "draftError": "Error en desar l'esborrany. Torna-ho a provar.",
+      "draftNeedsBasics": "Omple el títol, la descripció, el tipus i la categoria per desar un esborrany.",
+      "skipStep": "Omet aquest pas"
+    },
+    "successPage": {
+      "title": "Aportació enviada!",
+      "message": "Gràcies per la teva aportació. L'hem rebuda i els curadors de la plataforma la revisaran aviat. T'avisarem quan s'hagi validat i publicat.",
+      "offlineQueued": "Sembla que no tens connexió. La teva aportació s'ha desat i se sincronitzarà automàticament quan tornis a estar en línia.",
+      "submitAnother": "Envia una altra aportació",
+      "goHome": "Torna a l'inici",
+      "draftTitle": "Esborrany desat",
+      "draftMessage": "La teva aportació s'ha desat com a esborrany. Pots completar-la i enviar-la a revisió quan vulguis des de «Les meves aportacions».",
+      "viewMyContributions": "Mostra les meves aportacions"
+    },
+    "step5edu": {
+      "instruction": "Per a qui és aquest contingut i com es pot fer servir a l'aula? Explica-ho amb les teves paraules: tot és opcional, pots omplir-ho amb IA i editar-ho, o completar-ho més tard.",
+      "unset": "Sense especificar",
+      "fields": {
+        "resourceType": "Tipus de recurs educatiu",
+        "difficulty": "Dificultat",
+        "context": "Context educatiu",
+        "ageRange": "Per a quines edats?",
+        "learningTime": "Quant de temps requereix?",
+        "interactivity": "Tipus d'interactivitat",
+        "audience": "Públic destinatari",
+        "approach": "Enfocament pedagògic",
+        "objectives": "Objectius d'aprenentatge",
+        "prerequisites": "Requisits previs",
+        "competencies": "Competències"
+      },
+      "placeholders": {
+        "ageRange": "p. ex. \"6-12\", \"18+\" o \"all\" (totes les edats)",
+        "learningTime": "p. ex. PT30M",
+        "objectives": "Un objectiu per línia…",
+        "prerequisites": "Coneixements previs necessaris…",
+        "competencies": "Competències o habilitats que desenvolupa…"
+      },
+      "help": {
+        "learningTime": "Durada aproximada de l'activitat d'aprenentatge.",
+        "objectives": "Escriu un objectiu per línia."
+      },
+      "errors": {
+        "duration": "Durada ISO-8601 no vàlida (p. ex. PT30M).",
+        "months": "\"P30M\" són 30 mesos; per a 30 minuts fes servir \"PT30M\"."
+      }
+    },
+    "optionalBadge": "Opcional",
+    "compact": {
+      "title": "Aportació nova: una pàgina",
+      "subtitle": "Formulari complet en una sola pàgina",
+      "toCompact": "Mostra-ho tot en una pàgina",
+      "toWizard": "Torna a l'assistent per passos"
+    },
+    "duplicates": {
+      "title": "Ja existeix aquest element?",
+      "intro": "Hem trobat elements semblants pel títol o la proximitat. Revisa'ls abans de continuar per evitar duplicats.",
+      "view": "Mostra la fitxa",
+      "dismiss": "No és el mateix: descarta l'avís"
+    },
+    "quick": {
+      "stepOf": "Pas {current} de {total}",
+      "steps": {
+        "capture": "Captura",
+        "where": "On és?",
+        "what": "Què és?",
+        "review": "Revisa i envia"
+      },
+      "next": "Següent",
+      "back": "Enrere",
+      "submit": "Envia l'aportació",
+      "submitting": "Enviant…",
+      "capture": {
+        "intro": "Fes una foto, enregistra el que t'expliquen o puja un vídeo. Pots afegir diversos fitxers.",
+        "photo": "Foto",
+        "photoHint": "Obre la càmera",
+        "gallery": "Galeria",
+        "galleryHint": "Tria fotos",
+        "audio": "Enregistra àudio",
+        "audioHint": "Nota de veu o testimoni",
+        "video": "Vídeo",
+        "videoHint": "Enregistra o tria un vídeo",
+        "textOnly": "Només text",
+        "textOnlyHint": "Sense fitxers: ho expliques al pas 3",
+        "textOnlySelected": "Aportació només amb text. Si vols, igualment pots afegir fitxers.",
+        "processing": "Preparant les imatges…",
+        "privacyNote": "Si el teu navegador les pot processar, les fotos es redueixen a 2000 px al teu telèfon abans de pujar-les (estalvies dades) i se'n treuen les metadades EXIF. En qualsevol cas, el servidor elimina la ubicació GPS i la resta de metadades de cada foto quan la rep.",
+        "listLabel": "Fitxers afegits ({count})",
+        "remove": "Treu {name}",
+        "kinds": {
+          "image": "Foto",
+          "audio": "Àudio",
+          "video": "Vídeo"
+        },
+        "limit": "Màxim de {max} fitxers per aportació.",
+        "tooLarge": "«{name}» supera el màxim de {max} MB.",
+        "added": "1 fitxer afegit | {count} fitxers afegits",
+        "removed": "Fitxer tret."
+      },
+      "audio": {
+        "title": "Gravadora",
+        "start": "Comença a enregistrar",
+        "stop": "Atura",
+        "rerecord": "Torna a enregistrar",
+        "use": "Afegeix l'enregistrament",
+        "close": "Tanca la gravadora",
+        "idle": "Prem «Comença a enregistrar» quan estiguis a punt.",
+        "requesting": "Demanant accés al micròfon…",
+        "recording": "Enregistrant… {time}",
+        "recorded": "Enregistrament a punt ({time}). Escolta'l abans d'afegir-lo.",
+        "unsupported": "Aquest navegador no permet enregistrar àudio. Pots pujar un fitxer d'àudio des del mode complet.",
+        "errors": {
+          "denied": "No tenim permís per fer servir el micròfon. Activa'l a la configuració del navegador.",
+          "noMic": "No s'ha trobat cap micròfon disponible.",
+          "empty": "L'enregistrament és buit. Torna-ho a provar.",
+          "failed": "L'enregistrament ha fallat. Torna-ho a provar."
+        }
+      },
+      "where": {
+        "locating": "Cercant la teva ubicació…",
+        "located": "Ubicació detectada (precisió ±{meters} m).",
+        "lowAccuracy": "La precisió és baixa: arrossega el marcador o toca el mapa per ajustar-lo.",
+        "failed": "No hem pogut obtenir la teva ubicació. Toca el mapa o arrossega el marcador fins al lloc.",
+        "unsupported": "Aquest dispositiu no ofereix ubicació. Toca el mapa o arrossega el marcador fins al lloc.",
+        "relocate": "Fes servir la meva ubicació",
+        "mapLabel": "Ubicació al mapa",
+        "mapHint": "Arrossega el marcador o toca el mapa per col·locar-lo al lloc exacte.",
+        "coordinates": "Coordenades: {lat}, {lng}",
+        "parish": "Parròquia",
+        "selectParish": "Tria la parròquia",
+        "parishGuessed": "Suggerida a partir de la ubicació. Canvia-la si no és correcta.",
+        "address": "Adreça o referència (opcional)",
+        "addressPlaceholder": "p. ex. davant del parc Maldonado"
+      },
+      "what": {
+        "title": "Títol",
+        "titlePlaceholder": "p. ex. Mural del mercat La Merced",
+        "description": "Descripció",
+        "descriptionPlaceholder": "Què és, quina història té, per què és important?",
+        "type": "Tipus de patrimoni",
+        "selectType": "Tria el tipus",
+        "category": "Categoria",
+        "selectCategory": "Tria la categoria",
+        "suggestCategory": "Suggereix una altra categoria (opcional)",
+        "suggestCategoryPlaceholder": "p. ex. Patrimoni industrial",
+        "moreDetails": "Més detalls (opcional)",
+        "suggestText": "Suggereix amb IA",
+        "suggestDetails": "Suggereix detalls amb IA",
+        "suggesting": "Pensant…",
+        "suggestHint": "La IA proposa; tu decideixes què acceptes."
+      },
+      "ai": {
+        "title": "Proposta de la IA",
+        "current": "Ara",
+        "suggested": "Proposta",
+        "empty": "(buit)",
+        "accept": "Accepta",
+        "discard": "Descarta",
+        "acceptAll": "Accepta-ho tot",
+        "discardAll": "Descarta-ho tot",
+        "nothing": "La IA no té res diferent per proposar.",
+        "announce": "La IA proposa 1 canvi. Revisa'l. | La IA proposa {count} canvis. Revisa'ls.",
+        "fields": {
+          "title": "Títol",
+          "description": "Descripció",
+          "historical_period": "Període històric",
+          "external_registry_url": "Registre extern",
+          "tags": "Etiquetes (s'afegeixen)"
+        },
+        "photo": {
+          "button": "Omple amb IA a partir de la foto",
+          "uploading": "Pujant les fotos…",
+          "hint": "La IA mira les teves fotos i proposa títol, descripció, època i etiquetes. Tu decideixes què acceptes.",
+          "uploadFailed": "No s'han pogut pujar les fotos. Comprova la connexió i torna-ho a provar.",
+          "notice": "Si ho fas servir, les teves fotos es pugen ara i s'envien a un servei d'IA extern perquè proposi el text.",
+          "waitUpload": "Espera un moment: s'estan pujant les fotos."
+        },
+        "sessionExpired": "La teva sessió ha caducat."
+      },
+      "review": {
+        "intro": "Revisa la teva aportació abans d'enviar-la.",
+        "media": "Fitxers",
+        "noMedia": "Sense fitxers (només text)",
+        "location": "Ubicació",
+        "parish": "Parròquia",
+        "classification": "Tipus / categoria",
+        "details": "Més detalls",
+        "edit": "Canvia",
+        "editStep": "Canvia: {step}",
+        "uploading": "Pujant el fitxer {index} de {total}… {percent}%",
+        "posting": "Enviant l'aportació…",
+        "offlineNote": "No tens connexió: l'aportació es desarà en aquest dispositiu i s'enviarà sola quan torni la connexió."
+      },
+      "success": {
+        "title": "Aportació enviada!",
+        "message": "Gràcies. Els curadors de la ciutat la revisaran aviat; t'avisarem quan es publiqui.",
+        "queuedTitle": "Desada en aquest dispositiu",
+        "queuedMessage": "Ara mateix no hi ha connexió. La teva aportació està «Pendent d'enviar» i s'enviarà automàticament quan tornis a tenir connexió (no tanquis la sessió).",
+        "authTitle": "Inicia la sessió per acabar d'enviar-la",
+        "authMessage": "La teva sessió ha caducat. L'aportació està desada en aquest dispositiu i s'enviarà tan bon punt tornis a iniciar la sessió.",
+        "login": "Inicia la sessió",
+        "myContributions": "Mostra les meves aportacions",
+        "another": "Fes una altra aportació"
+      },
+      "errors": {
+        "needCapture": "Afegeix almenys una foto, un àudio o un vídeo, o tria «Només text».",
+        "stillRecording": "Atura l'enregistrament abans de continuar.",
+        "stillProcessing": "Espera que s'acabin de preparar les imatges.",
+        "needLocation": "Col·loca el marcador al mapa.",
+        "needParish": "Tria la parròquia.",
+        "needTitle": "Escriu un títol.",
+        "needDescription": "Escriu una descripció.",
+        "needType": "Tria el tipus de patrimoni.",
+        "needCategory": "Tria una categoria.",
+        "submitFailed": "No s'ha pogut enviar: {message}",
+        "generic": "No s'ha pogut enviar l'aportació. Torna-ho a provar."
+      },
+      "sessionLost": {
+        "message": "La teva sessió ha caducat. Desa aquest esborrany a la safata i torna a entrar: s'enviarà tan bon punt iniciïs la sessió.",
+        "action": "Desa a la safata i torna a entrar"
+      }
+    },
+    "outbox": {
+      "title": "Pendent d'enviar",
+      "banner": "Tens 1 aportació pendent d'enviar en aquest dispositiu. | Tens {count} aportacions pendents d'enviar en aquest dispositiu.",
+      "retry": "Envia ara",
+      "sending": "Enviant…",
+      "discard": "Descarta",
+      "discardConfirm": "Vols descartar «{title}»? S'esborrarà d'aquest dispositiu i no es podrà recuperar.",
+      "status": {
+        "pending": "Pendent",
+        "sending": "Enviant",
+        "needs_auth": "Cal iniciar la sessió",
+        "failed": "Rebutjada"
+      },
+      "needsAuth": "La teva sessió ha caducat: inicia la sessió i s'enviaran soles.",
+      "offline": "Sense connexió. S'enviaran automàticament quan torni la connexió.",
+      "sent": "S'ha enviat 1 aportació pendent. | S'han enviat {count} aportacions pendents.",
+      "untitled": "(sense títol)",
+      "files": "sense fitxers | 1 fitxer | {count} fitxers",
+      "notPersistent": "Aquest navegador no permet desar dades: si tanques la pestanya, es perdran."
+    }
+  },
+  "contributePage": {
+    "title": "Fes aportacions a la Plataforma de Patrimoni",
+    "loginRequired": {
+      "title": "Cal iniciar la sessió",
+      "description": "Has d'iniciar la sessió per aportar elements patrimonials a la plataforma. Uneix-te a la nostra comunitat i ajuda a preservar la nostra història.",
+      "login": "Inicia la sessió",
+      "register": "Registra't"
+    }
+  },
+  "lom": {
+    "resource_type": {
+      "narrative_text": "Text narratiu",
+      "diagram": "Imatge",
+      "figure": "Imatge",
+      "slide": "Imatge",
+      "table": "Document",
+      "video": "Vídeo",
+      "audio": "Àudio",
+      "image": "Imatge",
+      "animation": "Animació",
+      "simulation": "Simulació",
+      "experiment": "Experiment",
+      "problem_statement": "Plantejament del problema",
+      "self_assessment": "Autoavaluació",
+      "lecture": "Conferència",
+      "exercise": "Exercici",
+      "document": "Document",
+      "graph": "Gràfica",
+      "questionnaire": "Qüestionari",
+      "exam": "Examen"
+    },
+    "difficulty": {
+      "very_easy": "Molt fàcil",
+      "easy": "Fàcil",
+      "medium": "Mitjà",
+      "difficult": "Difícil",
+      "very_difficult": "Molt difícil"
+    },
+    "audience": {
+      "teacher": "Docent",
+      "author": "Autor",
+      "learner": "Estudiant",
+      "manager": "Gestor",
+      "counselour": "Orientador",
+      "other": "Altres"
+    },
+    "context": {
+      "school": "Escola",
+      "higher_education": "Educació superior",
+      "training": "Formació",
+      "other": "Altres"
+    },
+    "interactivity": {
+      "active": "Activa (aprendre fent)",
+      "expositive": "Expositiva (llegir/observar)",
+      "mixed": "Mixta"
+    },
+    "approach": {
+      "expository": "Expositiu",
+      "inquiry": "Basat en la indagació",
+      "constructivist": "Constructivista",
+      "project_based": "Basat en projectes",
+      "collaborative": "Col·laboratiu",
+      "gamified": "Gamificat"
+    },
+    "level": {
+      "very_low": "Molt baixa",
+      "low": "Baixa",
+      "medium": "Mitjana",
+      "high": "Alta",
+      "very_high": "Molt alta"
+    },
+    "status": {
+      "draft": "Esborrany",
+      "final": "Final",
+      "revised": "Revisat",
+      "unavailable": "No disponible"
+    },
+    "purpose": {
+      "discipline": "Disciplina",
+      "idea": "Idea",
+      "prerequisite": "Requisit previ",
+      "educational_objective": "Objectiu educatiu",
+      "accessibility_restrictions": "Restriccions d'accessibilitat",
+      "educational_level": "Nivell educatiu",
+      "skill_level": "Nivell de destresa",
+      "security_level": "Nivell de seguretat",
+      "competency": "Competència"
+    }
+  },
+  "auth": {
+    "login": {
+      "welcome": "Et donem la benvinguda de nou",
+      "or": "O",
+      "createAccount": "crea un compte nou",
+      "emailLabel": "Adreça de correu",
+      "passwordLabel": "Contrasenya",
+      "submit": "Inicia la sessió",
+      "loading": "Iniciant la sessió...",
+      "success": "T'has registrat correctament! Ara inicia la sessió."
+    },
+    "register": {
+      "title": "Crea un compte",
+      "alreadyHaveAccount": "Ja tens un compte?",
+      "signIn": "Inicia la sessió",
+      "nameLabel": "Nom complet",
+      "emailLabel": "Adreça de correu",
+      "passwordLabel": "Contrasenya",
+      "confirmPasswordLabel": "Confirma la contrasenya",
+      "submit": "Crea el compte",
+      "loading": "Creant el compte..."
+    },
+    "errors": {
+      "fillAllFields": "Omple tots els camps",
+      "passwordsDoNotMatch": "Les contrasenyes no coincideixen",
+      "loginFailed": "No s'ha pogut iniciar la sessió. Comprova les teves credencials.",
+      "registerFailed": "No s'ha pogut crear el compte. Torna-ho a provar."
+    }
+  },
+  "dashboard": {
+    "title": "El meu tauler",
+    "levelPointsTitle": "Nivell i punts",
+    "levelFallback": "Nivell {level}",
+    "points": "{count} punts",
+    "pointsToNextLevel": "{min} / {max} punts per al nivell següent",
+    "badgesTitle": "Insígnies",
+    "totalBadgesEarned": "Insígnies obtingudes",
+    "recentBadgesTitle": "Insígnies recents",
+    "activityStatsTitle": "Estadístiques d'activitat",
+    "totalContributions": "Aportacions totals",
+    "approved": "{count} aprovades",
+    "annotations": "Anotacions",
+    "unreadNotifications": "Notificacions sense llegir",
+    "recentNotifications": "Notificacions recents",
+    "viewAll": "Mostra-les totes",
+    "quickActions": "Accions ràpides",
+    "actions": {
+      "addContribution": "Afegeix una aportació",
+      "exploreMap": "Explora el mapa",
+      "educationalResources": "Recursos educatius",
+      "heritageRoutes": "Rutes patrimonials"
+    }
+  },
+  "curator": {
+    "title": "Tauler del curador",
+    "manageResources": "Gestiona els recursos",
+    "aiSuggestions": "Suggeriments d'IA",
+    "openQueue": "Obre la cua",
+    "stats": {
+      "pending": "Pendents",
+      "changesRequested": "Canvis sol·licitats",
+      "flaggedOpen": "Marcades (obertes)",
+      "reviewedTotal": "Revisades (total)"
+    },
+    "moderating": "Estàs moderant:",
+    "byCity": {
+      "title": "Feina pendent per ciutat",
+      "city": "Ciutat",
+      "moderate": "Modera"
+    }
+  },
+  "aiSuggestions": {
+    "title": "Suggeriments d'IA",
+    "intro": "Propostes generades per la IA en crear aportacions. Aprova-les per aplicar-les o rebutja-les.",
+    "loading": "Carregant…",
+    "loadError": "No s'han pogut carregar els suggeriments.",
+    "actionError": "No s'ha pogut aplicar l'acció.",
+    "empty": "No hi ha suggeriments.",
+    "forItem": "Per al recurs",
+    "approve": "Aprova",
+    "reject": "Rebutja",
+    "prev": "Anterior",
+    "next": "Següent",
+    "pageOf": "Pàgina {page} de {total}",
+    "filters": {
+      "pending": "Pendents",
+      "approved": "Aprovats",
+      "rejected": "Rebutjats",
+      "all": "Tots"
+    },
+    "types": {
+      "keyword": "Paraules clau",
+      "historical_period": "Període històric"
+    }
+  },
+  "moderation": {
+    "title": "Tauler de moderació",
+    "table": {
+      "title": "Títol",
+      "contributor": "Col·laborador",
+      "status": "Estat",
+      "actions": "Accions"
+    },
+    "approve": "Aprova",
+    "reject": "Rebutja",
+    "resources": {
+      "title": "Gestiona els recursos",
+      "editTitle": "Edita el recurs",
+      "confirmDelete": "Segur que vols eliminar aquest recurs? No es pot desfer.",
+      "deleteError": "Error en eliminar el recurs.",
+      "add": "Afegeix un recurs"
+    },
+    "prompt": {
+      "rejectFeedback": "Escriu uns comentaris per rebutjar aquest element:"
+    }
+  },
+  "profile": {
+    "title": "Edita el perfil",
+    "subtitle": "Gestiona el teu perfil públic i les teves preferències",
+    "fields": {
+      "displayName": "Nom visible",
+      "firstName": "Nom",
+      "lastName": "Cognom",
+      "language": "Idioma preferit",
+      "bio": "Biografia"
+    },
+    "placeholders": {
+      "displayName": "Com et veuen els altres",
+      "bio": "Explica'ns una mica qui ets..."
+    },
+    "help": {
+      "bio": "Breu descripció per al teu perfil públic.",
+      "interests": "Selecciona els temes que t'interessen per personalitzar la teva experiència."
+    },
+    "sections": {
+      "interests": "Interessos",
+      "notifications": "Preferències de notificació"
+    },
+    "prefs": {
+      "emailUpdates": "Resum per correu",
+      "emailUpdatesDesc": "Rep un resum setmanal dels elements patrimonials més populars.",
+      "newContent": "Avisos de contingut nou",
+      "newContentDesc": "Rep notificacions quan s'afegeixin elements nous que coincideixin amb els teus interessos."
+    },
+    "actions": {
+      "save": "Desa els canvis",
+      "saving": "Desant...",
+      "saved": "S'ha actualitzat el perfil correctament!"
+    },
+    "errors": {
+      "loadFailed": "Error en carregar les dades del perfil.",
+      "saveFailed": "Error en desar els canvis. Torna-ho a provar."
+    }
+  },
+  "gamification": {
+    "title": "El meu progrés",
+    "subtitle": "Segueix el teu recorregut i els teus assoliments",
+    "totalPoints": "{points} punts",
+    "badges": {
+      "title": "Insígnies",
+      "unlocked": "Desbloquejades"
+    },
+    "history": {
+      "title": "Historial d'activitat",
+      "empty": "Encara no hi ha activitat. Comença a aportar per guanyar punts!"
+    },
+    "locked": "Bloquejada"
+  },
+  "curatorReview": {
+    "title": "Revisa l'aportació",
+    "backToQueue": "← Torna a la cua",
+    "aiAssist": "Assistència d'IA",
+    "aiLoading": "IA…",
+    "refresh": "Actualitza",
+    "loading": "Carregant…",
+    "failedToLoad": "Error en carregar",
+    "status": "Estat: {status}",
+    "statusMap": {
+      "draft": "Esborrany",
+      "pending": "Pendent",
+      "changes_requested": "Canvis sol·licitats",
+      "published": "Publicat",
+      "rejected": "Rebutjat",
+      "archived": "Arxivat"
+    },
+    "flag": "Marca",
+    "metadataLocation": {
+      "title": "Metadades i ubicació",
+      "type": "Tipus",
+      "category": "Categoria",
+      "parish": "Parròquia",
+      "historicalPeriod": "Període històric",
+      "address": "Adreça",
+      "noAddress": "Sense adreça",
+      "coordinates": "Coordenades",
+      "invalidCoordinates": "Format de coordenades no vàlid"
+    },
+    "media": {
+      "images": "Imatges",
+      "audio": "Àudio",
+      "video": "Vídeo",
+      "documents": "Documents",
+      "view": "Mostra",
+      "audioUnsupported": "El teu navegador no admet l'element d'àudio.",
+      "videoUnsupported": "El teu navegador no admet l'element de vídeo."
+    },
+    "aiReview": {
+      "title": "Revisió de la IA",
+      "regenerate": "Regenera",
+      "generating": "Generant…",
+      "missingFields": "Camps que falten",
+      "riskFlags": "Indicadors de risc",
+      "feedbackDraft": "Esborrany de comentaris",
+      "copy": "Copia",
+      "unavailable": "La IA no està disponible en aquesta instal·lació.",
+      "tooManyRequests": "Massa sol·licituds a la IA. Torna-ho a provar d'aquí a una estona.",
+      "requestFailed": "La sol·licitud a la IA ha fallat.",
+      "suggestedEdits": "Edicions suggerides",
+      "suggestedEditsHint": "Suggeriments de la IA per revisar. No s'apliquen automàticament: copia el que vulguis fer servir.",
+      "currentValue": "Valor actual",
+      "suggestedValue": "Suggeriment",
+      "fields": {
+        "title": "Títol",
+        "description": "Descripció",
+        "historical_period": "Període històric"
+      }
+    },
+    "qualityScore": {
+      "title": "Puntuació de qualitat",
+      "total": "Total: {total}/100",
+      "completeness": "Completesa",
+      "accuracy": "Precisió",
+      "mediaQuality": "Qualitat dels mitjans",
+      "notes": "Notes",
+      "placeholder": "Justificació de la puntuació…",
+      "save": "Desa la puntuació"
+    },
+    "checklist": {
+      "title": "Llista de comprovació de la revisió",
+      "save": "Desa la llista",
+      "unavailable": "No hi ha cap llista de comprovació disponible.",
+      "required": "(obligatori)",
+      "notesPlaceholder": "Notes…"
+    },
+    "actions": {
+      "title": "Accions de revisió",
+      "feedbackLabel": "Comentaris per al col·laborador",
+      "feedbackPlaceholder": "Què hauria de canviar o millorar el col·laborador?",
+      "approve": "Aprova",
+      "requestChanges": "Sol·licita canvis",
+      "reject": "Rebutja"
+    },
+    "notes": {
+      "title": "Notes del curador",
+      "pinned": "Fixada",
+      "note": "Nota",
+      "empty": "Encara no hi ha notes.",
+      "placeholder": "Afegeix una nota interna…",
+      "pinAction": "Fixa aquesta nota",
+      "add": "Afegeix una nota"
+    },
+    "history": {
+      "title": "Historial de versions",
+      "empty": "Encara no hi ha versions."
+    },
+    "flagModal": {
+      "title": "Marca l'aportació",
+      "type": "Tipus",
+      "reason": "Motiu",
+      "placeholder": "Explica per què…",
+      "cancel": "Cancel·la",
+      "submit": "Marca",
+      "types": {
+        "spam": "Contingut brossa",
+        "inappropriate": "Inadequat",
+        "duplicate": "Duplicat",
+        "expert_review_needed": "Cal la revisió d'un expert",
+        "copyright_issue": "Problema de drets d'autor",
+        "inaccurate": "Inexacte"
+      }
+    }
+  },
+  "curatorQueue": {
+    "title": "Cua del curador",
+    "refresh": "Actualitza",
+    "empty": "No hi ha aportacions a la cua",
+    "filters": {
+      "search": "Cerca",
+      "searchPlaceholder": "Títol, descripció…",
+      "status": "Estat",
+      "apply": "Aplica",
+      "mine": "Només els meus"
+    },
+    "table": {
+      "title": "Títol",
+      "status": "Estat",
+      "flags": "Marques",
+      "score": "Puntuació",
+      "submitted": "Enviat",
+      "loading": "Carregant…",
+      "empty": "No s'han trobat elements.",
+      "assignee": "Assignat a",
+      "assignToMe": "Assigna-me'l",
+      "you": "Tu",
+      "age": "{days} d"
+    },
+    "bulk": {
+      "selectAll": "Selecciona-ho tot",
+      "selectItem": "Selecciona «{title}»",
+      "selected": "{count} seleccionats",
+      "approve": "Aprova ({count})",
+      "reject": "Rebutja ({count})",
+      "confirmReject": "Confirma el rebuig ({count})",
+      "confirmApprove": "Vols aprovar i publicar les {count} aportacions seleccionades?",
+      "clear": "Treu la selecció",
+      "feedbackLabel": "Comentari per als col·laboradors (compartit)",
+      "feedbackPlaceholder": "p. ex. Falten fonts o imatges de suport",
+      "done": "{done} aportacions processades.",
+      "doneWithSkipped": "{done} processades, {skipped} omeses.",
+      "error": "No s'ha pogut completar l'operació. Torna-ho a provar."
+    }
+  },
+  "periods": {
+    "pre_columbian": "Precolombí",
+    "colonial": "Colonial",
+    "republican": "Republicà",
+    "contemporary": "Contemporani",
+    "unknown": "Desconegut"
+  },
+  "lomEditor": {
+    "title": "Editor de metadades educatives (LOM)",
+    "saved": "Desat.",
+    "noClassifications": "Sense classificacions. Afegeix objectius, competències o alineació curricular.",
+    "sections": {
+      "educational": "Pedagogia",
+      "rights": "Drets i llicència",
+      "lifecycle": "Cicle de vida i estructura",
+      "classifications": "Classificacions (objectius / competències / currículum)"
+    },
+    "fields": {
+      "interactivityLevel": "Nivell d'interactivitat",
+      "curriculum": "Alineació curricular",
+      "activities": "Activitats suggerides",
+      "cost": "Requereix pagament",
+      "copyright": "Subjecte a drets d'autor",
+      "rightsDescription": "Llicència / condicions d'ús",
+      "version": "Versió",
+      "status": "Estat",
+      "aggregationLevel": "Nivell d'agregació (1-4)",
+      "coverage": "Cobertura",
+      "purpose": "Propòsit",
+      "taxonSource": "Sistema",
+      "taxonEntry": "Entrada"
+    },
+    "placeholders": {
+      "curriculum": "p. ex. Estudis Socials — 8è d'EGB",
+      "license": "p. ex. CC BY 4.0"
+    },
+    "actions": {
+      "save": "Desa les metadades",
+      "cancel": "Cancel·la",
+      "addClassification": "Afegeix una classificació",
+      "remove": "Treu"
+    },
+    "errors": {
+      "duration": "Durada ISO-8601 no vàlida (p. ex. PT30M).",
+      "months": "\"P30M\" són 30 mesos; per a 30 minuts fes servir \"PT30M\".",
+      "incompleteClassification": "Completa el sistema i l'entrada de cada classificació, o elimina-la, abans de desar."
+    }
+  },
+  "teach": {
+    "subtitle": "Per a docents",
+    "title": "Recursos per a l'aula",
+    "description": "Empaqueta rutes culturals completes com a paquets d'aprenentatge interoperables (SCORM / cmi5) a punt per al teu LMS.",
+    "browseCatalogue": "Explora el catàleg educatiu",
+    "format": "Format del paquet",
+    "formatHelp": "SCORM 1.2 és el més compatible; SCORM 2004 hi afegeix seqüenciació; cmi5 fa servir xAPI (requereix un LRS).",
+    "formats": {
+      "scorm12": "SCORM 1.2",
+      "scorm2004": "SCORM 2004 4a ed.",
+      "cmi5": "cmi5 (xAPI)"
+    },
+    "routesTitle": "Rutes publicades",
+    "noRoutes": "Encara no hi ha rutes publicades.",
+    "exportRoute": "Exporta la ruta com a paquet",
+    "exporting": "Generant el paquet…",
+    "errors": {
+      "load": "No s'han pogut carregar les rutes.",
+      "package": "No s'ha pogut generar el paquet."
+    },
+    "newPlan": "Pla de classe nou",
+    "myPlans": "Els meus plans recents",
+    "noPlans": "Encara no tens plans de classe.",
+    "inReviewCount": "{count} en revisió",
+    "suggested": "Contingut recent a {city}",
+    "updated": "Actualitzat",
+    "planFromRoute": "Crea un pla a partir d'aquesta ruta"
+  },
+  "lessonPlans": {
+    "title": "Plans de classe",
+    "subtitle": "Dissenya seqüències d'aprenentatge que connecten patrimoni, rutes i recursos.",
+    "create": "Nou pla",
+    "newTitle": "Nou pla de classe",
+    "editTitle": "Edita el pla de classe",
+    "duplicate": "Duplica",
+    "duplicated": "Pla duplicat",
+    "confirmDelete": "Vols eliminar aquest pla de classe?",
+    "gradeShort": "Curs",
+    "activitiesCount": "activitats",
+    "activities": "Activitats",
+    "addActivity": "Afegeix una activitat",
+    "reorderHint": "Arrossega les activitats per reordenar-les.",
+    "dragToReorder": "Arrossega per reordenar",
+    "noActivities": "Encara no hi ha activitats. Afegeix-ne la primera.",
+    "empty": {
+      "title": "Encara no hi ha plans de classe",
+      "description": "Crea el teu primer pla per seqüenciar contingut en una experiència d'aula."
+    },
+    "status": {
+      "draft": "Esborrany",
+      "review": "En revisió",
+      "published": "Publicat",
+      "archived": "Arxivat"
+    },
+    "visibility": {
+      "private": "Privat",
+      "unlisted": "No llistat",
+      "public": "Públic"
+    },
+    "activityTypes": {
+      "hook": "Ganxo / motivació",
+      "explore": "Explorar",
+      "explain": "Explicar",
+      "practice": "Practicar",
+      "assess": "Avaluar",
+      "reflect": "Reflexionar"
+    },
+    "fields": {
+      "title": "Títol",
+      "titlePlaceholder": "p. ex. Arquitectura colonial de {city}",
+      "summary": "Resum",
+      "subject": "Assignatura",
+      "gradeLevel": "Curs / nivell",
+      "audience": "Públic",
+      "curriculum": "Alineació curricular",
+      "approach": "Enfocament pedagògic",
+      "approachNone": "— Sense especificar —",
+      "standards": "Estàndards curriculars",
+      "objectives": "Objectius d'aprenentatge",
+      "objectivesPlaceholder": "Un objectiu per línia",
+      "objectivesHelp": "Escriu un objectiu per línia.",
+      "status": "Estat",
+      "visibility": "Visibilitat",
+      "activityTitle": "Títol de l'activitat",
+      "instructions": "Instruccions per a l'aula",
+      "minutes": "minuts",
+      "relatedRoute": "Ruta vinculada"
+    },
+    "approaches": {
+      "expository": "Expositiu",
+      "inquiry": "Per indagació",
+      "constructivist": "Constructivista",
+      "project_based": "Basat en projectes",
+      "collaborative": "Col·laboratiu",
+      "gamified": "Gamificat"
+    },
+    "ai": {
+      "generate": "Genera amb IA",
+      "generating": "S'està generant…",
+      "filled": "Esborrany generat. Revisa'l i edita'l abans de desar.",
+      "replaceTitle": "Vols substituir el contingut actual?",
+      "replaceMessage": "La IA substituirà els objectius i les activitats actuals per un esborrany nou.",
+      "replaceConfirm": "Genera",
+      "suggestedContent": "Contingut suggerit per la IA: {hint}"
+    },
+    "content": {
+      "link": "Vincula contingut",
+      "unlink": "Treu",
+      "change": "Canvia",
+      "heritage": "Patrimoni",
+      "route": "Ruta",
+      "resource": "Recurs",
+      "linkedHeritage": "Element patrimonial",
+      "linkedRoute": "Ruta",
+      "linkedResource": "Recurs educatiu",
+      "searchPlaceholder": "Cerca…",
+      "noResults": "Sense resultats",
+      "quiz": "Qüestionari",
+      "linkedQuiz": "Qüestionari",
+      "questionCount": "1 pregunta | {count} preguntes",
+      "noQuizzes": "Encara no hi ha qüestionaris: crea preguntes en una activitat d'avaluació amb un element vinculat."
+    },
+    "actions": {
+      "submit": "Envia a revisió",
+      "publish": "Publica",
+      "archive": "Arxiva",
+      "exportScorm": "Exporta SCORM",
+      "exportPdf": "Exporta PDF",
+      "submitDone": "Enviat a revisió.",
+      "publishDone": "Pla publicat.",
+      "archiveDone": "Pla arxivat."
+    },
+    "viewPublic": "Mostra la fitxa",
+    "detail": {
+      "grade": "Curs",
+      "objectives": "Objectius d'aprenentatge",
+      "materials": "Materials",
+      "rubrics": "Rúbriques",
+      "criterion": "Criteri",
+      "points": "Punts",
+      "notFoundTitle": "No s'ha trobat el pla",
+      "notFoundMessage": "Aquest pla de classe no existeix o no és públic.",
+      "evaluation": "Criteris d'avaluació",
+      "evaluationHint": "Així es valorarà la feina de l'estudiant en aquesta lliçó."
+    },
+    "standardsPicker": {
+      "empty": "Encara no has alineat aquest pla amb cap estàndard curricular.",
+      "search": "Cerca per codi o descripció…",
+      "allSubjects": "Totes les assignatures",
+      "allGrades": "Tots els nivells",
+      "noMatch": "Cap estàndard no coincideix amb la cerca."
+    },
+    "filters": {
+      "allStandards": "Tots els estàndards",
+      "mineOnly": "Només els meus plans",
+      "noMatches": "Cap pla no coincideix amb els filtres."
+    },
+    "duplicateTo": {
+      "title": "Duplica el pla",
+      "targetCity": "Ciutat de destinació",
+      "sameCity": "ciutat actual",
+      "help": "Si tries una altra ciutat, el contingut vinculat es torna a vincular automàticament amb el seu equivalent local (pel títol); el que no hi existeixi queda sense vincular.",
+      "adapted": "Pla adaptat per a {city}: {relinked} continguts revinculats, {dropped} sense equivalent."
+    },
+    "classMode": {
+      "open": "Mode classe",
+      "exit": "Surt del mode classe",
+      "print": "Imprimeix",
+      "title": "Pla de classe",
+      "agenda": "Seqüència de la sessió",
+      "materials": "Materials necessaris",
+      "step": "Pas {n} de {total}",
+      "prev": "Anterior",
+      "next": "Següent",
+      "keysHint": "Fes servir les fletxes ← → del teclat per navegar"
+    },
+    "licenseForbidsDuplicate": "Aquest pla té una llicència que no permet adaptacions: només l'autor o un curador el poden duplicar."
+  },
+  "quiz": {
+    "title": "Qüestionari",
+    "addQuestion": "Afegeix una pregunta",
+    "promptPlaceholder": "Escriu la pregunta…",
+    "optionPlaceholder": "Opció de resposta",
+    "addOption": "Afegeix una opció",
+    "correctAnswer": "Resposta correcta",
+    "expectedAnswer": "Resposta esperada",
+    "feedbackPlaceholder": "Retroacció (opcional)",
+    "true": "Vertader",
+    "false": "Fals",
+    "empty": "Encara no hi ha preguntes.",
+    "editQuiz": "Edita el qüestionari",
+    "needHeritage": "Vincula un element de patrimoni, o tria un qüestionari existent a «Vincula contingut» → Qüestionari.",
+    "noLom": "Aquest element encara no té capa educativa (LOM) per adjuntar-hi preguntes.",
+    "types": {
+      "single_choice": "Opció única",
+      "multiple_choice": "Opció múltiple",
+      "true_false": "Vertader / Fals",
+      "short_answer": "Resposta curta"
+    }
+  },
+  "learning": {
+    "common": {
+      "close": "Tanca"
+    },
+    "kinds": {
+      "content": "Contingut",
+      "quiz": "Qüestionari",
+      "field_task": "Tasca de camp",
+      "discussion": "Debat"
+    },
+    "status": {
+      "not_started": "Sense començar",
+      "in_progress": "En curs",
+      "completed": "Completada"
+    },
+    "editor": {
+      "kind": "Tipus",
+      "phase": "Fase",
+      "bankHint": "Aquest contingut té un qüestionari a la seva fitxa. Canvia el tipus a «Qüestionari» perquè l'alumnat el respongui a la plataforma.",
+      "campaign": "Campanya d'observació (opcional)",
+      "noCampaign": "— Sense campanya —",
+      "campaignHelp": "Les evidències que reculli l'alumnat arribaran a la campanya, només si accepten participar en el seu estudi.",
+      "noOpenCampaigns": "No hi ha campanyes d'observació obertes en aquesta ciutat.",
+      "campaignsError": "No s'han pogut carregar les campanyes obertes.",
+      "discussionHint": "Escriu a les instruccions la pregunta o el tema que es debatrà."
+    },
+    "questions": {
+      "title": "Preguntes d'aquesta activitat",
+      "save": "Desa les preguntes",
+      "saved": "Preguntes desades.",
+      "importBank": "Importa les preguntes de la fitxa",
+      "imported": "Preguntes importades: ara són teves i les pots editar sense canviar la fitxa.",
+      "importNeedsSave": "Desa el pla per poder importar les preguntes del qüestionari vinculat.",
+      "unsavedActivity": "Aquesta activitat encara no s'ha desat: les preguntes es desaran juntament amb el pla.",
+      "saveNow": "Desa el pla ara",
+      "dirty": "Hi ha canvis sense desar a les preguntes.",
+      "fixBeforeSave": "Revisa les preguntes marcades en vermell abans de desar.",
+      "saveFailed": "El pla s'ha desat, però algunes preguntes no:",
+      "empty": "Encara no hi ha preguntes. Afegeix-ne una o importa les de la fitxa.",
+      "questionN": "Pregunta {n}",
+      "type": "Tipus de pregunta",
+      "points": "Punts",
+      "prompt": "Enunciat",
+      "feedback": "Retroacció (es mostra en respondre)",
+      "markOne": "Marca l'opció correcta.",
+      "markSome": "Marca totes les opcions correctes.",
+      "correctChoice": "Opció {n} correcta",
+      "choiceN": "Text de l'opció {n}",
+      "removeChoice": "Treu l'opció {n}",
+      "moveUp": "Puja la pregunta",
+      "moveDown": "Baixa la pregunta",
+      "expectedHelp": "Deixa-la buida si prefereixes corregir tu les respostes.",
+      "errors": {
+        "prompt": "Escriu l'enunciat.",
+        "minChoices": "Afegeix almenys dues opcions.",
+        "choiceText": "Totes les opcions necessiten text.",
+        "singleCorrect": "Marca exactament una opció correcta.",
+        "multipleCorrect": "Marca almenys una opció correcta.",
+        "trueFalse": "Tria si la resposta correcta és Vertader o Fals.",
+        "points": "Els punts han de ser un nombre enter igual o superior a 0."
+      }
+    },
+    "export": {
+      "title": "Exporta per a un LMS",
+      "standard": "Estàndard",
+      "variants": {
+        "scorm2004": "SCORM 2004 (recomanat)",
+        "scorm12": "SCORM 1.2",
+        "cmi5": "cmi5"
+      },
+      "variantHelp": {
+        "scorm2004": "Funciona a Moodle, Canvas, Blackboard i la majoria de LMS actuals.",
+        "scorm12": "Per a LMS antics que no accepten SCORM 2004.",
+        "cmi5": "Per a LMS amb xAPI/cmi5 (per exemple, amb un LRS propi)."
+      },
+      "mode": "Ús de les dades",
+      "modeLms": "Només per al LMS",
+      "modeLmsHelp": "El progrés i les notes es queden al teu LMS. No s'envia res a la plataforma.",
+      "modeStudy": "LMS + estudi",
+      "modeStudyHelp": "A més, s'envien dades a un estudi de recerca del qual formes part.",
+      "study": "Estudi",
+      "pickStudy": "Tria un estudi",
+      "notActive": "no actiu",
+      "noStudies": "No participes com a investigador/a principal o investigador/a en cap estudi.",
+      "studiesError": "No s'han pogut carregar els teus estudis.",
+      "consentExplain": "En obrir el paquet, cada estudiant veurà primer una pantalla de consentiment de l'estudi. Només arriben a l'estudi les dades de qui accepti; qui no accepti pot fer l'activitat igualment.",
+      "credentialExplain": "Cada baixada crea una credencial nova per enviar dades a l'estudi. La pots revocar en qualsevol moment des de l'estudi, i el paquet deixarà d'enviar dades.",
+      "mastery": "Nota per aprovar (%)",
+      "masteryHelp": "Opcional. Si la deixes buida, el LMS només registra si s'ha completat.",
+      "masteryInvalid": "La nota per aprovar ha d'estar entre 0 i 100.",
+      "download": "Baixa el paquet",
+      "done": "Paquet baixat.",
+      "doneStudy": "Paquet baixat amb una credencial nova per a l'estudi.",
+      "failed": "No s'ha pogut generar el paquet."
+    },
+    "player": {
+      "start": "Comença",
+      "resume": "Continua",
+      "retry": "Torna-ho a provar",
+      "backToPlan": "Torna a la lliçó",
+      "notPlayable": "Aquesta lliçó no existeix o no hi tens accés.",
+      "activityCount": "1 activitat | {n} activitats",
+      "assignment": "Tasca",
+      "onMyOwn": "Pel meu compte (sense tasca)",
+      "dueAt": "Lliurament: {date}",
+      "attemptsLeft": "Intents restants: {n}",
+      "bestSoFar": "El teu millor resultat: {score}",
+      "blocked": {
+        "closed": "Aquesta tasca no està oberta ara mateix.",
+        "noAttempts": "Ja has fet servir tots els intents d'aquesta tasca."
+      },
+      "stepOf": "Activitat {n} de {total}",
+      "progress": "Progrés de la lliçó",
+      "navigation": "Navegació de la lliçó",
+      "prev": "Anterior",
+      "next": "Següent",
+      "finish": "Acaba",
+      "openContent": "Mostra la fitxa completa",
+      "fieldTask": "Tasca de camp",
+      "fieldTaskHelp": "Surt a observar i segueix les instruccions d'aquesta activitat.",
+      "fieldTaskCampaign": "Registra les teves observacions a la campanya «{title}».",
+      "openCapture": "Obre la captura de camp",
+      "discussion": "Debat",
+      "discussionHelp": "Comenta amb el teu grup les preguntes d'aquesta activitat i anota'n les conclusions.",
+      "questionN": "Pregunta {n}",
+      "points": "1 punt | {n} punts",
+      "pickAll": "Hi pot haver més d'una resposta correcta.",
+      "yourAnswer": "La teva resposta",
+      "check": "Comprova",
+      "checkAgain": "Torna a comprovar",
+      "checking": "S'està comprovant…",
+      "result": {
+        "correct": "Correcte!",
+        "incorrect": "No és correcte.",
+        "pending": "Resposta enviada: pendent de revisió del docent."
+      },
+      "teacherSays": "Comentari del docent:",
+      "unanswered": "Et queda 1 pregunta sense respondre. | Et queden {n} preguntes sense respondre.",
+      "doneTitle": "Lliçó completada!",
+      "scoreLabel": "Puntuació",
+      "pendingReview": "1 resposta pendent de revisió | {n} respostes pendents de revisió"
+    },
+    "join": {
+      "title": "Uneix-me a un grup",
+      "subtitle": "Escriu el codi que t'ha donat el teu docent.",
+      "code": "Codi del grup",
+      "codeHelp": "Són 6 lletres i números, per exemple K7QM2P.",
+      "adult": "Soc major d'edat",
+      "adultHelp": "De moment els grups són només per a persones adultes.",
+      "submit": "Uneix-me",
+      "joined": "T'has unit a «{title}».",
+      "city": "Ciutat: {city}",
+      "studyInvite": "Aquest grup participa en un estudi de recerca. Participar-hi és voluntari i independent del grup: pots llegir de què tracta i decidir.",
+      "studyCta": "Mostra l'estudi",
+      "toAssignments": "Mostra les meves tasques",
+      "unknownCode": "Aquest codi no existeix o el grup ja no admet membres nous.",
+      "errors": {
+        "code_required": "Escriu el codi del grup.",
+        "code_format": "El codi només conté lletres i números (entre 4 i 12).",
+        "adult_required": "Has de confirmar que ets major d'edat."
+      }
+    },
+    "myAssignments": {
+      "title": "Les meves tasques",
+      "subtitle": "Les lliçons que t'han assignat als teus grups.",
+      "empty": "Encara no tens tasques. Uneix-te a un grup amb el codi del teu docent.",
+      "emptyWithGroups": "Els teus grups encara no tenen tasques assignades.",
+      "closed": "Tancada",
+      "myGroups": "Els meus grups"
+    },
+    "groups": {
+      "title": "Grups",
+      "subtitle": "Crea grups, comparteix el codi i assigna lliçons.",
+      "backToTeach": "Tauler docent",
+      "create": "Crea un grup",
+      "createSubmit": "Crea",
+      "created": "Grup creat.",
+      "titleRequired": "Posa un nom al grup.",
+      "fields": {
+        "title": "Nom del grup",
+        "kind": "Tipus",
+        "city": "Ciutat",
+        "study": "Estudi (opcional)"
+      },
+      "kinds": {
+        "course": "Curs universitari",
+        "teacher_training": "Formació docent",
+        "workshop": "Taller",
+        "visitors": "Grup de visitants"
+      },
+      "noStudy": "— Cap —",
+      "studyHelp": "Si el grup forma part d'un estudi, se'n convidarà els membres a participar-hi (amb el seu propi consentiment).",
+      "linkedStudy": "Estudi vinculat",
+      "inStudy": "A l'estudi: {title}",
+      "memberCount": "sense membres | 1 membre | {n} membres",
+      "open": "Obert",
+      "closed": "Tancat",
+      "joinCode": "Codi",
+      "joinLink": "Enllaç per unir-se",
+      "copy": "Copia l'enllaç",
+      "copied": "Enllaç copiat.",
+      "copyManually": "No s'ha pogut copiar: selecciona l'enllaç i copia'l.",
+      "showMembers": "Mostra els membres",
+      "hideMembers": "Amaga els membres",
+      "noMembers": "Encara no hi ha membres.",
+      "close": "Tanca la inscripció",
+      "reopen": "Reobre la inscripció",
+      "assignFromPlans": "Assigna una lliçó",
+      "confirmDelete": "Vols eliminar el grup «{title}»? També se n'esborraran les tasques i els resultats.",
+      "assignments": "Tasques",
+      "noAssignments": "Encara no hi ha tasques. Assigna una lliçó des de «Plans de classe».",
+      "emptyTitle": "Encara no tens grups",
+      "emptyHelp": "Crea un grup i comparteix-ne el codi perquè el teu alumnat s'hi uneixi."
+    },
+    "assign": {
+      "button": "Assigna",
+      "title": "Assigna a un grup",
+      "group": "Grup",
+      "opensAt": "S'obre",
+      "dueAt": "Data de lliurament (opcional)",
+      "dueHelp": "Sense data, la tasca queda oberta.",
+      "dueAfterOpens": "El lliurament ha de ser posterior a l'obertura.",
+      "maxAttempts": "Intents màxims",
+      "maxAttemptsHelp": "0 = intents il·limitats.",
+      "submit": "Assigna",
+      "done": "Lliçó assignada a «{group}».",
+      "noGroups": "Encara no tens grups.",
+      "confirmDelete": "Vols eliminar la tasca «{title}» i els seus resultats?"
+    },
+    "results": {
+      "title": "Resultats de la tasca",
+      "open": "Resultats",
+      "members": "Membres",
+      "pending": "Per revisar",
+      "name": "Nom",
+      "status": "Estat",
+      "progress": "Progrés",
+      "bestScore": "Millor nota",
+      "actions": "Accions",
+      "grade": "Qualifica",
+      "review": "Mostra les respostes",
+      "answersOf": "Respostes obertes de {name}",
+      "noOpenAnswers": "Aquest intent no té respostes obertes per qualificar.",
+      "verdict": "Valoració",
+      "correct": "Correcta",
+      "incorrect": "Incorrecta",
+      "feedback": "Comentari per a l'estudiant (opcional)",
+      "saveGrade": "Desa la qualificació",
+      "graded": "Qualificació desada.",
+      "pickVerdict": "Indica si la resposta és correcta o incorrecta.",
+      "pointsRange": "Els punts han d'estar entre 0 i {max}.",
+      "perQuestion": "Encerts per pregunta",
+      "noQuestions": "Aquesta lliçó no té preguntes.",
+      "correctOf": "{correct} de {answered} correctes"
+    }
+  },
+  "aiUsage": {
+    "title": "Ús i cost de la IA",
+    "subtitle": "Consum de tokens i cost estimat de les operacions d'IA.",
+    "lastNDays": "{n} dies",
+    "kpi": {
+      "calls": "Crides",
+      "tokens": "Tokens",
+      "cost": "Cost estimat",
+      "errorRate": "% d'errors"
+    },
+    "chart": {
+      "title": "Evolució"
+    },
+    "metric": {
+      "cost": "Cost",
+      "tokens": "Tokens",
+      "calls": "Crides"
+    },
+    "byOperation": "Per operació",
+    "byModel": "Per proveïdor / model",
+    "byUser": "Per usuari",
+    "recent": {
+      "title": "Activitat recent"
+    },
+    "col": {
+      "key": "Clau",
+      "user": "Usuari",
+      "operation": "Operació",
+      "model": "Model",
+      "calls": "Crides",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "status": "Estat",
+      "when": "Data"
+    },
+    "op": {
+      "contribution_draft": "Esborrany d'aportació",
+      "contribution_metadata": "Metadades d'aportació",
+      "curator_review_assist": "Assistència de revisió",
+      "educational_metadata": "Metadades educatives",
+      "route_metadata": "Metadades de ruta",
+      "translate": "Traducció",
+      "lesson_plan_draft": "Esborrany de pla de classe"
+    },
+    "status": {
+      "ok": "OK",
+      "error": "Error",
+      "rate_limited": "Límit superat"
+    },
+    "anonymous": "Anònim",
+    "budget": {
+      "title": "Pressupost mensual",
+      "you": "Tu",
+      "platform": "Plataforma",
+      "cost": "Cost",
+      "tokens": "Tokens"
+    },
+    "empty": {
+      "title": "Sense activitat d'IA",
+      "message": "No s'han registrat crides d'IA en el període seleccionat."
+    },
+    "cityFilter": "Ciutat"
+  },
+  "education": {
+    "resourcesTitle": "Recursos educatius",
+    "by": "Per"
+  },
+  "notifications": {
+    "title": "Notificacions",
+    "markAllRead": "Marca-les totes com a llegides",
+    "markRead": "Marca com a llegida",
+    "filterAll": "Totes",
+    "filterUnread": "No llegides",
+    "new": "Nova",
+    "emptyTitle": "Sense notificacions",
+    "emptyUnread": "No tens notificacions sense llegir",
+    "emptyAll": "Encara no tens notificacions"
+  },
+  "gateway": {
+    "tagline": "Una plataforma participativa que reuneix, preserva i ensenya el patrimoni cultural de les nostres ciutats. Tria una ciutat per començar a explorar.",
+    "exploreAll": "Explora totes les ciutats",
+    "loading": "S'estan carregant les ciutats…",
+    "loadError": "No s'ha pogut carregar el llistat de ciutats. Comprova la connexió i torna-ho a provar."
+  },
+  "notFound": {
+    "title": "No s'ha trobat la pàgina",
+    "message": "La pàgina que cerques no existeix o la ciutat indicada no és a la plataforma.",
+    "backHome": "Torna a la portada"
+  },
+  "cityShell": {
+    "catalogError": "No s'ha pogut carregar el llistat de ciutats, així que no podem confirmar quina ciutat estàs veient. Torna-ho a provar."
+  },
+  "licenses": {
+    "label": "Llicència",
+    "unspecified": "Llicència no especificada",
+    "openResource": "Recurs obert",
+    "attribution": "Atribució",
+    "attributionPlaceholder": "p. ex. Foto: Anna Puig",
+    "publicDomain": "Domini públic",
+    "allRightsReserved": "Tots els drets reservats",
+    "lessonHelp": "Amb una llicència Creative Commons, altres docents podran reutilitzar i adaptar el pla."
+  },
+  "account": {
+    "title": "El meu espai",
+    "tabsLabel": "Seccions del teu compte",
+    "shortcuts": "Accessos",
+    "tabs": {
+      "activity": "Activitat",
+      "achievements": "Assoliments",
+      "profile": "Perfil"
+    }
+  },
+  "shell": {
+    "offline": "Sense connexió. Veuràs el contingut desat i les teves aportacions s'enviaran quan torni la connexió.",
+    "scrollableTable": "Taula desplaçable horitzontalment"
+  },
+  "map": {
+    "twoFingerHint": "Fes servir dos dits per moure el mapa",
+    "myLocation": "La meva ubicació",
+    "locationError": "No s'ha pogut obtenir la teva ubicació",
+    "fullscreen": "Pantalla completa",
+    "exitFullscreen": "Surt de la pantalla completa"
+  },
+  "inquiry": {
+    "nav": {
+      "questions": "Preguntes"
+    },
+    "links": {
+      "questions": "Preguntes de recerca de la ciutat"
+    },
+    "byAuthor": "Per {name}",
+    "loadMore": "Carrega'n més",
+    "visibility": {
+      "label": "Visibilitat",
+      "private": "Només jo",
+      "group": "El meu grup",
+      "public": "Pública"
+    },
+    "charts": {
+      "bar": "Barres",
+      "stacked_bar": "Barres apilades",
+      "pie": "Anell",
+      "treemap": "Mapa d'arbre",
+      "line": "Línies",
+      "timeline": "Línia de temps",
+      "table": "Taula",
+      "map_points": "Mapa de punts",
+      "heatmap": "Mapa de densitat",
+      "choropleth": "Mapa per parròquies",
+      "network": "Xarxa de relacions",
+      "terms": "Termes freqüents"
+    },
+    "measures": {
+      "count": "Recompte",
+      "share": "Percentatge",
+      "per_1000": "Per 1000 habitants",
+      "participants": "Participants",
+      "mean": "Mitjana"
+    },
+    "filters": {
+      "heritage_type": "Tipus de patrimoni",
+      "heritage_category": "Categoria",
+      "parish": "Parròquia",
+      "historical_period": "Període històric",
+      "tag": "Etiqueta",
+      "year_from": "Des de l'any",
+      "year_to": "Fins a l'any",
+      "relation_type": "Tipus de relació",
+      "difficulty": "Dificultat",
+      "theme": "Tema",
+      "campaign": "Campanya",
+      "condition": "Condició"
+    },
+    "viz": {
+      "noBoundaries": "Els límits de les parròquies encara no s'han carregat: es mostren com a barres.",
+      "loading": "S'està carregant la visualització…",
+      "loadingChart": "S'està dibuixant el gràfic…",
+      "loadError": "No s'ha pogut carregar la visualització.",
+      "chartFailed": "No s'ha pogut dibuixar el gràfic. Les dades continuen disponibles a la taula.",
+      "chartLabel": "Gràfic: {chart}",
+      "empty": "No hi ha dades per a aquesta combinació. Prova-ho amb altres filtres o dimensions.",
+      "truncated": "Només es mostren els primers resultats.",
+      "showData": "Mostra les dades",
+      "rowCount": "{n} fila | {n} files",
+      "other": "Altres",
+      "colTitle": "Títol",
+      "category": "Categoria",
+      "latitude": "Latitud",
+      "longitude": "Longitud",
+      "connections": "Connexions",
+      "parish": "Parròquia",
+      "population": "Població",
+      "noValue": "Sense dades",
+      "point": "Punt",
+      "openItem": "Mostra la fitxa",
+      "cellCount": "{n} en aquesta zona",
+      "hiddenPrivacy": "Ocult per privadesa",
+      "pointsPerCell": "Punts per zona",
+      "studyApproved": "Dades d'estudi · publicació aprovada",
+      "studyPending": "Dades d'estudi · pendent d'aprovació",
+      "makePublic": "Fes-la pública",
+      "approve": "Aprova la publicació",
+      "approveError": "No s'ha pogut aprovar la publicació.",
+      "updateError": "No s'ha pogut actualitzar la visualització.",
+      "confirmDelete": "Vols eliminar aquesta visualització? Les històries que la fan servir deixaran de mostrar-la.",
+      "deleteError": "No s'ha pogut eliminar la visualització.",
+      "embed": "Insereix en un altre web",
+      "embedHelp": "Copia aquest codi a la teva pàgina per mostrar la visualització actualitzada.",
+      "copyEmbed": "Copia el codi",
+      "embedCopied": "Codi copiat",
+      "embedCopyFailed": "No s'ha pogut copiar; selecciona el text i copia'l a mà."
+    },
+    "builder": {
+      "title": "Nova visualització",
+      "loadingCatalogue": "S'estan carregant les dades disponibles…",
+      "catalogueError": "No s'ha pogut carregar el catàleg de dades.",
+      "source": "Dades",
+      "chart": "Tipus de gràfic",
+      "measure": "Mesura",
+      "dimensions": "Agrupa per",
+      "dimFirst": "Primera dimensió",
+      "dimSecond": "Segona dimensió",
+      "optional": "opcional",
+      "none": "Cap",
+      "chooseDim": "Tria una dimensió",
+      "choroplethHint": "El mapa agrupa per parròquia.",
+      "filters": "Filtres",
+      "more": "Compara ciutats i més opcions",
+      "compareCities": "Compara amb altres ciutats",
+      "compareHint": "S'afegeixen a la ciutat d'aquesta pregunta (fins a 5).",
+      "limit": "Màxim de files",
+      "study": "Estudi",
+      "chooseStudy": "Tria un estudi",
+      "instrument": "Qüestionari",
+      "chooseInstrument": "Tria un qüestionari",
+      "valueItem": "Pregunta per a la mitjana",
+      "studyHint": "Dades d'un estudi: només les veu el seu equip. Per publicar-les, una persona responsable de l'estudi ho ha d'aprovar (els grups petits s'oculten).",
+      "studiesError": "No s'han pogut carregar els teus estudis.",
+      "noStudies": "No tens cap rol de dades en cap estudi.",
+      "preview": "Previsualització",
+      "previewing": "S'està calculant…",
+      "previewError": "No s'ha pogut calcular la previsualització.",
+      "invalidSpec": "Aquesta combinació no és vàlida.",
+      "throttled": "Massa previsualitzacions seguides. Espera un moment.",
+      "forbidden": "No tens accés a aquestes dades.",
+      "problems": {
+        "source": "Tria les dades.",
+        "oneDim": "Tria una dimensió per agrupar.",
+        "twoDims": "Aquest gràfic necessita dues dimensions.",
+        "perThousand": "«Per 1000 habitants» necessita la parròquia com a primera dimensió.",
+        "study": "Tria un estudi.",
+        "instrument": "Tria un qüestionari.",
+        "valueItem": "Tria la pregunta amb què es calcularà la mitjana."
+      },
+      "vizTitle": "Títol",
+      "vizDescription": "Lectura / interpretació",
+      "visibilityHint": "Pública: qualsevol la pot veure i fer servir en històries i en unitats didàctiques.",
+      "studyVisibilityHint": "Amb dades d'estudi, «Pública» només es mostra després de l'aprovació de qui lidera l'estudi.",
+      "question": "Pregunta",
+      "noQuestion": "Sense pregunta",
+      "titleRequired": "Posa-hi un títol.",
+      "save": "Desa la visualització",
+      "saveError": "No s'ha pogut desar la visualització."
+    },
+    "ai": {
+      "askTitle": "Pregunta-li a la IA",
+      "askHelp": "Proposa un gràfic amb dades públiques de la plataforma per a la teva pregunta. Revisa'l abans de desar-lo.",
+      "questionLabel": "Pregunta per a la IA",
+      "ask": "Proposa una visualització",
+      "asking": "S'està pensant…",
+      "tooShort": "Escriu una pregunta una mica més llarga.",
+      "noSpec": "La IA no ha trobat cap visualització adequada amb les dades disponibles.",
+      "verifyHint": "Les dades són reals (calculades per la plataforma); l'elecció del gràfic l'ha proposada la IA.",
+      "useProposal": "Desa com a visualització…",
+      "interpret": "Interpreta",
+      "interpreting": "S'està interpretant…",
+      "reading": "Lectura proposada",
+      "caveats": "Precaucions",
+      "interpretHint": "Interpretació generada per IA: contrasta-la amb les dades."
+    },
+    "questions": {
+      "title": "Preguntes de recerca",
+      "intro": "Preguntes sobre el patrimoni, respostes amb dades.",
+      "introCity": "Preguntes sobre el patrimoni de {city}, respostes amb dades.",
+      "new": "Nova pregunta",
+      "newHelp": "Formula el que vols esbrinar. Després hi podràs afegir visualitzacions i explicar el que trobis en una història.",
+      "pickCity": "Tria una ciutat per formular preguntes.",
+      "viewLabel": "Què es mostra",
+      "tabs": {
+        "all": "Preguntes",
+        "mine": "Les meves preguntes",
+        "stories": "Històries"
+      },
+      "status": {
+        "open": "Oberta",
+        "answered": "Resposta",
+        "archived": "Arxivada"
+      },
+      "statusLabel": "Estat",
+      "comparative": "Comparativa",
+      "counts": "{viz} visualitzacions · {stories} històries",
+      "emptyTitle": "Encara no hi ha preguntes",
+      "emptyMine": "Encara no has formulat cap pregunta",
+      "emptyHint": "Formula la primera i explora-la amb dades.",
+      "loadError": "No s'han pogut carregar les preguntes.",
+      "loadMoreError": "No s'han pogut carregar més resultats. El que ja s'ha carregat continua aquí.",
+      "loadOneError": "No s'ha pogut carregar la pregunta.",
+      "relatedError": "No s'han pogut carregar les seves visualitzacions i històries.",
+      "updateError": "No s'ha pogut actualitzar la pregunta.",
+      "createError": "No s'ha pogut crear la pregunta.",
+      "notFound": "No s'ha trobat la pregunta",
+      "notFoundHint": "Potser és privada o s'ha eliminat.",
+      "back": "Totes les preguntes",
+      "questionLabel": "La teva pregunta",
+      "questionPlaceholder": "En quins segles es va construir el patrimoni de la ciutat?",
+      "descriptionLabel": "Context (opcional)",
+      "titleRequired": "Escriu la pregunta.",
+      "group": "Grup",
+      "chooseGroup": "Tria un grup",
+      "groupHelp": "Només els seus membres veuran la pregunta.",
+      "groupRequired": "Tria el grup que la podrà veure.",
+      "noGroups": "No pertanys a cap grup.",
+      "compare": "Compara amb altres ciutats (opcional)",
+      "comparedWith": "comparada amb {cities}",
+      "create": "Crea la pregunta",
+      "tools": "Eines de recerca",
+      "addViz": "Afegeix una visualització",
+      "visualizations": "Visualitzacions",
+      "noViz": "Encara no hi ha visualitzacions",
+      "noVizMine": "Afegeix-ne una amb l'editor o demana-la a la IA.",
+      "stories": "Històries amb dades",
+      "noStories": "Encara no hi ha històries publicades sobre aquesta pregunta.",
+      "loginToContribute": "Inicia la sessió per investigar",
+      "related": "Més sobre recerca",
+      "myStudies": "Estudis en què participo",
+      "teamArea": "Àrea de l'equip d'estudis"
+    },
+    "stories": {
+      "new": "Nova història amb dades",
+      "newFromQuestion": "Escriu una història amb dades",
+      "emptyTitle": "Encara no hi ha històries",
+      "emptyHint": "Les històries combinen text i visualitzacions per explicar el que diuen les dades."
+    },
+    "story": {
+      "status": {
+        "draft": "Esborrany",
+        "published": "Publicada"
+      },
+      "loadError": "No s'ha pogut carregar la història.",
+      "notFound": "No s'ha trobat la història",
+      "notFoundHint": "Potser és un esborrany o s'ha eliminat.",
+      "draftNotice": "Esborrany: només tu la pots veure.",
+      "toQuestion": "Mostra la pregunta",
+      "edit": "Edita la història",
+      "vizUnavailable": "Aquesta visualització no està disponible.",
+      "publish": "Publica",
+      "unpublish": "Torna a esborrany",
+      "publishBlocked": "Encara no es pot publicar:",
+      "publishError": "No s'ha pogut publicar la història.",
+      "unpublishError": "No s'ha pogut despublicar la història.",
+      "makeVizPublic": "Fes pública la meva visualització | Fes públiques les meves {n} visualitzacions",
+      "toUnit": "Converteix en unitat didàctica",
+      "toUnitHint": "Publica-la per poder convertir-la en una unitat didàctica.",
+      "toUnitError": "No s'ha pogut crear la unitat.",
+      "openUnit": "Obre la unitat didàctica creada"
+    },
+    "editor": {
+      "newTitle": "Nova història amb dades",
+      "editTitle": "Edita la història",
+      "intro": "Combina text i visualitzacions per explicar el que has trobat.",
+      "view": "Mostra la història",
+      "title": "Títol",
+      "titleRequired": "Posa-hi un títol.",
+      "summary": "Resum",
+      "question": "Pregunta",
+      "license": "Llicència",
+      "blocks": "Contingut",
+      "noBlocks": "Afegeix un bloc de text o una visualització.",
+      "blockLabel": "{n}. {kind}",
+      "kinds": {
+        "text": "Text",
+        "viz": "Visualització"
+      },
+      "moveUp": "Puja el bloc {n}",
+      "moveDown": "Baixa el bloc {n}",
+      "removeBlock": "Elimina el bloc {n}",
+      "moved": "Bloc mogut a la posició {n} de {total}.",
+      "removed": "Bloc eliminat.",
+      "textLabel": "Text del bloc {n}",
+      "textHelp": "Deixa una línia en blanc per separar paràgrafs.",
+      "pickViz": "Visualització",
+      "chooseViz": "Tria una visualització",
+      "myViz": "Les meves visualitzacions",
+      "publicViz": "Públiques",
+      "caption": "Peu de figura (opcional)",
+      "previewViz": "Mostra la visualització",
+      "addText": "Text",
+      "addViz": "Visualització",
+      "createViz": "Crea una visualització nova",
+      "save": "Desa l'esborrany",
+      "saved": "Història desada.",
+      "saveError": "No s'ha pogut desar la història.",
+      "upToDate": "Tot desat",
+      "unsaved": "Canvis sense desar",
+      "publication": "Publicació",
+      "saveBeforePublish": "Desa els canvis per poder publicar.",
+      "notYours": "Només qui ha escrit la història la pot editar."
+    },
+    "embed": {
+      "title": "Visualització",
+      "source": "Font:",
+      "unavailable": "Aquesta visualització no està disponible."
+    },
+    "player": {
+      "viz": "Visualització de dades"
+    },
+    "lessonEditor": {
+      "visualization": "Visualització de dades (opcional)",
+      "none": "Cap",
+      "help": "Visualitzacions públiques de la ciutat; es mostren amb dades actualitzades.",
+      "empty": "Aquesta ciutat encara no té visualitzacions públiques.",
+      "loadError": "No s'han pogut carregar les visualitzacions."
+    }
+  },
+  "research": {
+    "form": {
+      "required": "obligatori",
+      "yes": "Sí",
+      "no": "No"
+    },
+    "validation": {
+      "required": "Aquesta resposta és obligatòria.",
+      "integerRange": "Tria un valor de l'escala.",
+      "notAnOption": "Tria una de les opcions.",
+      "number": "Escriu un número.",
+      "tooLong": "El text és massa llarg.",
+      "codeRequired": "Falta el codi.",
+      "codeFormat": "Fes servir només lletres sense accents, números, guions o guió baix.",
+      "codeDuplicate": "Aquest codi ja es fa servir en una altra fila.",
+      "labelRequired": "Falta l'etiqueta.",
+      "promptRequired": "Falta l'enunciat.",
+      "optionsRequired": "Afegeix almenys una opció.",
+      "optionIncomplete": "Cada opció necessita text i valor.",
+      "optionDuplicate": "Dues opcions tenen el mateix valor.",
+      "scaleInvalid": "L'escala necessita mínim < màxim (màxim 11).",
+      "boolean": "Tria Sí o No."
+    },
+    "review": {
+      "pending": "Pendent de revisió",
+      "accepted": "Acceptada",
+      "rejected": "No acceptada"
+    },
+    "evidence": {
+      "photoAlt": "Foto de l'evidència",
+      "photoUnavailable": "Foto no disponible",
+      "reload": "Torna a carregar"
+    },
+    "consent": {
+      "version": "Versió {version}",
+      "dataUsesTitle": "Per a què es faran servir les teves dades",
+      "aiYes": "Algunes respostes obertes es podran analitzar amb un assistent d'intel·ligència artificial, sense el teu nom ni el teu correu.",
+      "aiNo": "Les teves respostes no s'enviaran a cap assistent d'intel·ligència artificial.",
+      "youCanLeave": "Participar-hi és voluntari. Pots retirar-te quan vulguis des d'aquesta mateixa pàgina i decidir si es conserven o s'esborren les teves dades. L'equip no veu mai el teu nom ni el teu correu: només un codi anònim.",
+      "readConfirm": "He llegit i entenc la informació anterior, i accepto participar-hi.",
+      "adultConfirm": "Soc major d'edat.",
+      "accept": "Accepta i participa",
+      "acceptError": "No s'ha pogut registrar el teu consentiment. Torna-ho a provar."
+    },
+    "join": {
+      "eyebrow": "Estudi de recerca",
+      "question": "Pregunta de recerca",
+      "cities": "Ciutats",
+      "ethics": "Aprovació del comitè d'ètica",
+      "loadError": "No s'ha pogut carregar l'estudi.",
+      "notFoundTitle": "No s'ha trobat l'estudi",
+      "notFoundBody": "No hi ha cap estudi actiu amb el codi {code}. Revisa el codi o demana'n un de nou a qui t'ha convidat.",
+      "enterAnotherCode": "Prova amb un altre codi",
+      "notInStudyTitle": "Ja no participes en aquest estudi",
+      "notInStudyBody": "Si hi vols tornar a participar, fes servir el codi d'invitació de l'estudi.",
+      "participatingSince": "Participes en aquest estudi des del {date}. Gràcies!",
+      "reconsentTitle": "El consentiment ha canviat",
+      "reconsentBody": "L'equip ha actualitzat la informació de l'estudi. Llegeix-la i torna-la a acceptar per continuar participant-hi.",
+      "noConsentForm": "Aquest estudi encara no admet participants.",
+      "loginToJoin": "Per participar-hi has d'iniciar la sessió.",
+      "invitedTitle": "T'han convidat a un estudi",
+      "loginToSee": "Inicia la sessió o crea un compte per veure l'estudi {code} i decidir si hi vols participar.",
+      "login": "Inicia la sessió",
+      "register": "Crea un compte",
+      "welcome": "Gràcies per participar-hi!",
+      "questionnaires": "Qüestionaris",
+      "noQuestionnaires": "Ara mateix no hi ha qüestionaris oberts.",
+      "answered": "Respost",
+      "answer": "Respon",
+      "campaigns": "Campanyes d'observació",
+      "noCampaigns": "Ara mateix no hi ha campanyes obertes.",
+      "contribute": "Aporta",
+      "notAccepting": "Fora de termini",
+      "reviewConsent": "Mostra el consentiment que vas acceptar",
+      "closedTitle": "Aquest estudi està tancat",
+      "closedBody": "Ja no recull dades ni admet participants.",
+      "closedParticipantBody": "Ja no recull dades: no hi ha qüestionaris ni campanyes. Encara pots retirar-te i, si vols, esborrar les teves dades més avall."
+    },
+    "leave": {
+      "title": "Retirar la participació",
+      "intro": "Pots deixar de participar-hi en qualsevol moment, sense donar explicacions. A partir d'aquell moment no es registrarà res més.",
+      "choiceLegend": "Què fem amb el que ja has aportat?",
+      "keep": "Conserva les meves dades",
+      "keepHelp": "El que has aportat es desa, però ja no s'inclourà en les baixades de dades de l'equip.",
+      "delete": "Esborra les meves dades",
+      "deleteHelp": "S'esborren les teves respostes, les teves evidències i el teu registre d'activitat d'aprenentatge en aquest estudi. No es pot desfer.",
+      "button": "Retira la meva participació",
+      "confirmTitle": "Vols retirar-te de l'estudi?",
+      "confirmKeep": "Deixaràs de participar-hi. El que ja has aportat es conserva, però no s'inclourà en les baixades de dades.",
+      "confirmDelete": "Deixaràs de participar-hi i s'esborrarà tot el que has aportat a aquest estudi. No es pot desfer.",
+      "confirmButton": "Sí, retira'm",
+      "doneKept": "T'has retirat de l'estudi.",
+      "doneDeleted": "T'has retirat de l'estudi i les teves dades s'han esborrat.",
+      "error": "No s'ha pogut completar la retirada. Torna-ho a provar."
+    },
+    "questionnaire": {
+      "loadError": "No s'ha pogut carregar el qüestionari.",
+      "unavailableTitle": "Qüestionari no disponible",
+      "unavailableBody": "Aquest qüestionari està tancat o només està disponible per a qui participa en l'estudi.",
+      "oneShot": "Només el pots enviar una vegada. Revisa les respostes abans d'enviar-lo.",
+      "questionN": "Pregunta {n} de {total}",
+      "submit": "Envia les respostes",
+      "submitError": "No s'han pogut enviar les teves respostes. Torna-ho a provar.",
+      "fixErrors": "Revisa les respostes marcades.",
+      "thanksTitle": "Gràcies!",
+      "thanksBody": "S'han desat les teves respostes.",
+      "alreadyTitle": "Ja has respost",
+      "alreadyBody": "Aquest qüestionari ja té les teves respostes. Només es pot respondre una vegada."
+    },
+    "capture": {
+      "loadError": "No s'ha pogut carregar la campanya.",
+      "joinFirst": "Aquesta campanya forma part de l'estudi «{study}». Per aportar-hi, primer uneix-te a l'estudi.",
+      "goJoin": "Mostra l'estudi",
+      "unavailableTitle": "Campanya no disponible",
+      "unavailableBody": "La campanya no existeix, està tancada o no participes en el seu estudi.",
+      "notAccepting": "Aquesta campanya no accepta aportacions ara mateix.",
+      "photos": "Fotos",
+      "photosHelp": "Fes fotos amb la càmera o tria-les de la galeria.",
+      "photoN": "Foto {n}",
+      "removePhoto": "Treu la foto {n}",
+      "location": "Ubicació",
+      "locationHelp": "Opcional. Afegeix on ets per situar la teva observació al mapa.",
+      "locationValue": "{lat}, {lng}",
+      "accuracy": "precisió ±{m} m",
+      "useLocation": "Fes servir la meva ubicació",
+      "relocate": "Actualitza la ubicació",
+      "locating": "S'està cercant la ubicació…",
+      "locationDone": "Fes servir aquesta",
+      "clearLocation": "Treu la ubicació",
+      "locationUnsupported": "El teu dispositiu no permet obtenir la ubicació.",
+      "locationDenied": "No has donat permís per fer servir la teva ubicació.",
+      "locationFailed": "No s'ha pogut obtenir la teva ubicació.",
+      "note": "Nota",
+      "notePlaceholder": "Descriu el que observes…",
+      "submit": "Envia l'evidència",
+      "uploading": "S'està pujant la foto {n} de {total}…",
+      "submitError": "No s'ha pogut enviar la teva evidència. Torna-ho a provar.",
+      "fixErrors": "Revisa els camps marcats.",
+      "thanksTitle": "Evidència enviada!",
+      "thanksBody": "Gràcies per la teva aportació. L'equip la revisarà.",
+      "another": "Registra'n una altra",
+      "mine": "Les meves evidències",
+      "mineEmpty": "Encara no has enviat cap evidència en aquesta campanya.",
+      "photosPrivacy": "Si el navegador les pot processar, les fotos es redueixen al telèfon abans de pujar-les (estalvies dades) i se n'eliminen les metadades. En qualsevol cas, el servidor elimina la ubicació GPS i la resta de metadades de cada foto en rebre-la.",
+      "processingPhotos": "S'estan preparant les fotos…"
+    },
+    "myStudies": {
+      "title": "Els meus estudis",
+      "pageTitle": "Estudis en què participo",
+      "intro": "Aquí veus els estudis de recerca en què participes i et pots unir a un de nou amb el seu codi d'invitació.",
+      "joinWithCode": "Uneix-me amb un codi",
+      "codeLabel": "Codi d'invitació",
+      "codeHelp": "Són 8 lletres i números, per exemple K7M2Q9XA.",
+      "codeSubmit": "Mostra l'estudi",
+      "codeInvalid": "Escriu el codi complet.",
+      "empty": "Encara no participes en cap estudi.",
+      "loadError": "No s'han pogut carregar els teus estudis.",
+      "reconsent": "Revisa el consentiment",
+      "pendingQuestionnaires": "{n} qüestionari pendent | {n} qüestionaris pendents",
+      "openCampaigns": "Campanyes obertes",
+      "openNearby": "S'està investigant a la teva ciutat",
+      "learnMore": "Més informació",
+      "teamArea": "Ves a l'àrea de recerca",
+      "closed": "Tancat",
+      "closedManage": "Pots retirar-te o esborrar les teves dades"
+    },
+    "team": {
+      "tabsLabel": "Seccions de l'estudi",
+      "notFound": "Aquest estudi no existeix o no formes part del seu equip.",
+      "yourRole": "El teu rol: {role}",
+      "leadOnly": "Només la persona responsable de l'estudi pot canviar això.",
+      "tabs": {
+        "summary": "Resum",
+        "consent": "Consentiment",
+        "instruments": "Instruments",
+        "campaigns": "Campanyes",
+        "team": "Equip",
+        "lrs": "LRS",
+        "export": "Exporta"
+      },
+      "status": {
+        "draft": "Esborrany",
+        "active": "Actiu",
+        "closed": "Tancat"
+      },
+      "statusHelp": {
+        "draft": "encara no admet participants.",
+        "active": "admet participants i recull dades.",
+        "closed": "no recull dades noves; les que ja s'han recollit es poden exportar."
+      },
+      "roles": {
+        "lead": "Responsable",
+        "researcher": "Investigador/a",
+        "assistant": "Assistent"
+      },
+      "roleHelp": {
+        "lead": "Tot, inclosos l'estat, la configuració i l'equip.",
+        "researcher": "Dissenya instruments i campanyes, exporta dades i gestiona credencials LRS.",
+        "assistant": "Veu l'estudi i revisa evidències; no exporta dades."
+      },
+      "fieldTypes": {
+        "text": "Text",
+        "number": "Número",
+        "single_choice": "Una opció",
+        "multiple_choice": "Diverses opcions",
+        "boolean": "Sí / No"
+      },
+      "itemTypes": {
+        "likert": "Escala (Likert)",
+        "single_choice": "Una opció",
+        "multiple_choice": "Diverses opcions",
+        "text": "Text obert",
+        "number": "Número"
+      },
+      "home": {
+        "title": "Recerca",
+        "intro": "Estudis en què formes part de l'equip.",
+        "newStudy": "Nou estudi",
+        "newStudyHelp": "Seràs responsable de l'estudi. Comença com a esborrany: afegeix-hi el consentiment abans d'activar-lo.",
+        "create": "Crea l'estudi",
+        "createError": "No s'ha pogut crear l'estudi.",
+        "loadError": "No s'han pogut carregar els estudis.",
+        "emptyTitle": "Encara no hi ha estudis",
+        "emptyResearcher": "Crea el teu primer estudi amb «Nou estudi».",
+        "emptyOther": "Quan algú t'afegeixi a l'equip d'un estudi, apareixerà aquí.",
+        "myParticipations": "Mostra els estudis en què participo"
+      },
+      "settings": {
+        "title": "Títol",
+        "question": "Pregunta de recerca",
+        "description": "Descripció",
+        "descriptionHelp": "Les persones participants veuen aquest text abans de donar el seu consentiment.",
+        "cities": "Ciutats",
+        "ethics": "Referència d'aprovació ètica",
+        "startsAt": "Inici",
+        "endsAt": "Fi",
+        "missing": "Completa el títol, la pregunta i almenys una ciutat.",
+        "datesOrder": "La data de fi és anterior a la d'inici."
+      },
+      "summary": {
+        "invite": "Invitació",
+        "inviteHelp": "Comparteix aquest enllaç o el codi amb les persones participants.",
+        "inviteInactive": "L'enllaç només funciona quan l'estudi està actiu.",
+        "joinLink": "Enllaç d'invitació",
+        "copy": "Copia",
+        "copied": "Copiat",
+        "copyFailed": "No s'ha pogut copiar",
+        "statusTitle": "Estat",
+        "statusAction": {
+          "active": "Activa l'estudi",
+          "closed": "Tanca l'estudi",
+          "draft": "Torna a esborrany"
+        },
+        "statusConfirmTitle": "Canvia l'estat",
+        "statusConfirm": {
+          "active": "L'estudi començarà a admetre participants i a recollir dades.",
+          "closed": "L'estudi deixarà de recollir dades. Podràs continuar exportant el que s'ha recollit.",
+          "draft": "L'estudi tornarà a esborrany."
+        },
+        "activationNeedsConsent": "Per activar l'estudi, primer crea un consentiment a la pestanya Consentiment.",
+        "participants": "Participants",
+        "bySource": "{platform} a la plataforma · {package} des de paquets",
+        "revoked": "S'han retirat",
+        "statements": "Registres d'activitat (xAPI)",
+        "lastStatement": "Últim: {when}",
+        "never": "mai",
+        "pendingReview": "Evidències per revisar",
+        "perDay": "Registres d'activitat per dia",
+        "perDayHelp": "Últims 30 dies. Cada registre és una declaració xAPI (p. ex. «ha vist un bé», «ha completat una ruta») d'una persona que ha donat el seu consentiment.",
+        "chartLabel": "Gràfic de barres: {total} registres en els últims 30 dies",
+        "chartMax": "màx. {n}/dia",
+        "none": "Encara cap.",
+        "responses": "{n} respostes",
+        "evidence": "{n} evidències ({pending} per revisar)",
+        "settings": "Dades de l'estudi",
+        "delete": "Elimina l'estudi",
+        "deleteHelp": "Només és possible mentre ningú no hagi donat el seu consentiment; si no, tanca'l.",
+        "deleteConfirm": "Vols eliminar aquest estudi i tot el seu contingut? No es pot desfer.",
+        "deleted": "Estudi eliminat",
+        "deleteError": "No s'ha pogut eliminar l'estudi."
+      },
+      "consent": {
+        "intro": "Cada versió queda fixada tan bon punt algú l'accepta. Per canviar-la, crea una versió nova: qui ja hi participa l'haurà de tornar a acceptar.",
+        "newVersion": "Nova versió",
+        "editVersion": "Edita la versió",
+        "defaultTitle": "Consentiment informat",
+        "title": "Títol",
+        "body": "Text del consentiment",
+        "bodyHelp": "Llenguatge clar. Separa els paràgrafs amb una línia en blanc.",
+        "dataUses": "Usos de les dades (llista que veuran les persones participants)",
+        "dataUseN": "Ús {n}",
+        "addUse": "Afegeix un ús",
+        "removeUse": "Treu l'ús {n}",
+        "allowsAi": "Permet que les respostes obertes, sense dades identificatives, es processin amb un assistent d'IA",
+        "aiYes": "Permet el processament amb IA",
+        "aiNo": "Sense processament amb IA",
+        "missing": "Completa el títol i el text.",
+        "reconsentWarning": "La versió actual ja s'ha acceptat. Si en crees una de nova, qui hi participa l'haurà de tornar a acceptar.",
+        "none": "Aquest estudi encara no té consentiment. És obligatori per activar-lo.",
+        "current": "Vigent",
+        "locked": "Bloquejada",
+        "lockedHelp": "Ja s'ha acceptat: no es pot editar ni esborrar.",
+        "showText": "Mostra el text",
+        "deleteConfirm": "Vols eliminar la versió {version}?"
+      },
+      "instruments": {
+        "intro": "Qüestionaris i proves (pre/post). Les preguntes queden bloquejades tan bon punt arriba la primera resposta, perquè totes siguin comparables.",
+        "new": "Nou instrument",
+        "none": "Encara no hi ha instruments.",
+        "titleField": "Títol",
+        "code": "Codi",
+        "codeHelp": "Identificador curt; dona nom al fitxer exportat (instrument_codi.csv).",
+        "kind": "Tipus",
+        "kinds": {
+          "survey": "Enquesta",
+          "pretest": "Prova prèvia",
+          "posttest": "Prova posterior"
+        },
+        "isOpen": "Obert a respostes",
+        "instructions": "Instruccions",
+        "items": "Preguntes",
+        "noItems": "Afegeix la primera pregunta.",
+        "itemCode": "Codi de variable",
+        "prompt": "Enunciat",
+        "scaleMin": "Mínim",
+        "scaleMax": "Màxim",
+        "scaleMinLabel": "Etiqueta del mínim",
+        "scaleMaxLabel": "Etiqueta del màxim",
+        "correct": "Resposta correcta (opcional)",
+        "noCorrect": "Sense resposta correcta",
+        "correctHelp": "Només per a proves de coneixement: es puntua a l'exportació i no es mostra mai als participants.",
+        "addItem": "Afegeix una pregunta",
+        "removeItem": "Treu la pregunta",
+        "missing": "Completa el títol i el codi.",
+        "fixItems": "Revisa les preguntes marcades.",
+        "lockedHelp": "Ja té respostes: les preguntes no es poden canviar. Pots editar el títol, les instruccions i si està obert. Per a altres preguntes, crea un instrument nou.",
+        "locked": "Bloquejat",
+        "open": "obert",
+        "closed": "tancat",
+        "openAction": "Obre",
+        "close": "Tanca",
+        "itemCount": "{n} preguntes",
+        "showItems": "Mostra les preguntes",
+        "optional": "opcional",
+        "deleteConfirm": "Vols eliminar «{title}»?"
+      },
+      "campaigns": {
+        "intro": "Campanyes d'observació de camp: les persones participants aporten fotos, ubicació i un formulari breu.",
+        "new": "Nova campanya",
+        "none": "Encara no hi ha campanyes.",
+        "titleField": "Títol",
+        "question": "Pregunta guia",
+        "instructions": "Instruccions",
+        "city": "Ciutat",
+        "startsAt": "S'obre el",
+        "endsAt": "Es tanca el",
+        "status": {
+          "draft": "Esborrany",
+          "open": "Oberta",
+          "closed": "Tancada"
+        },
+        "statusHelp": "Només rep aportacions si està oberta, dins de les dates i amb l'estudi actiu.",
+        "missing": "Completa el títol, la pregunta i la ciutat.",
+        "fixForm": "Revisa el formulari d'observació.",
+        "formChangeWarning": "Ja hi ha evidències: si canvies els camps, les anteriors conservaran els valors amb què es van enviar.",
+        "fieldCount": "{n} camps",
+        "evidenceCount": "{n} evidències",
+        "reviewEvidence": "Revisa les evidències",
+        "hideEvidence": "Amaga les evidències",
+        "deleteConfirm": "Vols eliminar la campanya «{title}»?",
+        "deleteWithEvidence": "Aquesta campanya té {n} evidències, que també s'esborraran. No es pot desfer. Vols continuar?"
+      },
+      "builder": {
+        "title": "Formulari d'observació",
+        "help": "Camps que s'omplen juntament amb la foto i la ubicació. El codi dona nom a la columna a l'exportació.",
+        "empty": "Sense camps: només es demanaran fotos, ubicació i nota.",
+        "label": "Etiqueta",
+        "code": "Codi",
+        "type": "Tipus",
+        "required": "Obligatori",
+        "options": "Opcions",
+        "optionLabel": "Text de l'opció {n}",
+        "optionValue": "Valor de l'opció {n}",
+        "optionLabelPlaceholder": "Text visible",
+        "optionValuePlaceholder": "valor",
+        "addOption": "Afegeix una opció",
+        "removeOption": "Treu l'opció {n}",
+        "addField": "Afegeix un camp",
+        "removeField": "Treu el camp",
+        "moveUp": "Puja la fila {n}",
+        "moveDown": "Baixa la fila {n}"
+      },
+      "evidence": {
+        "title": "Evidències de {title}",
+        "count": "{n} evidències",
+        "pseudonymNote": "cada participant apareix amb un codi anònim",
+        "filter": "Filtra per estat",
+        "all": "Totes",
+        "none": "No hi ha evidències.",
+        "accept": "Accepta",
+        "reject": "Rebutja",
+        "undo": "Marca com a pendent",
+        "more": "Carrega'n més"
+      },
+      "members": {
+        "intro": "Les persones de l'equip veuen l'estudi segons el seu rol.",
+        "add": "Afegeix a l'equip",
+        "email": "Correu electrònic",
+        "role": "Rol",
+        "roleOf": "Rol de {email}",
+        "addButton": "Afegeix",
+        "addHelp": "La persona necessita un compte a la plataforma amb aquest correu. Si ja és a l'equip, se n'actualitza el rol.",
+        "emailRequired": "Escriu un correu.",
+        "noSuchUser": "No hi ha cap compte amb aquest correu.",
+        "added": "Equip actualitzat",
+        "remove": "Treu",
+        "removeConfirm": "Vols treure {email} de l'equip?",
+        "removeUnavailable": "No disponible: l'API no indica l'identificador de l'usuari."
+      },
+      "lrs": {
+        "intro": "Un LRS (Learning Record Store) desa registres d'activitat en format xAPI. Els paquets SCORM/cmi5 exportats que es facin servir en una altra plataforma (p. ex. Moodle) poden enviar-hi els seus registres amb una credencial d'aquest estudi.",
+        "endpoint": "Endpoint xAPI",
+        "privacy": "Només es desen registres de persones que han acceptat el consentiment des del paquet, sempre amb un codi anònim.",
+        "new": "Nova credencial",
+        "label": "Nom",
+        "labelPlaceholder": "p. ex. Moodle de l'institut",
+        "labelRequired": "Posa-hi un nom per reconèixer-la.",
+        "expires": "Caduca (opcional)",
+        "create": "Crea la credencial",
+        "secretWarning": "Copia ara la clau secreta: no es tornarà a mostrar. Si la perds, revoca aquesta credencial i crea'n una altra.",
+        "key": "Clau (usuari)",
+        "secret": "Clau secreta (contrasenya)",
+        "savedIt": "Ja l'he desada",
+        "none": "Encara no hi ha credencials.",
+        "state": {
+          "active": "Activa",
+          "revoked": "Revocada",
+          "expired": "Caducada"
+        },
+        "createdAt": "creada {date}",
+        "lastUsed": "últim ús {date}",
+        "expiresAt": "caduca {date}",
+        "revoke": "Revoca",
+        "revokeConfirm": "Vols revocar «{label}»? Els paquets que la fan servir ja no podran enviar registres.",
+        "assistantNote": "Les credencials només les gestionen responsables i investigadors/es."
+      },
+      "export": {
+        "title": "Exporta les dades",
+        "intro": "Baixa un ZIP amb les dades pseudonimitzades de l'estudi:",
+        "files": {
+          "participants": {
+            "name": "participants.csv",
+            "help": "una fila per participant: codi anònim, versió del consentiment i origen."
+          },
+          "instruments": {
+            "name": "instrument_<codi>.csv",
+            "help": "les respostes de cada instrument, amb puntuació si hi ha respostes correctes."
+          },
+          "evidence": {
+            "name": "evidence.csv",
+            "help": "les evidències de camp amb les seves observacions i ubicació."
+          },
+          "statements": {
+            "name": "statements.jsonl",
+            "help": "els registres d'activitat xAPI, un per línia."
+          },
+          "codebook": {
+            "name": "codebook.json",
+            "help": "què significa cada columna i el vocabulari xAPI."
+          },
+          "readme": {
+            "name": "README.txt",
+            "help": "descripció del paquet."
+          }
+        },
+        "consentOnly": "Només s'hi inclouen persones amb un consentiment vigent: qui s'ha retirat en queda fora encara que n'hagi conservat les dades. No s'hi inclouen mai noms ni correus.",
+        "logged": "Cada baixada queda registrada (qui i quan).",
+        "download": "Baixa el ZIP",
+        "error": "No s'ha pogut generar l'exportació.",
+        "assistantNote": "Les persones assistents no poden exportar dades."
+      }
+    }
+  }
+}

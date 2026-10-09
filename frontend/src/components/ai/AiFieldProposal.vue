@@ -67,7 +67,7 @@ function accept() {
         <dt class="text-xs font-medium text-gray-500">{{ t('ai.proposal.current') }}</dt>
         <dd
           class="mt-0.5 text-gray-700 whitespace-pre-line line-through decoration-gray-400/60"
-          :class="{ 'no-underline italic text-gray-400': !current }"
+          :class="{ 'no-underline italic text-gray-500': !current }"
         >
           {{ current ? show(current) : t('ai.proposal.empty') }}
         </dd>

@@ -162,7 +162,7 @@ onMounted(load)
 <template>
   <div class="max-w-5xl mx-auto p-5 space-y-5">
     <div class="flex items-center justify-between gap-4">
-      <button class="text-sm text-gray-600 hover:text-primary-700" @click="router.back()">← {{ t('routesUi.nav.back') }}</button>
+      <button type="button" class="inline-flex items-center min-h-11 text-sm text-gray-700 hover:text-primary-700" @click="router.back()">← {{ t('routesUi.nav.back') }}</button>
       <div v-if="authStore.isAuthenticated" class="flex items-center gap-2">
         <router-link :to="cityPath('/routes/my')" class="text-sm text-gray-600 hover:text-primary-700">{{ t('routesUi.nav.myRoutes') }}</router-link>
         <span class="text-gray-300">•</span>

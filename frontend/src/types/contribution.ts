@@ -27,6 +27,10 @@ export interface CapturedMedia {
   durationMs?: number;
   /** Server MediaFile id once uploaded — set during send so a retry skips it. */
   mediaId?: string;
+  /** Images: the contributor's alternative text (required, WCAG 1.1.1). */
+  altText?: string;
+  /** The alt text the server already has (sent with the upload or patched). */
+  altSynced?: string;
 }
 
 /** The contribution fields the quick flow collects (no media ids). */

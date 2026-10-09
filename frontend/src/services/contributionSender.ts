@@ -1,3 +1,4 @@
+import { normalizeAltText } from '@/utils/altText';
 import type { CaptureKind, CapturedMedia, MediaIdLists, OutboxEntry } from '@/types/contribution';
 
 /**
@@ -29,8 +30,18 @@ export interface SendProgress {
   total: number;
 }
 
+export interface UploadMeta {
+  /** Alternative text of an image (MediaFile.alt_text). */
+  altText?: string;
+}
+
 export interface SenderDeps {
-  upload: (file: File, kind: CaptureKind) => Promise<string>;
+  upload: (file: File, kind: CaptureKind, meta?: UploadMeta) => Promise<string>;
+  /**
+   * Set an already uploaded image's alt text (PATCH /media/<id>/) — for images
+   * uploaded before the contributor wrote it (the photo AI assist uploads early).
+   */
+  setAlt?: (mediaId: string, altText: string) => Promise<unknown>;
   post: (payload: Record<string, unknown>, citySlug: string | null) => Promise<{ data: unknown }>;
   /** Persist partial progress (uploaded media ids) — the outbox passes its db.put. */
   persist?: (entry: OutboxEntry) => Promise<void>;
@@ -145,9 +156,22 @@ export async function sendContributionEntry(entry: OutboxEntry, deps: SenderDeps
       const file = media.blob instanceof File
         ? media.blob
         : new File([media.blob], media.name, { type: media.mimeType || media.blob.type });
-      media.mediaId = await deps.upload(file, media.kind);
+      const altText = media.kind === 'image' ? normalizeAltText(media.altText) : '';
+      media.mediaId = await deps.upload(file, media.kind, altText ? { altText } : undefined);
+      if (altText) media.altSynced = altText;
       entry.updatedAt = Date.now();
       await deps.persist?.(entry);
+    }
+    // Images uploaded earlier (AI assist) get the alt text written since.
+    if (deps.setAlt) {
+      for (const media of entry.media) {
+        const altText = media.kind === 'image' ? normalizeAltText(media.altText) : '';
+        if (!media.mediaId || !altText || media.altSynced === altText) continue;
+        await deps.setAlt(media.mediaId, altText);
+        media.altSynced = altText;
+        entry.updatedAt = Date.now();
+        await deps.persist?.(entry);
+      }
     }
     deps.onProgress?.({ phase: 'post', index: pending.length, total: pending.length });
     const res = await deps.post(buildContributionPayload(entry), entry.citySlug);

@@ -3,6 +3,7 @@ import { ref, reactive, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import api from '@/services/api';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
+import DataRightsPanel from '@/components/privacy/DataRightsPanel.vue';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
@@ -36,6 +37,7 @@ const form = reactive({
   }
 });
 
+// Profile language (stored server-side; the backend accepts es/en).
 const availableLanguages = [
   { code: 'es', label: 'Español' },
   { code: 'en', label: 'English' }
@@ -143,7 +145,7 @@ const saveProfile = async () => {
               <!-- Header / Avatar Section (Visual) -->
               <div class="bg-primary-600 h-32 relative">
                    <div class="absolute -bottom-16 left-4 sm:left-8">
-                        <div class="h-32 w-32 rounded-full border-4 border-white bg-gray-200 flex items-center justify-center text-4xl text-gray-400 font-bold overflow-hidden shadow-md">
+                        <div class="h-32 w-32 rounded-full border-4 border-white bg-gray-200 flex items-center justify-center text-4xl text-gray-500 font-bold overflow-hidden shadow-md">
                             <span v-if="!form.display_name && !form.first_name">?</span>
                             <span v-else>{{ (form.display_name || form.first_name).charAt(0).toUpperCase() }}</span>
                         </div>
@@ -155,29 +157,29 @@ const saveProfile = async () => {
                   <!-- Personal Info -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div class="col-span-1">
-                          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.displayName') }}</label>
-                          <input v-model="form.display_name" type="text" class="w-full rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm" :placeholder="t('profile.placeholders.displayName')">
+                          <label for="profile-display-name" class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.displayName') }}</label>
+                          <input id="profile-display-name" autocomplete="nickname" v-model="form.display_name" type="text" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm" :placeholder="t('profile.placeholders.displayName')">
                       </div>
                       <div class="col-span-1">
-                           <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.language') }}</label>
-                           <select v-model="form.preferred_language" class="w-full rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
+                           <label for="profile-language" class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.language') }}</label>
+                           <select id="profile-language" v-model="form.preferred_language" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
                                <option v-for="lang in availableLanguages" :key="lang.code" :value="lang.code">{{ lang.label }}</option>
                            </select>
                       </div>
 
                       <div class="col-span-1">
-                          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.firstName') }}</label>
-                          <input v-model="form.first_name" type="text" class="w-full rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
+                          <label for="profile-first-name" class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.firstName') }}</label>
+                          <input id="profile-first-name" autocomplete="given-name" v-model="form.first_name" type="text" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
                       </div>
                        <div class="col-span-1">
-                          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.lastName') }}</label>
-                          <input v-model="form.last_name" type="text" class="w-full rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
+                          <label for="profile-last-name" class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.lastName') }}</label>
+                          <input id="profile-last-name" autocomplete="family-name" v-model="form.last_name" type="text" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm">
                       </div>
                   
                       <div class="col-span-1 md:col-span-2">
-                          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.bio') }}</label>
-                          <textarea v-model="form.bio" rows="3" class="w-full rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm" :placeholder="t('profile.placeholders.bio')"></textarea>
-                          <p class="text-xs text-gray-500 mt-1">{{ t('profile.help.bio') }}</p>
+                          <label for="profile-bio" class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.fields.bio') }}</label>
+                          <textarea id="profile-bio" aria-describedby="profile-bio-help" v-model="form.bio" rows="3" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:ring-primary-500 focus:border-primary-500 transition-shadow shadow-sm" :placeholder="t('profile.placeholders.bio')"></textarea>
+                          <p id="profile-bio-help" class="text-xs text-gray-500 mt-1">{{ t('profile.help.bio') }}</p>
                       </div>
                   </div>
 
@@ -189,21 +191,23 @@ const saveProfile = async () => {
                       <p class="text-sm text-gray-500 mb-4">{{ t('profile.help.interests') }}</p>
                       
                       <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-                          <div 
-                            v-for="cat in categories" 
+                          <button
+                            v-for="cat in categories"
                             :key="cat.slug"
+                            type="button"
+                            :aria-pressed="form.interests.includes(cat.slug)"
                             @click="toggleInterest(cat.slug)"
-                            class="cursor-pointer border rounded-lg p-3 flex items-center space-x-3 transition-all hover:bg-gray-50"
+                            class="cursor-pointer text-left border rounded-lg p-3 flex items-center space-x-3 transition-all hover:bg-gray-50"
                             :class="form.interests.includes(cat.slug) ? 'border-primary-500 bg-primary-50 ring-1 ring-primary-500' : 'border-gray-200'"
                           >
                               <div class="h-8 w-8 rounded-full flex items-center justify-center shrink-0"
                                 :class="form.interests.includes(cat.slug) ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'"
                               >
                                   <!-- Fallback Icon -->
-                                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+                                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
                               </div>
                               <span class="font-medium text-sm text-gray-900">{{ cat.name }}</span>
-                          </div>
+                          </button>
                       </div>
                   </div>
 
@@ -215,22 +219,22 @@ const saveProfile = async () => {
                        <div class="space-y-4">
                            <div class="flex items-center justify-between gap-4">
                                <div class="min-w-0">
-                                   <div class="font-medium text-gray-900">{{ t('profile.prefs.emailUpdates') }}</div>
-                                   <div class="text-sm text-gray-500">{{ t('profile.prefs.emailUpdatesDesc') }}</div>
+                                   <div id="pref-email-label" class="font-medium text-gray-900">{{ t('profile.prefs.emailUpdates') }}</div>
+                                   <div id="pref-email-desc" class="text-sm text-gray-600">{{ t('profile.prefs.emailUpdatesDesc') }}</div>
                                </div>
                                <label class="relative inline-flex items-center cursor-pointer shrink-0 min-h-11">
-                                  <input type="checkbox" v-model="form.notification_preferences.email_updates" class="sr-only peer">
-                                  <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                                  <input type="checkbox" role="switch" aria-labelledby="pref-email-label" aria-describedby="pref-email-desc" v-model="form.notification_preferences.email_updates" class="sr-only peer">
+                                  <div class="w-11 h-6 bg-gray-200 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-primary-700 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                                </label>
                            </div>
                            <div class="flex items-center justify-between gap-4">
                                <div class="min-w-0">
-                                   <div class="font-medium text-gray-900">{{ t('profile.prefs.newContent') }}</div>
-                                   <div class="text-sm text-gray-500">{{ t('profile.prefs.newContentDesc') }}</div>
+                                   <div id="pref-new-label" class="font-medium text-gray-900">{{ t('profile.prefs.newContent') }}</div>
+                                   <div id="pref-new-desc" class="text-sm text-gray-600">{{ t('profile.prefs.newContentDesc') }}</div>
                                </div>
                                <label class="relative inline-flex items-center cursor-pointer shrink-0 min-h-11">
-                                  <input type="checkbox" v-model="form.notification_preferences.new_content_alert" class="sr-only peer">
-                                  <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                                  <input type="checkbox" role="switch" aria-labelledby="pref-new-label" aria-describedby="pref-new-desc" v-model="form.notification_preferences.new_content_alert" class="sr-only peer">
+                                  <div class="w-11 h-6 bg-gray-200 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-primary-700 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                                </label>
                            </div>
                        </div>
@@ -238,10 +242,10 @@ const saveProfile = async () => {
 
                   <!-- Actions -->
                   <div class="flex flex-wrap items-center justify-end gap-y-3 pt-6">
-                      <div v-if="saveSuccess" class="text-green-600 mr-4 font-medium animate-fade-in">
+                      <div v-if="saveSuccess" class="text-green-700 mr-4 font-medium animate-fade-in" role="status">
                           {{ t('profile.actions.saved') }}
                       </div>
-                      <div v-if="error" class="text-red-600 mr-4 font-medium animate-fade-in">
+                      <div v-if="error" class="text-red-700 mr-4 font-medium animate-fade-in" role="alert">
                           {{ error }}
                       </div>
                       <button 
@@ -256,6 +260,9 @@ const saveProfile = async () => {
 
               </form>
           </div>
+
+          <!-- G: data rights (RGPD + LOPDP) -->
+          <DataRightsPanel />
       </div>
   </div>
 </template>

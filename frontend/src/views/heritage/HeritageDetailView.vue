@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import LicenseBadge from '@/components/common/LicenseBadge.vue';
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
@@ -87,7 +88,7 @@ const createdAtLabel = computed(() => {
   const raw = item.value?.created_at;
   if (!raw) return '';
   const date = new Date(raw);
-  const localeCode = locale.value === 'en' ? 'en-US' : 'es-ES';
+  const localeCode = intlLocale(locale.value);
   return date.toLocaleDateString(localeCode, { year: 'numeric', month: 'long', day: 'numeric' });
 });
 
@@ -324,12 +325,12 @@ onMounted(fetchHeritageItem);
              </h1>
              
              <div class="flex items-center text-gray-500 text-sm md:text-base font-medium mt-2">
-                <svg class="w-4 h-4 mr-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-4 h-4 mr-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
                 </svg>
                 {{ item.parish?.name || t('heritage.detail.unknownLocation') }}
-                <span v-if="item.address" class="mx-2 text-gray-300">•</span>
+                <span v-if="item.address" class="mx-2 text-gray-300" aria-hidden="true">•</span>
                 <span v-if="item.address">{{ item.address }}</span>
              </div>
              <!-- V3 Fase 3: ask the city's heritage (grounded on its published items). -->
@@ -355,7 +356,7 @@ onMounted(fetchHeritageItem);
                        <div class="absolute inset-0 opacity-20 bg-[url('/img/audio-pattern.svg')] bg-cover"></div>
                        <div class="z-10 text-center w-full max-w-md">
                            <div class="w-24 h-24 mx-auto bg-primary-500 rounded-full flex items-center justify-center mb-6 shadow-lg animate-pulse-slow">
-                               <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                               <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
                            </div>
                            <h3 class="text-xl font-bold mb-4">{{ activeMedia.title }}</h3>
                            <audio :src="resolveUrl(activeMedia.url)" controls class="w-full"></audio>
@@ -385,11 +386,11 @@ onMounted(fetchHeritageItem);
 
                       <!-- Fallback for other documents -->
                       <div v-else class="w-full h-full flex flex-col items-center justify-center p-4">
-                        <svg class="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <svg class="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         <h3 class="text-lg font-medium text-gray-300 mb-4">{{ activeMedia.title || t('heritage.detail.document') }}</h3>
                         <a :href="resolveUrl(activeMedia.url)" target="_blank" class="px-6 py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-lg transition-colors flex items-center">
                             {{ t('heritage.detail.viewOriginal') }}
-                            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                         </a>
                       </div>
                   </div>
@@ -398,7 +399,7 @@ onMounted(fetchHeritageItem);
               <!-- Empty State -->
               <div v-else class="w-full h-64 bg-neutral-800 rounded-xl flex items-center justify-center border border-neutral-700">
                   <span class="text-neutral-500 flex items-center">
-                      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                       {{ t('heritage.detail.noMedia') }}
                   </span>
               </div>
@@ -443,7 +444,7 @@ onMounted(fetchHeritageItem);
 
             <h2 class="font-display text-2xl font-bold text-gray-900 mb-6 flex items-center">
               <span class="bg-primary-100 text-primary-600 p-2 rounded-lg mr-3">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
               </span>
               {{ t('heritage.detail.about') }}
             </h2>
@@ -466,7 +467,7 @@ onMounted(fetchHeritageItem);
              <div class="flex items-center justify-between mb-6">
                <h2 class="font-display text-2xl font-bold text-gray-900 flex items-center">
                 <span class="bg-secondary-100 text-secondary-600 p-2 rounded-lg mr-3">
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
                 </span>
                 {{ t('heritage.detail.educationalContext') }}
               </h2>
@@ -536,13 +537,14 @@ onMounted(fetchHeritageItem);
                   type="button"
                   class="min-h-11 px-4 py-2 text-sm font-medium rounded-lg border border-secondary-300 text-secondary-700 hover:bg-secondary-50 transition"
                   :aria-expanded="quizBankOpen ? 'true' : 'false'"
+                  aria-controls="question-bank-editor"
                   data-test="question-bank-toggle"
                   @click="quizBankOpen = !quizBankOpen"
                 >
                   {{ quizBankOpen ? t('heritage.detail.questionBank.hide') : t('heritage.detail.questionBank.edit') }}
                 </button>
               </div>
-              <QuizEditor v-if="quizBankOpen" class="mt-4" :lom-general-id="String(item.lom_metadata.id)" />
+              <QuizEditor v-if="quizBankOpen" id="question-bank-editor" class="mt-4" :lom-general-id="String(item.lom_metadata.id)" />
             </section>
           </div>
 
@@ -585,7 +587,7 @@ onMounted(fetchHeritageItem);
              <div class="p-4">
                <h3 class="font-bold text-gray-900">{{ t('heritage.detail.exploreLocation') }}</h3>
                <p class="text-sm text-gray-500 mt-1 flex items-start">
-                  <svg class="w-4 h-4 mr-1 text-primary-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
+                  <svg class="w-4 h-4 mr-1 text-primary-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
                   {{ item.address }}
                </p>
                <a
@@ -621,7 +623,7 @@ onMounted(fetchHeritageItem);
                 <router-link
                   v-else
                   :to="{ path: '/login', query: { redirect: route.fullPath } }"
-                  class="block text-center text-sm text-secondary-700 hover:underline"
+                  class="flex items-center justify-center min-h-11 text-center text-sm text-secondary-700 underline"
                 >
                   {{ t('learn.labels.loginToDownload') }}
                 </router-link>

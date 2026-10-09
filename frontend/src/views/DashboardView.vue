@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { ref, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
@@ -221,7 +222,7 @@ onMounted(() => {
               <p class="font-medium text-gray-900">{{ notification.title }}</p>
               <p class="text-sm text-gray-600 mt-1">{{ notification.message }}</p>
               <p class="text-xs text-gray-500 mt-1">
-                {{ new Date(notification.created_at).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-ES', {
+                {{ new Date(notification.created_at).toLocaleDateString(intlLocale(locale), {
                   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                 }) }}
               </p>
@@ -240,7 +241,7 @@ onMounted(() => {
             :to="cityPath('/contribute')"
             class="flex flex-col items-center p-4 border-2 border-primary-200 rounded-lg hover:bg-primary-50 transition"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-primary-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-primary-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
             <span class="font-medium text-gray-900">{{ t('dashboard.actions.addContribution') }}</span>
@@ -249,7 +250,7 @@ onMounted(() => {
             :to="cityPath('/explore')"
             class="flex flex-col items-center p-4 border-2 border-green-200 rounded-lg hover:bg-green-50 transition"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
             </svg>
             <span class="font-medium text-gray-900">{{ t('dashboard.actions.exploreMap') }}</span>
@@ -258,7 +259,7 @@ onMounted(() => {
             :to="cityPath('/learn')"
             class="flex flex-col items-center p-4 border-2 border-purple-200 rounded-lg hover:bg-purple-50 transition"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-purple-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-purple-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
             </svg>
             <span class="font-medium text-gray-900">{{ t('dashboard.actions.educationalResources') }}</span>
@@ -267,7 +268,7 @@ onMounted(() => {
             :to="cityPath('/routes')"
             class="flex flex-col items-center p-4 border-2 border-orange-200 rounded-lg hover:bg-orange-50 transition"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-orange-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-orange-600 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
             </svg>
             <span class="font-medium text-gray-900">{{ t('dashboard.actions.heritageRoutes') }}</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import TableScroller from '@/components/common/TableScroller.vue'
 import { ref, onMounted, watch } from 'vue';
 import { resourceService } from '@/services/api';
@@ -7,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 import { useConfirm, useToast } from '@/composables/useDialogs';
 import ErrorBanner from '@/components/common/ErrorBanner.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const { confirm } = useConfirm();
 const toast = useToast();
@@ -158,7 +159,7 @@ onMounted(fetchResources);
                 {{ resource.contributor?.email || 'N/A' }}
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {{ new Date(resource.created_at).toLocaleDateString() }}
+                {{ new Date(resource.created_at).toLocaleDateString(intlLocale(locale)) }}
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <button type="button" @click.stop.prevent="editResource(resource.id, $event)" class="text-primary-600 hover:text-primary-800 mr-4">

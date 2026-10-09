@@ -73,7 +73,7 @@ const editButton = 'min-h-11 px-3 text-sm font-medium text-primary-700 underline
         <p class="text-sm text-gray-700 mt-1">{{ counts }}</p>
         <ul class="mt-2 flex gap-2 overflow-x-auto">
           <li v-for="m in media.filter((x) => x.kind === 'image')" :key="m.localId" class="shrink-0">
-            <img :src="thumb(m)" :alt="m.name" class="h-16 w-16 rounded-lg object-cover bg-gray-100" />
+            <img :src="thumb(m)" :alt="m.altText?.trim() || m.name" class="h-16 w-16 rounded-lg object-cover bg-gray-100" />
           </li>
         </ul>
       </template>

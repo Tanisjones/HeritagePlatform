@@ -194,12 +194,12 @@ onMounted(() => {
         />
       </section>
       <p v-else-if="!authStore.isAuthenticated" class="text-sm text-gray-600">
-        <RouterLink :to="{ path: '/login', query: { redirect: route.fullPath } }" class="text-primary-700 underline">{{ t('inquiry.questions.loginToContribute') }}</RouterLink>
+        <RouterLink :to="{ path: '/login', query: { redirect: route.fullPath } }" class="inline-flex items-center min-h-11 text-primary-700 underline">{{ t('inquiry.questions.loginToContribute') }}</RouterLink>
       </p>
       <p v-else class="text-sm">
         <RouterLink
           :to="{ path: cityPathFor(question.city, '/historias/nueva'), query: question.visibility === 'public' ? { question: question.id } : {} }"
-          class="text-primary-700 underline"
+          class="inline-flex items-center min-h-11 text-primary-700 underline"
         >
           {{ t('inquiry.stories.newFromQuestion') }}
         </RouterLink>
