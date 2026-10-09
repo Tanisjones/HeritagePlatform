@@ -67,12 +67,17 @@ PROJECT_APPS = [
     'apps.moderation',
     'apps.ai_services.apps.AiServicesConfig',
     'apps.notifications',
+    'apps.research',
+    'apps.learning',
+    'apps.inquiry',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + PROJECT_APPS
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Before django-cors-headers: the LRS answers packages from any LMS origin.
+    'apps.research.middleware.XAPICorsMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS middleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware',  # i18n middleware
@@ -155,6 +160,9 @@ STATICFILES_DIRS = [
 # Media files (User uploads)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+# Research files (field evidence) — deliberately OUTSIDE MEDIA_ROOT, which
+# nginx serves without authentication. Served by the API via signed URLs.
+PRIVATE_MEDIA_ROOT = env('PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_media'))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
@@ -172,6 +180,25 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
+    # Only views that declare a throttle_scope are throttled (per user, or per
+    # IP when anonymous — LRS package requests are anonymous).
+    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.ScopedRateThrottle'],
+    'DEFAULT_THROTTLE_RATES': {
+        'xapi': env('THROTTLE_XAPI', default='600/min'),
+        'xapi_consent': env('THROTTLE_XAPI_CONSENT', default='30/min'),
+        # Join codes are short: guessing them must be slow.
+        'research_join': env('THROTTLE_RESEARCH_JOIN', default='30/min'),
+        'learning_join': env('THROTTLE_LEARNING_JOIN', default='20/min'),
+        'inquiry': env('THROTTLE_INQUIRY', default='60/min'),
+        'inquiry_data': env('THROTTLE_INQUIRY_DATA', default='240/min'),
+        # Account deletion checks the password: slow down guessing.
+        'account_delete': env('THROTTLE_ACCOUNT_DELETE', default='5/hour'),
+        # Public "ask the heritage" chat: per user (or IP when anonymous).
+        'ask_heritage': env('THROTTLE_ASK_HERITAGE', default='10/min'),
+        # Lesson-plan / question-bank exports (SCORM, CC, Moodle, GIFT, QTI, PDF):
+        # each one builds a whole package in the request — per user (or IP).
+        'export': env('THROTTLE_EXPORT', default='20/min'),
+    },
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
@@ -180,6 +207,12 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # Proxies in front of gunicorn that append to X-Forwarded-For: the
+    # frontend nginx (dev: 1); in prod also the host's edge nginx (2). The
+    # anonymous throttles and the anonymous AI limits key on the client IP
+    # DRF derives from it.
+    'NUM_PROXIES': env.int('NUM_PROXIES', default=1),
+    'EXCEPTION_HANDLER': 'api.exceptions.exception_handler',
 }
 
 # JWT Configuration
@@ -216,6 +249,22 @@ CORS_ALLOW_HEADERS = (*default_headers, 'x-city')
 # NEVER stored in the YAML. We read GEMINI_API_KEY here so django-environ loads
 # it from .env into the process environment where the loader can see it.
 AI_CONFIG_PATH = env("AI_CONFIG_PATH", default=str(BASE_DIR / "config" / "ai.yaml"))
+# "Pregúntale al patrimonio" for anonymous visitors (costs provider tokens on
+# a public page): off by default — signed-in users only.
+AI_ASK_HERITAGE_ANONYMOUS = env.bool("AI_ASK_HERITAGE_ANONYMOUS", default=False)
+
+# Data controller shown in the privacy notice (/api/v1/legal/privacy/).
+PRIVACY_CONTROLLER_NAME = env("PRIVACY_CONTROLLER_NAME", default="")
+PRIVACY_CONTACT_EMAIL = env("PRIVACY_CONTACT_EMAIL", default="")
+
+# Public origin of the deployment (e.g. https://heritageplatform.ddns.net).
+# Exported "LMS + study" packages embed the LRS URL built from it; behind the
+# TLS-terminating edge proxy the request scheme is not reliable. Empty = use
+# the request's own host (fine for local dev).
+PUBLIC_BASE_URL = env('PUBLIC_BASE_URL', default='').rstrip('/')
+
+# IRI base of the platform's xAPI profile (verbs, activities, extensions).
+XAPI_IRI_BASE = env('XAPI_IRI_BASE', default='https://heritageplatform.ddns.net/xapi')
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
 
 # Route geometry / walking-directions provider. OFF by default: with
@@ -239,3 +288,6 @@ import sys  # noqa: E402
 
 if len(sys.argv) > 1 and sys.argv[1] == "test":
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Let the SPA read download names cross-origin (dev: :5173 → :8000).
+CORS_EXPOSE_HEADERS = ['Content-Disposition']

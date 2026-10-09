@@ -7,6 +7,8 @@ framework is purely a data task, mirroring the ``data/cities/<slug>.py`` pattern
 
     python manage.py seed_curriculum            # default: ec_mineduc
     python manage.py seed_curriculum --dataset ec_mineduc
+    python manage.py seed_curriculum --dataset es_lomloe    # Spain (LOMLOE common core)
+    python manage.py seed_curriculum --all
 """
 
 from importlib import import_module
@@ -24,9 +26,18 @@ class Command(BaseCommand):
             '--dataset', default='ec_mineduc',
             help="Data module under data/curriculum/ (default: ec_mineduc).",
         )
+        parser.add_argument('--all', action='store_true', help='Seed every dataset in data/curriculum/.')
 
     def handle(self, *args, **options):
-        dataset = options['dataset']
+        if options['all']:
+            import pkgutil
+            import data.curriculum as package
+            for info in pkgutil.iter_modules(package.__path__):
+                self._seed(info.name)
+            return
+        self._seed(options['dataset'])
+
+    def _seed(self, dataset):
         try:
             module = import_module(f'data.curriculum.{dataset}')
         except ImportError as exc:

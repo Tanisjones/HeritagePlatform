@@ -1,0 +1,3 @@
+# Optional: local transcription for the ai-worker (build with WITH_TRANSCRIPTION=true).
+# CPU-only; downloads the Whisper model on first use (~460 MB for 'small').
+faster-whisper==1.1.0

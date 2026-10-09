@@ -69,6 +69,10 @@ class User(AbstractUser):
     Uses email as the primary identifier.
     """
     email = models.EmailField(_('email address'), unique=True)
+    # System account that keeps public content of deleted accounts
+    # ("Cuenta eliminada"): inactive, no usable password, created by a
+    # migration — never looked up by e-mail.
+    is_deleted_placeholder = models.BooleanField(default=False, editable=False)
 
     # Override username to make it optional
     username = models.CharField(

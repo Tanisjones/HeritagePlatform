@@ -30,6 +30,28 @@ export async function readBlobError(e: any, fallback: string): Promise<string> {
   return fallback
 }
 
+/**
+ * A server-suggested download name (Content-Disposition) made safe to hand to
+ * the browser: only the last path segment, no control characters, none of
+ * the characters filesystems reject (<>:"|?*), no leading dots (hidden files /
+ * "..") and at most 150 characters. Null when nothing usable is left.
+ */
+export function sanitizeDownloadFilename(value: string | null | undefined): string | null {
+  const last = (value ?? '').split(/[\\/]/).pop() ?? ''
+  const clean = last
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .replace(/[<>:"|?*]/g, '_')
+    .trim()
+    .replace(/^\.+/, '')
+    .trim()
+  if (!clean) return null
+  if (clean.length <= 150) return clean
+  const dot = clean.lastIndexOf('.')
+  const ext = dot > 0 && clean.length - dot <= 10 ? clean.slice(dot) : ''
+  return clean.slice(0, 150 - ext.length) + ext
+}
+
 /** Filesystem-safe slug for a download filename. */
 export function slugifyFilename(value: string, fallback = 'download'): string {
   const slug = (value || '')

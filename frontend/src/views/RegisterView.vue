@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { authService } from '../services/api'
 import { extractApiError } from '@/utils/apiError'
 import AppButton from '../components/common/AppButton.vue'
@@ -9,6 +9,13 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
+
+// Keep the page that sent the visitor here (e.g. a study's join page), so
+// sign-up → login lands back on it. In-app paths only.
+const redirect = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect)
+  ? route.query.redirect
+  : undefined
 const name = ref('')
 const email = ref('')
 const password = ref('')
@@ -40,7 +47,7 @@ const handleRegister = async () => {
     })
 
     // Auto login or redirect to login
-    router.push('/login?registered=true')
+    router.push({ path: '/login', query: { registered: 'true', ...(redirect ? { redirect } : {}) } })
   } catch (err) {
     console.error('Registration error:', err)
     error.value = extractApiError(err, t('auth.errors.registerFailed'))
@@ -53,12 +60,12 @@ const handleRegister = async () => {
 <template>
   <div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
     <div class="sm:mx-auto sm:w-full sm:max-w-md">
-      <h2 class="mt-6 text-center text-3xl font-display font-bold text-gray-900">
+      <h1 class="mt-6 text-center text-3xl font-display font-bold text-gray-900">
         {{ t('auth.register.title') }}
-      </h2>
+      </h1>
       <p class="mt-2 text-center text-sm text-gray-600">
         {{ t('auth.register.alreadyHaveAccount') }}
-        <router-link to="/login" class="font-medium text-primary-600 hover:text-primary-500">
+        <router-link :to="{ path: '/login', query: redirect ? { redirect } : {} }" class="inline-block py-1 font-medium text-primary-700 hover:text-primary-600 underline">
           {{ t('auth.register.signIn') }}
         </router-link>
       </p>
@@ -127,7 +134,7 @@ const handleRegister = async () => {
             </div>
           </div>
 
-          <div v-if="error" class="text-red-600 text-sm text-center">
+          <div v-if="error" class="text-red-700 text-sm text-center" role="alert">
             {{ error }}
           </div>
 
@@ -140,6 +147,11 @@ const handleRegister = async () => {
               {{ loading ? t('auth.register.loading') : t('auth.register.submit') }}
             </AppButton>
           </div>
+          <!-- RGPD/LOPDP: inform at collection time. -->
+          <p class="text-xs text-gray-600 text-center" data-testid="register-privacy-notice">
+            {{ t('privacy.registerNotice') }}
+            <router-link to="/privacidad" class="inline-block py-1 font-medium text-primary-700 underline">{{ t('privacy.policyLink') }}</router-link>
+          </p>
         </form>
       </AppCard>
     </div>

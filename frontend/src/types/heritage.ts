@@ -4,12 +4,15 @@ export interface Point {
 }
 
 import type { CityRef } from './city';
+import type { ActivityKind, ActivityQuestion } from './learning';
 
 export interface Parish {
   id: number;
   name: string;
   canton?: string;
   city?: CityRef | null;
+  /** Parish polygon as served by /parishes/ (usually null — seeds carry none). */
+  boundary?: unknown | null;
 }
 
 export interface HeritageType {
@@ -29,6 +32,8 @@ export interface MediaFile {
   file_type: string;
   uploaded_at: string;
   caption?: string;
+  /** Alternative text of an image (WCAG 1.1.1), written by the uploader. */
+  alt_text?: string;
   mime_type?: string;
   text_content?: string;
 }
@@ -49,7 +54,8 @@ export interface LOMGeneral {
   title?: string;
   language?: string;
   description?: string;
-  keywords: string[];
+  /** Comma-separated on the wire (LOMGeneral.keywords is a TextField) — read via splitKeywords(). */
+  keywords: string;
   coverage: string;
   structure?: string;
   aggregation_level?: number;
@@ -83,6 +89,9 @@ export interface LOMRights {
   cost?: boolean;
   copyright_and_other_restrictions?: boolean;
   description?: string;
+  /** SPDX/CC licence id ('' = not specified) — see utils/licenses.ts. */
+  license?: string;
+  attribution?: string;
 }
 
 export interface LOMLifeCycle {
@@ -126,7 +135,8 @@ export interface LOMResource {
   title: string;
   description: string;
   language?: string;
-  keywords?: string[];
+  /** Comma-separated on the wire (LOMGeneral.keywords is a TextField) — read via splitKeywords(). */
+  keywords?: string;
   coverage?: string;
   educational?: LOMEducational;
 }
@@ -158,6 +168,8 @@ export interface HeritageItem {
   lom_metadata?: LOMMetadata;
   /** B1 — free-form topic tags (plain names on the wire). */
   tags?: string[];
+  /** V3 Fase 2 provenance: the contributor accepted AI-written text. */
+  ai_assisted?: boolean;
 }
 
 /** B1 — one entry of the /heritage-items/tags/ chips catalog. */
@@ -377,6 +389,18 @@ export interface LessonActivity {
   educational_resource_title?: string | null;
   lom_general_title?: string | null;
   quiz_question_count?: number | null;
+  // V3 Fase 1B: what the learner DOES (the player renders each kind); the
+  // activity_type above is its phase in the pedagogical arc.
+  kind?: ActivityKind;
+  /** Research observation campaign a field task feeds (UUID). */
+  campaign?: string | null;
+  campaign_title?: string | null;
+  /** V3 Fase 3: a live PUBLIC data visualization the activity shows (UUID). */
+  visualization?: string | null;
+  visualization_title?: string | null;
+  /** The activity's own quiz — read-only here; written via
+   * PUT /lesson-activities/{id}/questions/. Answer key only for editors. */
+  questions?: ActivityQuestion[];
   // Client-only transient state for the inline quiz editor (assess activities).
   // Stored on the activity so it travels with reorder/delete; never sent to the API.
   _quizLomId?: string | null;
@@ -428,6 +452,10 @@ export interface LessonPlan {
   curriculum_alignment?: string;
   pedagogical_approach?: string;
   estimated_total_minutes?: number | null;
+  /** SPDX/CC licence id ('' = not specified); new plans default to CC-BY-SA-4.0. */
+  license?: string;
+  /** V3 Fase 2 provenance: drafted by the AI unit designer (read-only). */
+  ai_assisted?: boolean;
   status: LessonPlanStatus;
   visibility: LessonPlanVisibility;
   related_route?: string | null;
@@ -439,7 +467,7 @@ export interface LessonPlan {
 }
 
 /** Write shape for creating/updating a lesson plan (nested activities reconciled by id). */
-export type LessonPlanWriteData = Partial<Omit<LessonPlan, 'id' | 'author' | 'author_name' | 'created_at' | 'updated_at'>>;
+export type LessonPlanWriteData = Partial<Omit<LessonPlan, 'id' | 'author' | 'author_name' | 'ai_assisted' | 'created_at' | 'updated_at'>>;
 
 /** A.7 — re-link report returned by duplicate-and-adapt into another city. */
 export interface LessonPlanAdaptation {

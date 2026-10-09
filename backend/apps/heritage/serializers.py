@@ -1,3 +1,4 @@
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer, GeometryField
 from .models import HeritageItem, HeritageCategory, HeritageType, Parish, MediaFile, HeritageRelation, Annotation, Tag
@@ -44,14 +45,57 @@ class TagSerializer(serializers.ModelSerializer):
 class MediaFileSerializer(serializers.ModelSerializer):
     class Meta:
         model = MediaFile
-        fields = '__all__'
+        # The uploader stays out of the public record: research evidence is
+        # pseudonymised, and a media id must not lead back to a person.
+        exclude = ['uploaded_by']
 
 
 class MediaFileCreateSerializer(serializers.ModelSerializer):
+    # Early AI-assist upload of a photo the person hasn't described yet: the
+    # alt text is then required when the image is attached to an item.
+    provisional = serializers.BooleanField(write_only=True, required=False, default=False)
+
     class Meta:
         model = MediaFile
         fields = '__all__'
         read_only_fields = ['uploaded_by']
+
+    def validate(self, attrs):
+        from .imaging import sanitize_uploaded_image
+
+        provisional = attrs.pop('provisional', False)
+        file_type = attrs.get('file_type') or getattr(self.instance, 'file_type', None)
+        upload = attrs.get('file')
+        if upload is not None and file_type == 'image':
+            # Never keep EXIF (GPS, device, time) — on create AND on replace.
+            clean = sanitize_uploaded_image(upload)
+            attrs['file'] = clean
+            attrs['size'] = getattr(clean, 'size', None)
+        if file_type == 'image' and self.instance is None and not provisional \
+                and not str(attrs.get('alt_text') or '').strip():
+            raise serializers.ValidationError({'alt_text': ['Describe la imagen (texto alternativo).']})
+        if 'alt_text' in attrs:
+            attrs['alt_text'] = str(attrs['alt_text'] or '').strip()[:500]
+        return attrs
+
+
+class AttachedImagesAltMixin:
+    """Images newly attached to an item must carry alt text (WCAG 1.1.1);
+    existing attachments of older items are left alone."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        new = []
+        main = attrs.get('main_image')
+        if main is not None and (self.instance is None or self.instance.main_image_id != main.pk):
+            new.append(main)
+        images = attrs.get('images')
+        if images is not None:
+            current = set(self.instance.images.values_list('pk', flat=True)) if self.instance is not None else set()
+            new += [m for m in images if m.pk not in current]
+        if any(m.file_type == 'image' and not (m.alt_text or '').strip() for m in new):
+            raise serializers.ValidationError({'alt_text': ['Cada imagen necesita un texto alternativo.']})
+        return attrs
 
 
 class HeritageCategorySerializer(serializers.ModelSerializer):
@@ -104,7 +148,7 @@ class HeritageItemListSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'location', 'address',
             'status', 'heritage_type', 'heritage_category',
             'parish', 'city', 'images', 'main_image', 'primary_image', 'created_at',
-            'lom_metadata', 'tags'
+            'lom_metadata', 'tags', 'historical_period', 'date_start', 'date_end', 'date_precision',
         ]
 
     def get_primary_image(self, obj):
@@ -191,11 +235,42 @@ class ParishCityCoherenceMixin:
         return attrs
 
 
-class HeritageItemCreateUpdateSerializer(ParishCityCoherenceMixin, serializers.ModelSerializer):
+class ClientUUIDMixin:
+    """`client_uuid` (declared optional on each serializer) is unique per
+    contributor through a DB constraint, handled idempotently in
+    ContributionViewSet.create — not by DRF's auto unique-together
+    validator, which would require it and can't see the server-assigned
+    contributor anyway."""
+
+    def get_unique_together_validators(self):
+        return [v for v in super().get_unique_together_validators()
+                if 'client_uuid' not in getattr(v, 'fields', ())]
+
+
+class DatingValidationMixin:
+    """date_end can't precede date_start, and an end needs a start."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        start = attrs.get('date_start', getattr(self.instance, 'date_start', None))
+        end = attrs.get('date_end', getattr(self.instance, 'date_end', None))
+        if end is not None and start is None:
+            raise serializers.ValidationError({'date_start': _('Give a start year for a date range.')})
+        if start is not None and end is not None and end < start:
+            raise serializers.ValidationError({'date_end': _('The end year cannot precede the start year.')})
+        for field in ('date_start', 'date_end'):
+            value = attrs.get(field)
+            if value is not None and not -10000 <= value <= 2100:
+                raise serializers.ValidationError({field: _('Year out of range.')})
+        return attrs
+
+
+class HeritageItemCreateUpdateSerializer(AttachedImagesAltMixin, ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer for creating and updating heritage items.
     Handles GeoJSON geometry fields.
     """
+    client_uuid = serializers.UUIDField(required=False, allow_null=True)
     location = GeometryField()
     tags = TagListField(required=False)
     # Server-assigned from the request city context (see perform_create) —
@@ -215,7 +290,7 @@ class HeritageItemCreateUpdateSerializer(ParishCityCoherenceMixin, serializers.M
         ]
 
 
-class HeritageItemContributionSerializer(ParishCityCoherenceMixin, serializers.ModelSerializer):
+class HeritageItemContributionSerializer(AttachedImagesAltMixin, ClientUUIDMixin, DatingValidationMixin, ParishCityCoherenceMixin, serializers.ModelSerializer):
     """
     Serializer used by the contribution wizard.
     Simplifies the creation process for end-users.
@@ -232,6 +307,7 @@ class HeritageItemContributionSerializer(ParishCityCoherenceMixin, serializers.M
     city's curators when none of the curated categories fits. Both are
     write-only wizard inputs consumed by the view, never model fields.
     """
+    client_uuid = serializers.UUIDField(required=False, allow_null=True)
     location = GeometryField()
     educational = LOMEducationalSerializer(required=False, write_only=True)
     tags = TagListField(required=False)
@@ -282,14 +358,19 @@ class HeritageItemGeoJSONSerializer(GeoFeatureModelSerializer):
 
 
 class AnnotationSerializer(serializers.ModelSerializer):
-    user_email = serializers.EmailField(source='user.email', read_only=True)
+    # Public: a display name, never the e-mail.
+    user_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Annotation
         fields = [
-            'id', 'heritage_item', 'user', 'user_email', 'content',
+            'id', 'heritage_item', 'user', 'user_name', 'content',
             'created_at', 'updated_at'
         ]
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'profile', None)
+        return (getattr(profile, 'display_name', '') or obj.user.first_name or 'Participante').strip()
         read_only_fields = ['id', 'user', 'created_at', 'updated_at']
 
     def create(self, validated_data):

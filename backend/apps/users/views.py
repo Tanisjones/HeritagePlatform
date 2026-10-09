@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -42,6 +43,8 @@ class UserViewSet(viewsets.GenericViewSet):
     """
     queryset = User.objects.all()
     permission_classes = [permissions.AllowAny]
+
+    throttle_scope = None  # per action (account deletion)
 
     def get_serializer_class(self):
         """Return appropriate serializer class"""
@@ -168,7 +171,9 @@ class UserViewSet(viewsets.GenericViewSet):
         item the user authored, and an approved one is a published item.
         """
         user = request.user
-        profile = user.profile
+        # Accounts created outside registration (createsuperuser, admin)
+        # may have no profile yet.
+        profile, _ = UserProfile.objects.get_or_create(user=user)
 
         level = Level.objects.filter(number=profile.level).first()
         badges = (
@@ -211,6 +216,47 @@ class UserViewSet(viewsets.GenericViewSet):
                 'recent': UserNotificationListSerializer(recent_notifications, many=True).data,
             },
         })
+
+    @action(detail=False, methods=['get'], url_path='me/export')
+    def export_data(self, request):
+        """A copy of everything the platform holds about the caller (RGPD
+        arts. 15 and 20, LOPDP): ZIP with data.json and their files."""
+        from django.http import HttpResponse
+
+        from .privacy import export_user_archive
+
+        response = HttpResponse(export_user_archive(request.user), content_type='application/zip')
+        response['Content-Disposition'] = (
+            f'attachment; filename="mis-datos-{timezone.now().date().isoformat()}.zip"')
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @action(detail=False, methods=['post'], url_path='me/delete', throttle_scope='account_delete')
+    def delete_account(self, request):
+        """Delete the caller's account (RGPD art. 17, LOPDP): password + the
+        word ELIMINAR. See users/privacy.py for what is kept (detached) and
+        what is erased."""
+        from .privacy import DeletionBlocked, delete_account
+
+        user = request.user
+        errors = {}
+        if not user.check_password(str(request.data.get('password') or '')):
+            errors['password'] = ['La contraseña no es correcta.']
+        if str(request.data.get('confirm') or '').strip().upper() != 'ELIMINAR':
+            errors['confirm'] = ['Escribe ELIMINAR para confirmar.']
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            delete_account(user)
+        except DeletionBlocked as exc:
+            message = {
+                'sole_study_lead': 'Eres la única persona responsable activa de: {}. Añade otra persona '
+                                   'responsable antes de eliminar tu cuenta.',
+                'owns_groups': 'Tus grupos tienen participantes: {}. Transfiere o cierra esos grupos antes de '
+                               'eliminar tu cuenta.',
+            }[exc.code].format(', '.join(exc.titles))
+            return Response({'detail': message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['post'])
     def change_password(self, request):

@@ -1,36 +1,34 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCityStore } from '@/stores/city'
-import { useCityPath } from '@/composables/useCityPath'
-import { ALL_SEGMENT, segmentForSlug, swapCitySegment } from '@/router/cityContext'
+import { segmentForSlug, swapCitySegment } from '@/router/cityContext'
 import { ALL_CITIES } from '@/services/api'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import NavIcon from './NavIcon.vue'
+import { useNav } from './useNav'
 import { useI18n } from 'vue-i18n'
+import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@/i18n/locale'
+import { chooseLocale } from '@/i18n'
 
-const mobileMenuOpen = ref(false)
+/**
+ * App header. Every link comes from navItems.ts (via useNav), shared with the
+ * bottom tab bar, the "Yo" hub and the footer:
+ *  - desktop: primary content links + city switcher + language + bell +
+ *    account menu (personal, content and — by role — Enseñar/Moderación);
+ *  - mobile: brand + city + bell + a small "more" menu holding the primary
+ *    entries that are not in the bottom tab bar, the language and auth.
+ * The bell is rendered once (one unread-count poll) for both layouts.
+ */
+const moreOpen = ref(false)
 const userDropdownOpen = ref(false)
 const authStore = useAuthStore()
 const cityStore = useCityStore()
 const route = useRoute()
-const { cityPath } = useCityPath()
 const { t, locale } = useI18n()
-
-// The gateway (/) is the platform front page: no city context, so no city
-// nav or switcher — only brand, language and auth. The same applies when the
-// URL names a city that does not exist: the shell renders a 404 there, and
-// city links built from that slug would just be more 404s.
-const isGateway = computed(() => route.name === 'gateway')
-const isUnknownCity = computed(() => {
-  const segment = route.params.citySlug
-  if (typeof segment !== 'string' || !segment) return false
-  if (segment === ALL_SEGMENT) return false
-  if (!cityStore.loaded || cityStore.cities.length === 0) return false
-  return !cityStore.cities.some((c) => c.slug === segment)
-})
-/** No usable city context: suppress city nav, switcher and logo. */
-const noCityContext = computed(() => isGateway.value || isUnknownCity.value)
+const { noCityContext, primary, accountGroups, overflow, isActive } = useNav()
+const LOCALES = SUPPORTED_LOCALES
 
 const onCityChange = (event: Event) => {
   const slug = (event.target as HTMLSelectElement).value
@@ -56,356 +54,261 @@ const onCityChange = (event: Event) => {
   cityStore.setCity(slug, target)
 }
 
-// Single source of truth for the primary nav, rendered in both the desktop bar
-// and the mobile menu — no more two hand-maintained copies that drift apart.
-// Content links carry the city prefix (current route's city, else the
-// persisted one); account/management links stay unprefixed.
-interface NavLink {
-  to: string
-  labelKey: string
-  visible?: () => boolean
-}
-// City-scoped content links: meaningless on the gateway, which has no city.
-const contentNav = computed<NavLink[]>(() => [
-  { to: cityPath(''), labelKey: 'nav.home' },
-  { to: cityPath('/explore'), labelKey: 'nav.explore' },
-  { to: cityPath('/routes'), labelKey: 'nav.routes' },
-  { to: cityPath('/learn'), labelKey: 'nav.learn' },
-  { to: cityPath('/contribute'), labelKey: 'nav.contribute' },
-])
-// Management links are unprefixed and need no city, so they stay reachable
-// everywhere — including the gateway, which is where the brand logo and the
-// 404 page send people.
-const manageNav = computed<NavLink[]>(() => [
-  { to: '/moderation', labelKey: 'nav.moderation', visible: () => !!(authStore.isCurator || authStore.user?.is_staff) },
-  { to: '/teach', labelKey: 'nav.teach', visible: () => !!(authStore.isTeacher || authStore.user?.is_staff) },
-])
-const primaryNav = computed<NavLink[]>(() =>
-  noCityContext.value ? manageNav.value : [...contentNav.value, ...manageNav.value]
-)
-// Authenticated "My account" links (dropdown on desktop, section on mobile).
-const accountNav = computed<NavLink[]>(() => [
-  { to: '/dashboard', labelKey: 'nav.dashboard' },
-  { to: cityPath('/routes/my'), labelKey: 'nav.myRoutes' },
-  { to: cityPath('/routes/active'), labelKey: 'nav.activeRoutes' },
-  { to: '/my-contributions', labelKey: 'nav.myContributions' },
-  { to: '/notifications', labelKey: 'nav.notifications' },
-  {
-    to: '/admin/ai-usage',
-    labelKey: 'nav.aiUsage',
-    visible: () => !!(authStore.isCurator || authStore.user?.is_staff),
-  },
-])
-const visiblePrimaryNav = computed(() => primaryNav.value.filter((l) => !l.visible || l.visible()))
-const visibleAccountNav = computed(() => accountNav.value.filter((l) => !l.visible || l.visible()))
-
-const LOCALE_STORAGE_KEY = 'hp_locale'
-
-watch(locale, (newLocale) => {
-  if (typeof newLocale === 'string') {
-    localStorage.setItem(LOCALE_STORAGE_KEY, newLocale)
-  }
-})
+// Persisting the locale and syncing <html lang> live in src/i18n/index.ts.
 
 const logout = () => {
   authStore.logout()
-  mobileMenuOpen.value = false
+  moreOpen.value = false
   userDropdownOpen.value = false
 }
 
-const toggleUserDropdown = () => {
-  userDropdownOpen.value = !userDropdownOpen.value
-}
-
-const closeUserDropdown = (event: MouseEvent) => {
+const closeMenus = (event: MouseEvent) => {
   const target = event.target as HTMLElement
   if (!target.closest('#user-menu-button') && !target.closest('#user-menu-dropdown')) {
     userDropdownOpen.value = false
   }
+  if (!target.closest('#more-menu-button') && !target.closest('#more-menu')) {
+    moreOpen.value = false
+  }
+}
+const onKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    userDropdownOpen.value = false
+    moreOpen.value = false
+  }
 }
 
+// Any navigation closes the menus.
+watch(
+  () => route.fullPath,
+  () => {
+    userDropdownOpen.value = false
+    moreOpen.value = false
+  }
+)
+
 onMounted(() => {
-  document.addEventListener('click', closeUserDropdown)
+  document.addEventListener('click', closeMenus)
+  document.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('click', closeUserDropdown)
+  document.removeEventListener('click', closeMenus)
+  document.removeEventListener('keydown', onKeydown)
 })
 </script>
 
 <template>
-  <header class="bg-white shadow-md relative z-50">
-    <nav class="container mx-auto px-4 py-3">
-      <div class="flex items-center justify-between md:grid md:grid-cols-3">
-        <!-- Logo -->
-        <RouterLink to="/" class="flex items-center space-x-2 md:justify-self-start">
-          <!-- C3: the active city's logo, when it has one -->
-          <img
-            v-if="!noCityContext && cityStore.activeCity?.logo"
-            :src="cityStore.activeCity.logo"
-            :alt="cityStore.activeCity.name"
-            class="h-8 w-8 rounded object-contain"
-          />
-          <span class="text-2xl font-display font-bold text-primary-600">
-            {{ t('common.brand') }}
-          </span>
-        </RouterLink>
+  <header class="bg-white shadow-md relative z-50 pt-[env(safe-area-inset-top)]">
+    <nav class="container mx-auto px-4 h-14 md:h-16 flex items-center justify-between gap-3">
+      <!-- Logo -->
+      <RouterLink to="/" class="flex items-center gap-2 min-w-0 min-h-11 shrink rounded-lg">
+        <!-- C3: the active city's logo, when it has one -->
+        <img
+          v-if="!noCityContext && cityStore.activeCity?.logo"
+          :src="cityStore.activeCity.logo"
+          :alt="cityStore.activeCity.name"
+          class="h-8 w-8 rounded object-contain shrink-0"
+        />
+        <span class="text-lg md:text-xl xl:text-2xl font-display font-bold text-primary-600 truncate">
+          <span class="xl:hidden">{{ t('common.brandShort') }}</span>
+          <span class="hidden xl:inline">{{ t('common.brand') }}</span>
+        </span>
+      </RouterLink>
 
-        <!-- Desktop Navigation (content links drop out on the gateway: no city context there) -->
-        <div class="hidden md:flex items-center space-x-6 md:justify-self-center">
+      <!-- Desktop: primary content links (none on the gateway: no city there).
+           md–lg (tablets) shows the tab-bar entries; the rest sit in the
+           "more" menu until lg. -->
+      <div class="hidden md:flex items-center gap-1 lg:gap-2">
+        <template v-for="link in primary" :key="link.id">
           <RouterLink
-            v-for="link in visiblePrimaryNav"
-            :key="link.to"
+            v-if="link.action"
             :to="link.to"
-            class="text-gray-700 hover:text-primary-600 transition-colors font-medium"
+            class="ml-1 inline-flex items-center gap-1 px-3 py-2 min-h-11 rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
+            :aria-current="isActive(link) ? 'page' : undefined"
+          >
+            <NavIcon :name="link.icon" class="h-4 w-4" />
+            {{ t(link.labelKey) }}
+          </RouterLink>
+          <RouterLink
+            v-else
+            :to="link.to"
+            class="items-center min-h-11 px-2 lg:px-3 py-2 rounded-lg transition-colors font-medium text-sm lg:text-base whitespace-nowrap"
+            :class="[
+              isActive(link) ? 'text-primary-700 bg-primary-50' : 'text-gray-700 hover:text-primary-600',
+              link.tabBar ? 'inline-flex' : 'hidden lg:inline-flex',
+            ]"
+            :aria-current="isActive(link) ? 'page' : undefined"
           >
             {{ t(link.labelKey) }}
           </RouterLink>
-        </div>
-
-        <!-- Auth Buttons / User Menu -->
-        <div class="hidden md:flex items-center space-x-3 md:justify-self-end">
-          <!-- City Switcher (only when the platform hosts more than one city) -->
-          <div v-if="!noCityContext && cityStore.hasMultipleCities" class="flex items-center border-r border-gray-300 pr-3 mr-2">
-            <select
-              :value="cityStore.switcherValue"
-              @change="onCityChange"
-              :aria-label="t('common.citySwitcher')"
-              class="bg-transparent border-none text-gray-700 font-medium focus:ring-0 cursor-pointer py-1"
-            >
-              <option v-for="city in cityStore.cities" :key="city.slug" :value="city.slug">
-                {{ city.name }}
-              </option>
-              <!-- C1: explicit unscoped mode — no X-City header, badges on cards -->
-              <option :value="ALL_CITIES">{{ t('common.allCities') }}</option>
-            </select>
-          </div>
-
-          <!-- Language Switcher -->
-          <div class="flex items-center border-r border-gray-300 pr-3 mr-2">
-            <select
-              v-model="locale"
-              class="bg-transparent border-none text-gray-700 font-medium focus:ring-0 cursor-pointer py-1"
-            >
-              <option value="es">ES</option>
-              <option value="en">EN</option>
-            </select>
-          </div>
-
-          <template v-if="authStore.isAuthenticated">
-            <NotificationBell />
-            
-            <!-- User Dropdown -->
-            <div class="relative">
-              <button
-                id="user-menu-button"
-                @click="toggleUserDropdown"
-                class="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors focus:outline-none"
-              >
-                <span class="text-gray-700 font-medium">{{ authStore.displayName }}</span>
-                <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              <div
-                v-if="userDropdownOpen"
-                id="user-menu-dropdown"
-                class="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg py-1 border border-gray-100 z-50 transform origin-top-right transition-all duration-200"
-              >
-                <!-- Dashboard -->
-                 <RouterLink
-                  to="/dashboard"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.dashboard') }}
-                </RouterLink>
-
-                 <RouterLink
-                  to="/profile"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.profile') }}
-                </RouterLink>
-
-                 <RouterLink
-                  to="/progress"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.progress') }}
-                </RouterLink>
-                
-                <div class="border-t border-gray-100 my-1"></div>
-
-                <!-- My Items -->
-                <RouterLink
-                  :to="cityPath('/routes/my')"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.myRoutes') }}
-                </RouterLink>
-                <RouterLink
-                  :to="cityPath('/routes/active')"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.activeRoutes') }}
-                </RouterLink>
-                 <RouterLink
-                  to="/my-contributions"
-                  class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                  @click="userDropdownOpen = false"
-                >
-                  {{ t('nav.myContributions') }}
-                </RouterLink>
-
-                <!-- AI-economy dashboard (staff/curator only) -->
-                <template v-if="authStore.isCurator || authStore.user?.is_staff">
-                  <div class="border-t border-gray-100 my-1"></div>
-                  <RouterLink
-                    to="/admin/ai-usage"
-                    class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary-600"
-                    @click="userDropdownOpen = false"
-                  >
-                    {{ t('nav.aiUsage') }}
-                  </RouterLink>
-                </template>
-
-                <div class="border-t border-gray-100 my-1"></div>
-
-                <!-- Logout -->
-                <button
-                  @click="logout"
-                  class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-red-50 hover:text-red-600"
-                >
-                  {{ t('nav.logout') }}
-                </button>
-              </div>
-            </div>
-          </template>
-          <template v-else>
-            <RouterLink
-              to="/login"
-              class="px-4 py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium"
-            >
-              {{ t('nav.login') }}
-            </RouterLink>
-            <RouterLink
-              to="/register"
-              class="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium"
-            >
-              {{ t('nav.signup') }}
-            </RouterLink>
-          </template>
-        </div>
-
-        <!-- Mobile Menu Button -->
-        <button
-          class="md:hidden p-2 rounded-lg hover:bg-gray-100"
-          @click="mobileMenuOpen = !mobileMenuOpen"
-        >
-          <svg
-            class="w-6 h-6 text-gray-700"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              v-if="!mobileMenuOpen"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M4 6h16M4 12h16M4 18h16"
-            />
-            <path
-              v-else
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
+        </template>
       </div>
 
-      <!-- Mobile Menu -->
-      <div v-if="mobileMenuOpen" class="md:hidden mt-4 pb-4 space-y-3">
-        <div
+      <div class="flex items-center gap-1 md:gap-2 shrink-0">
+        <!-- City switcher (only when the platform hosts more than one city) -->
+        <select
           v-if="!noCityContext && cityStore.hasMultipleCities"
-          class="px-2 pb-2 mb-2 border-b border-gray-100 flex items-center space-x-3"
+          :value="cityStore.switcherValue"
+          :aria-label="t('common.citySwitcher')"
+          class="max-w-[8rem] min-h-11 md:min-h-0 bg-transparent border border-gray-200 md:border-transparent rounded-lg text-gray-700 font-medium text-sm lg:text-base focus:ring-2 focus:ring-primary-500 cursor-pointer py-1 pl-2 pr-7"
+          @change="onCityChange"
         >
-          <span class="text-gray-500 font-medium text-sm">{{ t('common.citySwitcher') }}:</span>
-          <select
-            :value="cityStore.switcherValue"
-            @change="onCityChange"
-            class="bg-transparent border border-gray-200 rounded text-gray-700 font-medium text-sm py-1"
-          >
-            <option v-for="city in cityStore.cities" :key="city.slug" :value="city.slug">
-              {{ city.name }}
-            </option>
-            <option :value="ALL_CITIES">{{ t('common.allCities') }}</option>
-          </select>
-        </div>
-        <div class="px-2 pb-2 mb-2 border-b border-gray-100 flex items-center space-x-4">
-          <span class="text-gray-500 font-medium text-sm">{{ t('learn.filters.language') }}:</span>
-            <button 
-                @click="locale = 'es'" 
-                :class="locale === 'es' ? 'text-primary-600 font-bold' : 'text-gray-600'"
-            >ES</button>
-            <button 
-                @click="locale = 'en'"
-                :class="locale === 'en' ? 'text-primary-600 font-bold' : 'text-gray-600'"
-            >EN</button>
-        </div>
-        <RouterLink
-          v-for="link in visiblePrimaryNav"
-          :key="link.to"
-          :to="link.to"
-          class="block py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium"
-          @click="mobileMenuOpen = false"
-        >
-          {{ t(link.labelKey) }}
-        </RouterLink>
+          <option v-for="city in cityStore.cities" :key="city.slug" :value="city.slug">
+            {{ city.name }}
+          </option>
+          <!-- C1: explicit unscoped mode — no X-City header, badges on cards -->
+          <option :value="ALL_CITIES">{{ t('common.allCities') }}</option>
+        </select>
 
-        <div class="pt-3 border-t border-gray-200 space-y-2" v-if="authStore.isAuthenticated">
-             <div class="px-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                 {{ t('nav.myAccount') }}
-             </div>
-             <RouterLink
-              v-for="link in visibleAccountNav"
-              :key="link.to"
-              :to="link.to"
-              class="block py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium pl-2"
-              @click="mobileMenuOpen = false"
-            >
-              {{ t(link.labelKey) }}
-            </RouterLink>
+        <!-- Desktop (lg+): language; below lg it lives in the "more" menu -->
+        <select
+          :value="locale"
+          :aria-label="t('common.language')"
+          @change="chooseLocale(($event.target as HTMLSelectElement).value)"
+          class="hidden lg:block min-h-11 bg-transparent border-none text-gray-700 font-medium focus:ring-2 focus:ring-primary-500 rounded-lg cursor-pointer py-1 pl-2 pr-7"
+        >
+          <option v-for="code in LOCALES" :key="code" :value="code" :lang="code" :title="LOCALE_NAMES[code]">{{ code.toUpperCase() }}</option>
+        </select>
+
+        <NotificationBell v-if="authStore.isAuthenticated" />
+
+        <!-- Desktop: account menu / auth buttons -->
+        <div v-if="authStore.isAuthenticated" class="relative hidden md:block">
+          <button
+            id="user-menu-button"
+            type="button"
+            class="flex items-center gap-2 px-3 py-2 min-h-11 rounded-lg hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            :aria-expanded="userDropdownOpen ? 'true' : 'false'"
+            aria-controls="user-menu-dropdown"
+            @click="userDropdownOpen = !userDropdownOpen"
+          >
+            <span class="sr-only lg:not-sr-only text-gray-700 font-medium max-w-[9rem] truncate">{{ authStore.displayName }}</span>
+            <NavIcon name="me" class="h-6 w-6 text-gray-600 lg:hidden" />
+            <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <div
+            v-if="userDropdownOpen"
+            id="user-menu-dropdown"
+            class="absolute right-0 mt-2 w-60 bg-white rounded-lg shadow-lg py-1 border border-gray-100 z-50"
+          >
+            <template v-for="(group, gi) in accountGroups" :key="gi">
+              <div v-if="gi > 0" class="border-t border-gray-100 my-1" role="separator"></div>
+              <RouterLink
+                v-for="link in group"
+                :key="link.id"
+                :to="link.to"
+                class="flex items-center gap-3 px-4 py-2 min-h-11 text-sm hover:bg-gray-50 hover:text-primary-600"
+                :class="isActive(link) ? 'text-primary-700 font-semibold' : 'text-gray-700'"
+                :aria-current="isActive(link) ? 'page' : undefined"
+              >
+                <NavIcon :name="link.icon" class="h-4 w-4 text-gray-400" />
+                {{ t(link.labelKey) }}
+              </RouterLink>
+            </template>
+            <div class="border-t border-gray-100 my-1" role="separator"></div>
             <button
+              type="button"
+              class="block w-full text-left px-4 py-2 min-h-11 text-sm text-gray-700 hover:bg-red-50 hover:text-red-600"
               @click="logout"
-              class="block w-full text-left py-2 text-gray-700 hover:text-red-600 transition-colors font-medium pl-2"
             >
               {{ t('nav.logout') }}
             </button>
+          </div>
         </div>
-        <div class="pt-3 border-t border-gray-200 space-y-2" v-else>
+        <template v-else>
+          <RouterLink
+            to="/login"
+            class="hidden md:inline-flex items-center min-h-11 px-3 py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium whitespace-nowrap"
+          >
+            {{ t('nav.login') }}
+          </RouterLink>
+          <RouterLink
+            to="/register"
+            class="hidden xl:inline-flex items-center min-h-11 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium whitespace-nowrap"
+          >
+            {{ t('nav.signup') }}
+          </RouterLink>
+        </template>
+
+        <!-- Below lg: "more" menu (entries not in the bar, language, auth) -->
+        <div class="relative lg:hidden">
+          <button
+            id="more-menu-button"
+            type="button"
+            class="h-11 w-11 flex items-center justify-center rounded-lg hover:bg-gray-100"
+            :aria-label="moreOpen ? t('nav.closeMenu') : t('nav.openMenu')"
+            :aria-expanded="moreOpen ? 'true' : 'false'"
+            aria-controls="more-menu"
+            @click="moreOpen = !moreOpen"
+          >
+            <svg class="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="!moreOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+              <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+
+          <div
+            v-if="moreOpen"
+            id="more-menu"
+            class="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50"
+          >
             <RouterLink
-              to="/login"
-              class="block py-2 text-gray-700 hover:text-primary-600 transition-colors font-medium"
-              @click="mobileMenuOpen = false"
+              v-for="link in overflow"
+              :key="link.id"
+              :to="link.to"
+              class="flex items-center gap-3 px-4 min-h-11 hover:bg-gray-50 font-medium"
+              :class="isActive(link) ? 'text-primary-700' : 'text-gray-700'"
+              :aria-current="isActive(link) ? 'page' : undefined"
             >
-              {{ t('nav.login') }}
+              <NavIcon :name="link.icon" class="h-5 w-5 text-gray-400" />
+              {{ t(link.labelKey) }}
             </RouterLink>
-            <RouterLink
-              to="/register"
-              class="block py-2 px-4 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium text-center"
-              @click="mobileMenuOpen = false"
-            >
-              {{ t('nav.signup') }}
-            </RouterLink>
+
+            <div class="px-4 pt-2 pb-1" :class="{ 'border-t border-gray-100 mt-2': overflow.length }">
+              <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">{{ t('common.language') }}</span>
+              <div class="mt-1 flex gap-2" role="group" :aria-label="t('common.language')">
+                <button
+                  v-for="code in LOCALES"
+                  :key="code"
+                  type="button"
+                  class="min-h-11 min-w-11 px-3 rounded-lg border font-semibold uppercase"
+                  :class="locale === code ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200 text-gray-600'"
+                  :aria-pressed="locale === code ? 'true' : 'false'"
+                  :aria-label="LOCALE_NAMES[code]"
+                  :lang="code"
+                  @click="chooseLocale(code)"
+                >
+                  {{ code }}
+                </button>
+              </div>
+            </div>
+
+            <div class="border-t border-gray-100 mt-2 pt-2 px-4 space-y-2">
+              <button
+                v-if="authStore.isAuthenticated"
+                type="button"
+                class="w-full min-h-11 text-left text-gray-700 hover:text-red-600 font-medium"
+                @click="logout"
+              >
+                {{ t('nav.logout') }}
+              </button>
+              <template v-else>
+                <RouterLink to="/login" class="flex items-center min-h-11 text-gray-700 font-medium">
+                  {{ t('nav.login') }}
+                </RouterLink>
+                <RouterLink
+                  to="/register"
+                  class="flex items-center justify-center min-h-11 px-4 bg-primary-600 text-white rounded-lg hover:bg-primary-700 font-medium"
+                >
+                  {{ t('nav.signup') }}
+                </RouterLink>
+              </template>
+            </div>
+          </div>
         </div>
       </div>
     </nav>

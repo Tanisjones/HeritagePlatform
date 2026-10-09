@@ -45,3 +45,39 @@ export function extractApiError(err: unknown, fallback?: string): string {
   // Error", "timeout of…") — those are untranslated technical strings.
   return resolvedFallback
 }
+
+/**
+ * The first human-readable string anywhere in a DRF error body, nested
+ * serializer errors included (`{ unit: { activities: ["Máximo 15…"] } }`).
+ * Undefined when there is none — the caller picks its own fallback.
+ */
+export function firstApiMessage(err: unknown): string | undefined {
+  const data = (err as { response?: { data?: unknown } } | null)?.response?.data
+  const walk = (value: unknown, depth: number): string | undefined => {
+    if (depth > 6 || value === null || value === undefined) return undefined
+    if (typeof value === 'string') return value.trim() ? value : undefined
+    if (Array.isArray(value)) {
+      for (const v of value) {
+        const found = walk(v, depth + 1)
+        if (found) return found
+      }
+      return undefined
+    }
+    if (typeof value === 'object') {
+      const record = value as Record<string, unknown>
+      if (typeof record.detail === 'string' && record.detail.trim()) return record.detail
+      const keys = Object.keys(record).filter((k) => k !== 'code')
+      const ordered = keys.includes('non_field_errors')
+        ? ['non_field_errors', ...keys.filter((k) => k !== 'non_field_errors')]
+        : keys
+      for (const key of ordered) {
+        const found = walk(record[key], depth + 1)
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  // A proxy's HTML error page is not a message.
+  if (typeof data === 'string' && /^\s*</.test(data)) return undefined
+  return walk(data, 0)
+}

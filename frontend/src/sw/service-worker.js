@@ -2,11 +2,11 @@
 
 import { clientsClaim } from 'workbox-core'
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
-import { BackgroundSyncPlugin } from 'workbox-background-sync'
 import { registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, NetworkOnly } from 'workbox-strategies'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import { ExpirationPlugin } from 'workbox-expiration'
+import { isSignedMediaUrl, isUserDataPath } from './userDataPaths.js'
 
 // Activate a new SW immediately and take control of open clients. Required
 // under the injectManifest strategy: vite-plugin-pwa's `registerType: autoUpdate`
@@ -36,34 +36,28 @@ registerRoute(
   createHandlerBoundToURL('/index.html'),
 )
 
-// User-scoped GET endpoints must NEVER be cached: responses are keyed by URL
-// only (the JWT is not part of the cache key) and logout does not clear the
-// cache, so caching them would leak one user's data to the next user on a
-// shared device. Keep this list in sync with any new per-user endpoint.
-const isUserDataPath = (pathname) =>
-  pathname.startsWith('/api/v1/auth/') ||
-  pathname.startsWith('/api/v1/users/') ||
-  pathname.startsWith('/api/v1/notifications/') ||
-  pathname.startsWith('/api/v1/my-contributions/') ||
-  pathname.startsWith('/api/v1/contributions/') ||
-  pathname.startsWith('/api/v1/route-progress/') ||
-  pathname.startsWith('/api/v1/point-transactions/') ||
-  pathname.startsWith('/api/v1/user-badges/')
-
-const contributionSyncQueue = new BackgroundSyncPlugin('contributionsQueue', {
-  maxRetentionTime: 24 * 60, // minutes (24 hours)
+// Offline contributions are handled by the page's IndexedDB outbox
+// (src/stores/outbox.ts), NOT here. The old Workbox background-sync queue for
+// POST /contributions/ is gone entirely (route AND queue): it replayed the
+// JSON POST with the JWT captured at queue time (expired after 15 min), and
+// Workbox treats the resulting 401 as "delivered", silently dropping it.
+// Drop whatever an older SW version left in its IndexedDB so those stale
+// POSTs can never be replayed.
+self.addEventListener('activate', (event) => {
+  if (typeof indexedDB === 'undefined') return
+  event.waitUntil(
+    new Promise((resolve) => {
+      try {
+        const request = indexedDB.deleteDatabase('workbox-background-sync')
+        request.onsuccess = request.onerror = request.onblocked = () => resolve()
+      } catch {
+        resolve()
+      }
+    }),
+  )
 })
 
-// Offline queue for contribution creation
-registerRoute(
-  ({ request, url }) =>
-    request.method === 'POST' && url.pathname.startsWith('/api/v1/contributions/'),
-  new NetworkOnly({
-    plugins: [contributionSyncQueue],
-  }),
-)
-
-// User data: Network Only (never cached — see isUserDataPath)
+// User data: Network Only (never cached — see ./userDataPaths.js)
 registerRoute(
   ({ request, url }) => request.method === 'GET' && isUserDataPath(url.pathname),
   new NetworkOnly(),
@@ -105,6 +99,15 @@ registerRoute(
       new ExpirationPlugin({ maxAgeSeconds: 60 * 60 * 24 * 30, maxEntries: 2000 }),
     ],
   }),
+)
+
+// Signed, short-lived media URLs (research evidence photos: `/media/…?<sig>`)
+// are private: never keep them in the 7-day image cache. Django's public
+// media URLs carry no query string, so a query string means "signed".
+// Registered BEFORE the generic image route (first match wins).
+registerRoute(
+  ({ request, url }) => request.method === 'GET' && isSignedMediaUrl(url),
+  new NetworkOnly(),
 )
 
 // Images / media: Cache First (7 days). Opaque responses excluded to avoid

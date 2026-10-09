@@ -86,3 +86,6 @@ config/settings.py.bak
 .DS_Store
 Thumbs.db
 docs/
+
+# Research evidence (private storage, never committed)
+/backend/private_media/

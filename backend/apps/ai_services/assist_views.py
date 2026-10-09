@@ -5,12 +5,13 @@ import time
 from typing import Any
 
 from rest_framework import permissions, status
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.serializers import Serializer
 
 from .ai_config import AIConfig
-from .availability import AIServiceUnavailable, require_ai_available
+from .availability import AIInputTooLarge, AIInvalidOutput, AIServiceUnavailable, require_ai_available
 from .assist_serializers import (
     ContributionDraftAssistRequestSerializer,
     ContributionDraftAssistResponseSerializer,
@@ -30,6 +31,7 @@ from .assist_serializers import (
 from .providers import get_provider, is_supported_provider
 from .rate_limit import AIRateLimited, enforce_user_rate_limit
 from apps.moderation.permissions import IsTeacher
+from apps.users.permissions import is_city_curator, is_curator_anywhere
 from .budget import AIBudgetExceeded, enforce_budget
 from .models import AIUsageRecord
 from apps.cities.request import get_request_city
@@ -37,12 +39,17 @@ from apps.cities.request import get_request_city
 from .usage import record_ai_usage
 
 
-class IsStaff(permissions.BasePermission):
+class IsCuratorAnywhere(permissions.BasePermission):
+    """Curator of at least one city (or staff); per-city checks happen against
+    the target object in the view."""
+
     def has_permission(self, request, view) -> bool:  # noqa: ANN001
-        return bool(request.user and request.user.is_staff)
+        return is_curator_anywhere(request.user)
 
 
-MAX_INPUT_CHARS = 12000
+# Bounds the JSON the client sends (not the prompt). The models in use take far
+# larger contexts; this only stops runaway payloads.
+MAX_INPUT_CHARS = 40000
 
 
 def _render_prompt(template: str, *, variables: dict[str, Any]) -> str:
@@ -80,15 +87,19 @@ def _enforce_input_size(payload: dict[str, Any]) -> None:
     except (TypeError, ValueError):
         raw = str(payload)
     if len(raw) > MAX_INPUT_CHARS:
-        raise AIServiceUnavailable("AI input too large.")
+        raise AIInputTooLarge()
 
 
 class BaseAssistView(APIView):
     """
     Shared pipeline for every AI assist endpoint:
       require AI available -> operation allow-listed -> supported provider ->
-      per-user rate limit -> validate request -> bound input size ->
-      render prompt -> call provider -> validate response (strict) -> 200.
+      validate request -> bound input size -> per-user rate limit -> budget ->
+      render prompt -> call provider (with the operation's overrides) ->
+      validate response (strict) -> 200.
+
+    Malformed requests are rejected before the rate limit / budget so they
+    don't burn the user's quota.
 
     Subclasses declare the operation, the request/response serializers, the
     rate limit, the permission classes, and (optionally) the prompt variables.
@@ -109,6 +120,11 @@ class BaseAssistView(APIView):
             return {"city": "Riobamba", "country": "Ecuador"}
         return {"city": city.name, "country": city.country_name}
 
+    def prepare(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Hook after request validation: authorise against the validated data
+        and return the payload sent to the model. Default: unchanged."""
+        return data
+
     def prompt_variables(self, data: dict[str, Any]) -> dict[str, Any]:
         """Variables substituted into the prompt template. Override as needed."""
         return {"language": data.get("language", "es"), **self.city_prompt_variables()}
@@ -117,6 +133,15 @@ class BaseAssistView(APIView):
         config = require_ai_available()
         _require_operation_allowed(config, self.operation)
         _require_supported_provider(config)
+
+        serializer = self.request_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = self.prepare(serializer.validated_data)
+        _enforce_input_size(data)
+
+        # The operation's model/tokens/reasoning overrides apply from here on —
+        # including usage pricing, which must use the model actually called.
+        config = config.for_operation(self.operation)
 
         # Every attempt past this point is recorded for the AI-economy dashboard
         # (success, provider error, or rate-limit). Recording never breaks the
@@ -147,11 +172,6 @@ class BaseAssistView(APIView):
             )
             raise
 
-        serializer = self.request_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        _enforce_input_size(data)
-
         prompt = _render_prompt(config.prompts[self.operation], variables=self.prompt_variables(data))
         client = get_provider(config)
 
@@ -159,8 +179,10 @@ class BaseAssistView(APIView):
         try:
             result = client.chat_json(system_prompt=prompt, user_payload=data)
         except AIServiceUnavailable as exc:
+            # A failed call can still be billed (truncation bills the full
+            # output budget): record what it consumed so budgets see it.
             record_ai_usage(
-                user_id=user_id, city=city, operation=self.operation, config=config, usage=None,
+                user_id=user_id, city=city, operation=self.operation, config=config, usage=exc.usage,
                 duration_ms=int((time.monotonic() - t0) * 1000),
                 status=AIUsageRecord.STATUS_ERROR, error_type=type(exc).__name__,
             )
@@ -171,8 +193,11 @@ class BaseAssistView(APIView):
             duration_ms=int((time.monotonic() - t0) * 1000), status=AIUsageRecord.STATUS_OK,
         )
 
+        # A schema mismatch is the model's fault, not the client's: answer 502
+        # ai_invalid_output (not a 400 the UI would blame on the user's input).
         out = self.response_serializer(data=result.parsed_json)
-        out.is_valid(raise_exception=True)
+        if not out.is_valid():
+            raise AIInvalidOutput()
         return Response(out.validated_data, status=status.HTTP_200_OK)
 
 
@@ -193,7 +218,32 @@ class CuratorReviewAssistView(BaseAssistView):
     request_serializer = CuratorReviewAssistRequestSerializer
     response_serializer = CuratorReviewAssistResponseSerializer
     rate_limit_per_minute = 20
-    permission_classes = [IsStaff]
+    # Same gate as the review screen it serves (route meta requiresCurator):
+    # curators, not only staff. Which city is checked in prepare(): the
+    # reviewed item's own — the browsing city says nothing about which item
+    # is open (cf. IsCurator's targeted-action rule).
+    permission_classes = [IsCuratorAnywhere]
+
+    def prepare(self, data: dict[str, Any]) -> dict[str, Any]:
+        from apps.heritage.models import HeritageItem
+
+        data = dict(data)
+        item_id = data.pop("heritage_item", None)
+        self.item_city = None
+        if item_id is not None:
+            item = HeritageItem.objects.select_related("city").filter(pk=item_id).first()
+            if item is None:
+                raise NotFound()
+            if not is_city_curator(self.request.user, item.city_id):
+                raise PermissionDenied()
+            self.item_city = item.city
+        return data
+
+    def city_prompt_variables(self) -> dict[str, Any]:
+        city = getattr(self, "item_city", None)
+        if city is not None:
+            return {"city": city.name, "country": city.country_name}
+        return super().city_prompt_variables()
 
 
 class EducationalMetadataAssistView(BaseAssistView):
@@ -229,16 +279,6 @@ class LessonPlanDraftAssistView(BaseAssistView):
     response_serializer = LessonPlanDraftAssistResponseSerializer
     permission_classes = [IsTeacher]
 
-    def prompt_variables(self, data: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "language": data.get("language", "es"),
-            "title": data.get("title", ""),
-            "subject": data.get("subject", ""),
-            "grade_level": data.get("grade_level", ""),
-            "audience": data.get("audience", ""),
-            # The teacher's existing objectives/content hints must inform the draft,
-            # not be ignored (the frontend sends them and then overwrites objectives).
-            "objectives": data.get("objectives") or [],
-            "heritage_hints": data.get("heritage_hints") or [],
-            **self.city_prompt_variables(),
-        }
+    # The teacher's title/subject/objectives/hints reach the model in the user
+    # message (the validated payload) — never interpolated into the system
+    # prompt, where free text could override the instructions.

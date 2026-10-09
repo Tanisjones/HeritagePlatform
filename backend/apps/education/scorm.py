@@ -12,6 +12,8 @@ from xml.etree import ElementTree as ET
 
 from django.utils import timezone
 
+from apps.heritage.licensing import rights_statement
+
 
 @dataclass(frozen=True)
 class ScormAsset:
@@ -34,7 +36,26 @@ def _guess_mime(name: str, fallback: str = "application/octet-stream") -> str:
     return guessed or fallback
 
 
+def _xml_scrub(elem: ET.Element) -> None:
+    """Strip XML-1.0-illegal characters from every text, tail and attribute
+    of the tree (comments included) — free text from the database (a vertical
+    tab pasted into a title…) must never make a package ill-formed."""
+    from .exports.common import xml_safe
+
+    for node in elem.iter():
+        if node.text:
+            node.text = xml_safe(node.text)
+        if node.tail:
+            node.tail = xml_safe(node.tail)
+        if node.attrib:
+            for key, value in list(node.attrib.items()):
+                node.attrib[key] = xml_safe(value)
+
+
 def _pretty_xml(elem: ET.Element) -> str:
+    """Serialize ``elem`` (scrubbed of XML-illegal characters, indented). Every
+    XML document the education app builds goes through here."""
+    _xml_scrub(elem)
     # ET.indent exists in Python 3.9+. Keep it best-effort.
     try:
         ET.indent(elem, space="  ")
@@ -356,7 +377,19 @@ def build_ieee_lom_xml(lom_data: Optional[dict]) -> str:
                 "copyrightAndOtherRestrictions",
                 "yes" if rights.get("copyright_and_other_restrictions") else "no",
             )
-        _langstring(rnode, "description", rights.get("description"))
+        # 6.3 carries the structured licence as a statement (label — URL —
+        # attribution) ahead of any free-text conditions, so an LMS/repository
+        # importing the package can tell an open resource from a closed one.
+        statement = rights_statement(rights.get("license") or "", rights.get("attribution") or "")
+        description = (rights.get("description") or "").strip()
+        if statement:
+            # Free text that merely repeats the licence name ("CC BY 4.0") adds
+            # nothing to the full statement — don't emit it twice.
+            if not description or description.lower() in statement.lower():
+                description = statement
+            else:
+                description = f"{statement}. {description}"
+        _langstring(rnode, "description", description)
 
     # --- Learning objectives → a LOM 9.Classification (purpose "educational objective") ---
     objectives = []
@@ -505,6 +538,11 @@ def _build_scorm_js() -> str:
     try {
       api.LMSInitialize('');
       initialized = true;
+      // Some 1.2 LMSs mark a SCO "completed" on LMSFinish while it is still
+      // "not attempted": say it's in progress until the learner finishes.
+      if (api.LMSGetValue('cmi.core.lesson_status') === 'not attempted') {
+        api.LMSSetValue('cmi.core.lesson_status', 'incomplete');
+      }
     } catch (e) {
       // ignore
     }
@@ -532,7 +570,14 @@ def _build_scorm_js() -> str:
 
   window.addEventListener('load', function () {
     init();
-    setCompleted();
+    // Completion is reported when the learner says they're done — never on
+    // page load (a package that "completes" by opening tells the LMS nothing).
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      setCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 
   window.addEventListener('beforeunload', function () {
@@ -618,21 +663,7 @@ def _build_index_html(
 
   {sections_html}
 
-  <div class=\"box\">
-    <h2>LOM metadata (JSON)</h2>
-    <pre id=\"lom\"></pre>
-  </div>
-
-  <script type=\"application/json\" id=\"lom-json\">{html.escape(lom_json)}</script>
-  <script>
-    try {{
-            var raw = document.getElementById('lom-json').textContent || '{{}}';
-      var obj = JSON.parse(raw);
-      document.getElementById('lom').textContent = JSON.stringify(obj, null, 2);
-    }} catch (e) {{
-      document.getElementById('lom').textContent = 'Failed to load LOM metadata.';
-    }}
-  </script>
+  <p><button id=\"hp-done\" type=\"button\" data-done-label=\"Hecho \u2713\" style=\"min-height:44px;padding:10px 18px;font:inherit\">He terminado</button></p>
 </body>
 </html>
 """
@@ -750,7 +781,7 @@ def _build_scorm_2004_js() -> str:
     if (!initialized || !api) return;
     try {
       api.SetValue('cmi.completion_status', 'completed');
-      api.SetValue('cmi.success_status', 'passed');
+      // No assessment in this package: success stays "unknown".
       api.Commit('');
     } catch (e) {
       // ignore
@@ -769,7 +800,14 @@ def _build_scorm_2004_js() -> str:
 
   window.addEventListener('load', function () {
     init();
-    setCompleted();
+    // Completion is reported when the learner says they're done — never on
+    // page load (a package that "completes" by opening tells the LMS nothing).
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      setCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 
   window.addEventListener('beforeunload', function () {
@@ -838,8 +876,12 @@ def _build_cmi5_js() -> str:
   }
 
   window.addEventListener('load', function () {
-    // Give the page a beat to render before reporting completion.
-    setTimeout(sendCompleted, 500);
+    var done = document.getElementById('hp-done');
+    if (done) done.addEventListener('click', function () {
+      sendCompleted();
+      done.disabled = true;
+      done.textContent = done.getAttribute('data-done-label') || '\u2713';
+    });
   });
 })();
 """
@@ -1137,6 +1179,7 @@ def _build_collection_index_html(title: str, description: str, sections: list[tu
   {toc_items}
   </ul></nav>
   {sections_html}
+  <p><button id=\"hp-done\" type=\"button\" data-done-label=\"Hecho \u2713\" style=\"min-height:44px;padding:10px 18px;font:inherit\">He terminado</button></p>
 </body>
 </html>
 """

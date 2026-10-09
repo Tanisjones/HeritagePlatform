@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.db.models import Count, Sum
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException
+
+from .availability import CodedAPIException
 
 from .ai_config import AIConfig
 from .models import AIUsageRecord
@@ -39,7 +40,7 @@ def _usd_block(cap_value: float, used: Decimal) -> dict:
     return {"cap": str(cap), "used": str(used_q), "remaining": str(remaining)}
 
 
-class AIBudgetExceeded(APIException):
+class AIBudgetExceeded(CodedAPIException):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     default_code = "ai_budget_exceeded"
     default_detail = "The monthly AI budget has been reached. Please try again next month."

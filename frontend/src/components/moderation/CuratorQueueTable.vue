@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { CuratorQueueItem } from '@/types/moderation'
 import { useAuthStore } from '@/stores/auth'
 import { useCityStore } from '@/stores/city'
+import TableScroller from '@/components/common/TableScroller.vue'
 
 const props = defineProps<{
   items: CuratorQueueItem[]
@@ -88,7 +89,70 @@ const isMine = (item: CuratorQueueItem) =>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
     <div v-if="loading" class="p-6 text-sm text-gray-600">{{ t('curatorQueue.table.loading') }}</div>
     <div v-else-if="items.length === 0" class="p-6 text-sm text-gray-600">{{ t('curatorQueue.table.empty') }}</div>
-    <table v-else class="min-w-full divide-y divide-gray-200">
+    <!-- Phones: one card per item (a 7-column table cannot fit 390px) -->
+    <ul v-else class="md:hidden divide-y divide-gray-100">
+      <li v-for="item in items" :key="item.id" class="flex items-start gap-3 p-4">
+        <label
+          v-if="isDecidable(item)"
+          class="-m-2 p-2 flex items-center justify-center min-h-11 min-w-11 shrink-0"
+        >
+          <input
+            type="checkbox"
+            class="h-5 w-5 rounded border-gray-300"
+            :checked="selectedSet.has(item.id)"
+            :aria-label="t('curatorQueue.bulk.selectItem', { title: item.title })"
+            @change="toggleRow(item.id)"
+          />
+        </label>
+        <span v-else class="w-7 shrink-0" aria-hidden="true"></span>
+        <div class="min-w-0 flex-1">
+          <button
+            type="button"
+            class="block w-full text-left min-h-11"
+            @click="emit('select', item.id)"
+          >
+            <span class="font-medium text-gray-900 break-words">{{ item.title }}</span>
+            <span class="block text-xs text-gray-500 line-clamp-2">{{ item.description }}</span>
+          </button>
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span class="inline-flex items-center px-2 py-1 rounded-full border" :class="statusPill(item.status)">
+              {{ t(`curatorReview.statusMap.${item.status}`) }}
+            </span>
+            <span
+              v-if="cityStore.isAllCities && item.city"
+              class="font-medium rounded-full bg-secondary-100 text-secondary-800 px-2 py-1"
+            >
+              {{ item.city.name }}
+            </span>
+            <span v-if="ageDays(item) !== null" class="font-medium rounded-full px-2 py-1" :class="ageClass(ageDays(item))">
+              {{ t('curatorQueue.table.age', { days: ageDays(item) }) }}
+            </span>
+            <span class="text-gray-600">{{ t('curatorQueue.table.flags') }}: {{ item.flags_open ?? 0 }}</span>
+            <span class="text-gray-600">{{ t('curatorQueue.table.score') }}: {{ item.total_score ?? '—' }}</span>
+          </div>
+          <div class="mt-2 text-xs">
+            <span v-if="isMine(item)" class="font-semibold text-green-700 bg-green-50 border border-green-100 rounded-full px-2 py-1">
+              {{ t('curatorQueue.table.you') }}
+            </span>
+            <span v-else-if="item.curator_email" class="text-gray-600">
+              {{ t('curatorQueue.table.assignee') }}: {{ item.curator_email.split('@')[0] }}
+            </span>
+            <button
+              v-else-if="isDecidable(item)"
+              type="button"
+              class="inline-flex items-center min-h-11 font-medium text-primary-700 hover:text-primary-900 underline"
+              @click="emit('assign', item.id)"
+            >
+              {{ t('curatorQueue.table.assignToMe') }}
+            </button>
+          </div>
+        </div>
+      </li>
+    </ul>
+
+    <!-- md+: the full table (scrolls horizontally if a tablet is still too narrow) -->
+    <TableScroller v-if="!loading && items.length" class="hidden md:block">
+    <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
         <tr>
           <th class="px-4 py-3 w-8">
@@ -120,14 +184,17 @@ const isMine = (item: CuratorQueueItem) =>
             <input
               v-if="isDecidable(item)"
               type="checkbox"
-              class="rounded border-gray-300"
+              class="h-5 w-5 rounded border-gray-300"
+              :aria-label="t('curatorQueue.bulk.selectItem', { title: item.title })"
               :checked="selectedSet.has(item.id)"
               @change="toggleRow(item.id)"
             />
           </td>
           <td class="px-4 py-3">
             <div class="font-medium text-gray-900 flex items-center gap-2">
-              <span>{{ item.title }}</span>
+              <!-- The whole row is clickable for pointers; this button is the
+                   keyboard/screen-reader way in (rows are not focusable). -->
+              <button type="button" class="text-left hover:underline focus-visible:underline" @click.stop="emit('select', item.id)">{{ item.title }}</button>
               <!-- C1: which city the item belongs to, when the queue is unscoped -->
               <span
                 v-if="cityStore.isAllCities && item.city"
@@ -152,22 +219,23 @@ const isMine = (item: CuratorQueueItem) =>
             </span>
             <button
               v-else-if="isDecidable(item)"
-              class="text-xs font-medium text-primary-700 hover:text-primary-900 underline"
+              type="button"
+              class="hit-area text-xs font-medium text-primary-700 hover:text-primary-900 underline"
               @click="emit('assign', item.id)"
             >
               {{ t('curatorQueue.table.assignToMe') }}
             </button>
-            <span v-else class="text-xs text-gray-400">—</span>
+            <span v-else class="text-xs text-gray-500">—</span>
           </td>
           <td class="px-4 py-3 text-sm text-gray-700">{{ item.flags_open ?? 0 }}</td>
           <td class="px-4 py-3 text-sm text-gray-700">{{ item.total_score ?? '—' }}</td>
           <td class="px-4 py-3 text-sm text-gray-700">
             <div class="flex items-center gap-2">
-              <span>{{ (item.submission_date || item.created_at || '').slice(0, 10) }}</span>
+              <span class="whitespace-nowrap">{{ (item.submission_date || item.created_at || '').slice(0, 10) }}</span>
               <!-- D2: waiting-time heat so old submissions stand out -->
               <span
                 v-if="ageDays(item) !== null"
-                class="text-xs font-medium rounded-full px-2 py-0.5"
+                class="text-xs font-medium rounded-full px-2 py-0.5 whitespace-nowrap"
                 :class="ageClass(ageDays(item))"
               >
                 {{ t('curatorQueue.table.age', { days: ageDays(item) }) }}
@@ -177,5 +245,6 @@ const isMine = (item: CuratorQueueItem) =>
         </tr>
       </tbody>
     </table>
+    </TableScroller>
   </div>
 </template>

@@ -46,6 +46,17 @@ export interface RegisterData {
   [field: string]: unknown;
 }
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /**
+     * Opt out of the 401 → "retry anonymously" fallback below. Writes that must
+     * be attributed to the user (the contribution outbox) set it, so an expired
+     * token surfaces as a 401 instead of silently posting as nobody.
+     */
+    skipAnonymousRetry?: boolean;
+  }
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
   headers: {
@@ -53,24 +64,36 @@ const api = axios.create({
   },
 });
 
-api.interceptors.request.use(config => {
-  const headers = AxiosHeaders.from(config.headers);
-  config.headers = headers;
-
+/**
+ * The per-request headers every API call carries (JWT, UI language, active
+ * city). Shared by the axios interceptor below and by callers that can't use
+ * axios — the AI chat streams with fetch() (EventSource can neither POST nor
+ * send headers), so it builds its headers here to stay in lockstep.
+ */
+export function buildApiHeaders(): Record<string, string> {
+  const out: Record<string, string> = {};
   const token = localStorage.getItem('token');
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  const locale = localStorage.getItem(LOCALE_STORAGE_KEY) || DEFAULT_LOCALE;
-  headers.set('Accept-Language', locale);
-
+  if (token) out.Authorization = `Bearer ${token}`;
+  out['Accept-Language'] = localStorage.getItem(LOCALE_STORAGE_KEY) || DEFAULT_LOCALE;
   // Active-city scope: list endpoints filter by it, writes are assigned to it.
   // The URL's city (per-tab) wins over the persisted choice; the all-cities
   // sentinel sends NO header → deliberately unscoped requests.
   const citySlug = requestCitySlug ?? localStorage.getItem(CITY_STORAGE_KEY);
-  if (citySlug && citySlug !== ALL_CITIES) {
-    headers.set('X-City', citySlug);
+  if (citySlug && citySlug !== ALL_CITIES) out['X-City'] = citySlug;
+  return out;
+}
+
+/** The API base (env-driven; never hardcode a host). */
+export function apiBaseUrl(): string {
+  return api.defaults.baseURL || '';
+}
+
+api.interceptors.request.use(config => {
+  const headers = AxiosHeaders.from(config.headers);
+  config.headers = headers;
+
+  for (const [name, value] of Object.entries(buildApiHeaders())) {
+    headers.set(name, value);
   }
 
   // When sending FormData, do not force JSON content type (let the browser set the multipart boundary).
@@ -81,17 +104,75 @@ api.interceptors.request.use(config => {
   return config;
 });
 
+/**
+ * Session-expiry hook. A 401 on a request that carried a token means the JWT
+ * expired (or was revoked): the auth store must forget the session too, not
+ * only localStorage — otherwise Pinia still says "logged in", the guestOnly
+ * guard bounces /login to /dashboard and nothing can sign back in.
+ *
+ * Registered from main.ts (the store imports this module, so importing the
+ * store here would be circular). The handler receives whether the caller owns
+ * the 401 UX itself (`skipAnonymousRetry` writes such as the contribution
+ * outbox show their own "session expired" state) so it can decide whether to
+ * navigate to /login.
+ */
+export interface SessionExpiredInfo {
+  /** The request opted out of the anonymous retry and handles the 401 itself. */
+  handledByCaller: boolean;
+}
+type SessionExpiredHandler = (info: SessionExpiredInfo) => void;
+let sessionExpiredHandler: SessionExpiredHandler | null = null;
+export function setSessionExpiredHandler(handler: SessionExpiredHandler | null) {
+  sessionExpiredHandler = handler;
+}
+
+/**
+ * A non-axios request (the AI chat stream) got a 401 for a request that
+ * carried a token: forget the session exactly like the axios interceptor
+ * does, so the guards and the login page see a signed-out user.
+ */
+export function notifySessionExpired(handledByCaller = true) {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  try {
+    sessionExpiredHandler?.({ handledByCaller });
+  } catch (handlerError) {
+    console.error('Session-expiry handler failed:', handlerError);
+  }
+}
+
+function sentBearerToken(config: { headers?: unknown } | undefined): boolean {
+  const headers = config?.headers ? AxiosHeaders.from(config.headers as any) : null;
+  const value = headers?.get('Authorization');
+  return typeof value === 'string' && value.startsWith('Bearer ');
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     if (error.response?.status === 401) {
-      // Clear invalid token
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      // Only a 401 to an authenticated request means "your session is over";
+      // a 401 to an anonymous one (e.g. a wrong password on /users/login/)
+      // must not touch a session that isn't there.
+      if (sentBearerToken(error.config)) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        try {
+          sessionExpiredHandler?.({ handledByCaller: !!error.config?.skipAnonymousRetry });
+        } catch (handlerError) {
+          console.error('Session-expiry handler failed:', handlerError);
+        }
+      }
 
-      // Retry the original request (now without token due to request interceptor)
-      if (error.config && !error.config.__isRetry) {
+      // Retry the original request once (now without token due to request interceptor)
+      if (error.config && !error.config.__isRetry && !error.config.skipAnonymousRetry) {
         error.config.__isRetry = true;
+        // The failed attempt's headers still carry the stale Bearer token (the
+        // request interceptor only ever *adds* it): strip it so the retry
+        // really is anonymous.
+        const retryHeaders = AxiosHeaders.from(error.config.headers);
+        retryHeaders.delete('Authorization');
+        error.config.headers = retryHeaders;
         return api.request(error.config);
       }
     }
@@ -247,8 +328,19 @@ export const lessonPlanService = {
 };
 
 // P.6: curated curriculum-standard catalog + lesson-plan rubrics.
+export interface CurriculumSuggestion {
+  id: string
+  code: string
+  subject: string
+  description: string
+  reason: string
+}
+
 export const curriculumService = {
   standards: (params?: Record<string, any>) => api.get('/curriculum-standards/', { params }),
+  /** V3 Fase 4: AI-proposed alignment, chosen from the plan country's catalogue (not saved). */
+  align: (lessonId: string, language?: string) =>
+    api.post<{ suggestions: CurriculumSuggestion[] }>('/ai/assist/curriculum-align/', { lesson: lessonId, language }),
 };
 
 export const rubricService = {
@@ -359,6 +451,8 @@ export type AIAssistContributionMetadataResponse = {
 }
 
 export type AIAssistCuratorReviewRequest = {
+  /** The item under review — the server authorises against its city. */
+  heritage_item?: string
   language?: string
   item?: Record<string, unknown>
   text?: string
@@ -380,6 +474,8 @@ export type AIBudgetStatus = {
 }
 
 export type AIStatusResponse = {
+  /** Visitors may use "Pregúntale al patrimonio" signed out. */
+  ask_heritage_anonymous?: boolean
   available: boolean
   reason?: string
   provider?: string
@@ -457,17 +553,27 @@ export type AIAssistLessonPlanDraftResponse = {
   activities: AIAssistLessonPlanDraftActivity[]
 }
 
+export interface AIAssistRequestOptions {
+  skipAnonymousRetry?: boolean
+  signal?: AbortSignal
+}
+
 export const aiService = {
   status: async () => {
     const response = await api.get<AIStatusResponse>('/ai/status/')
     return response.data
   },
-  contributionDraft: async (payload: AIAssistContributionDraftRequest) => {
-    const response = await api.post<AIAssistContributionDraftResponse>('/ai/assist/contribution-draft/', payload)
+  /**
+   * `options.skipAnonymousRetry`: the caller owns the 401 UX (the quick
+   * contribution flow parks its in-memory draft before signing in again), so
+   * no anonymous retry and no redirect to /login that would lose it.
+   */
+  contributionDraft: async (payload: AIAssistContributionDraftRequest, options: AIAssistRequestOptions = {}) => {
+    const response = await api.post<AIAssistContributionDraftResponse>('/ai/assist/contribution-draft/', payload, options)
     return response.data
   },
-  contributionMetadata: async (payload: AIAssistContributionMetadataRequest) => {
-    const response = await api.post<AIAssistContributionMetadataResponse>('/ai/assist/contribution-metadata/', payload)
+  contributionMetadata: async (payload: AIAssistContributionMetadataRequest, options: AIAssistRequestOptions = {}) => {
+    const response = await api.post<AIAssistContributionMetadataResponse>('/ai/assist/contribution-metadata/', payload, options)
     return response.data
   },
   curatorReview: async (payload: AIAssistCuratorReviewRequest) => {

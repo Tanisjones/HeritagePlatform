@@ -8,6 +8,8 @@ import mimetypes
 from pathlib import Path
 import uuid
 
+from .licensing import LICENSE_CHOICES
+
 
 class Tag(models.Model):
     """
@@ -151,8 +153,16 @@ class MediaFile(models.Model):
     file = models.FileField(
         _('file'),
         upload_to='heritage/%Y/%m/',
+        # Phone capture (Fase 1): MediaRecorder emits audio/webm (Chrome,
+        # Firefox), audio/mp4 (Safari → .m4a) or audio/ogg; iPhone cameras record
+        # .mov. Keep this list the union of _EXTENSIONS_BY_TYPE below.
         validators=[FileExtensionValidator(
-            allowed_extensions=['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp3', 'wav', 'mp4', 'webm', 'pdf', 'txt', 'html']
+            allowed_extensions=[
+                'jpg', 'jpeg', 'png', 'gif', 'webp',
+                'mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus',
+                'mp4', 'webm', 'mov',
+                'pdf', 'txt', 'html',
+            ]
         )],
         null=True,
         blank=True
@@ -173,6 +183,16 @@ class MediaFile(models.Model):
     alt_text = models.CharField(_('alternative text'), max_length=500, blank=True)
     caption = models.TextField(_('caption'), blank=True)
 
+    # Rights: which licence the file is shared under, and who to credit.
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, blank=True,
+        help_text=_('Empty = not specified (not reusable as an open resource)'),
+    )
+    attribution = models.CharField(
+        _('attribution'), max_length=300, blank=True,
+        help_text=_('Author / rights holder to credit, e.g. "Foto: Ana Pérez"'),
+    )
+
     # Tracking
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -191,8 +211,10 @@ class MediaFile(models.Model):
 
     _EXTENSIONS_BY_TYPE = {
         'image': {'jpg', 'jpeg', 'png', 'gif', 'webp'},
-        'audio': {'mp3', 'wav'},
-        'video': {'mp4', 'webm'},
+        # webm/mp4 double as audio containers: that is what MediaRecorder
+        # produces for an in-browser voice recording.
+        'audio': {'mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'webm', 'mp4'},
+        'video': {'mp4', 'webm', 'mov'},
         # Text is represented as a document with mime_type text/plain for now.
         'document': {'pdf', 'txt', 'html'},
     }
@@ -308,6 +330,21 @@ class HeritageItem(models.Model):
         blank=True
     )
 
+    # Structured dating (timelines, temporal research questions). Years, with
+    # negative values for BCE; a single date sets only date_start. The period
+    # above stays as the coarse, country-specific label.
+    DATE_PRECISION_CHOICES = [
+        ('year', _('Exact year')),
+        ('decade', _('Decade')),
+        ('century', _('Century')),
+        ('approximate', _('Approximate')),
+    ]
+    date_start = models.IntegerField(_('start year'), null=True, blank=True)
+    date_end = models.IntegerField(_('end year'), null=True, blank=True)
+    date_precision = models.CharField(
+        _('date precision'), max_length=20, choices=DATE_PRECISION_CHOICES, blank=True,
+    )
+
     # Media attachments
     main_image = models.ForeignKey(
         MediaFile,
@@ -399,6 +436,11 @@ class HeritageItem(models.Model):
     # Statistics
     view_count = models.IntegerField(_('view count'), default=0)
     favorite_count = models.IntegerField(_('favorite count'), default=0)
+    # Client-generated id of a contribution draft (offline outbox): makes a
+    # replayed submission idempotent per contributor.
+    client_uuid = models.UUIDField(_('client id'), null=True, blank=True, editable=True)
+    # Provenance: the contributor accepted AI-written text (V3 D5).
+    ai_assisted = models.BooleanField(_('AI-assisted'), default=False)
 
     class Meta:
         verbose_name = _('heritage item')
@@ -412,6 +454,12 @@ class HeritageItem(models.Model):
             models.Index(fields=['curator', 'status']),
             models.Index(fields=['priority', '-submission_date']),
             models.Index(fields=['city', 'status']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['contributor', 'client_uuid'], condition=models.Q(client_uuid__isnull=False),
+                name='unique_client_uuid_per_contributor',
+            ),
         ]
 
     def __str__(self):
@@ -498,3 +546,42 @@ class Annotation(models.Model):
 
     def __str__(self):
         return f"Annotation by {self.user} on {self.heritage_item}"
+
+
+class ItemSummary(models.Model):
+    """A heritage item explained for a given level and language (V3 Fase 2).
+
+    Drafted by the AI on request of a teacher/curator and shown to learners
+    only once a curator of the item's city approves it."""
+
+    LEVEL_EASY = 'easy'
+    LEVEL_GENERAL = 'general'
+    LEVEL_ADVANCED = 'advanced'
+    LEVEL_CHOICES = [
+        (LEVEL_EASY, _('Easy read')),
+        (LEVEL_GENERAL, _('General public')),
+        (LEVEL_ADVANCED, _('University / specialist')),
+    ]
+    STATUS_DRAFT = 'draft'
+    STATUS_APPROVED = 'approved'
+    STATUS_CHOICES = [(STATUS_DRAFT, _('Draft')), (STATUS_APPROVED, _('Approved'))]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    heritage_item = models.ForeignKey(HeritageItem, on_delete=models.CASCADE, related_name='summaries')
+    level = models.CharField(_('level'), max_length=20, choices=LEVEL_CHOICES)
+    language = models.CharField(_('language'), max_length=10)
+    text = models.TextField(_('text'))
+    status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    ai_model = models.CharField(_('model'), max_length=100, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                   related_name='+')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['heritage_item', 'level', 'language']
+        constraints = [
+            models.UniqueConstraint(fields=['heritage_item', 'level', 'language'], name='unique_summary_per_level_language'),
+        ]

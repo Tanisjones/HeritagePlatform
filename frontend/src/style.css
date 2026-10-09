@@ -53,3 +53,203 @@
     @apply font-display;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Mobile app shell
+ * ------------------------------------------------------------------------- */
+
+/* Space the fixed bottom tab bar takes on phones. App.vue toggles
+ * `has-tabbar` on <html> when the current route shows the bar, so page
+ * content (main padding) and floating UI (toasts) can clear it. */
+:root {
+  --hp-tabbar-space: 0px;
+}
+@media (max-width: 47.999rem) {
+  :root.has-tabbar {
+    --hp-tabbar-space: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Header height (h-14, md:h-16, plus the notch inset). */
+:root {
+  --hp-header-space: calc(3.5rem + env(safe-area-inset-top));
+}
+@media (min-width: 48rem) {
+  :root {
+    --hp-header-space: calc(4rem + env(safe-area-inset-top));
+  }
+}
+
+/* WCAG 2.4.11 Focus Not Obscured — whatever the browser scrolls into view
+ * (Tab focus, #anchors, scrollIntoView) stops clear of the fixed bottom tab
+ * bar, and of the header band at the top. */
+html {
+  scroll-padding-top: var(--hp-header-space);
+  scroll-padding-bottom: calc(var(--hp-tabbar-space) + 0.5rem);
+}
+
+@layer base {
+  /* Long unbroken strings (URLs, emails, contributed titles) wrap instead of
+   * pushing the page wider than the phone. */
+  body {
+    overflow-wrap: break-word;
+  }
+}
+
+/* Grow a small control's hit area to at least 44×44px without changing how
+ * it looks (WCAG 2.5.5): an invisible, centered ::after takes the taps. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Leaflet maps (see composables/useMapChrome.ts)
+ * ------------------------------------------------------------------------- */
+
+/* Leaflet's panes/controls carry z-indexes up to 1000. Isolating the
+ * container keeps them inside the map instead of floating over the header,
+ * dropdowns and the bottom tab bar. */
+.leaflet-container {
+  isolation: isolate;
+}
+
+/* Pseudo-fullscreen (works on iOS Safari, which has no element fullscreen
+ * API on iPhone). The container is moved under <body> while active. */
+.leaflet-container.hp-map-fullscreen {
+  position: fixed !important;
+  inset: 0;
+  z-index: 900;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+/* Keep the controls clear of the notch / home indicator. */
+.leaflet-container.hp-map-fullscreen .leaflet-top {
+  padding-top: env(safe-area-inset-top);
+}
+.leaflet-container.hp-map-fullscreen .leaflet-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+:root.hp-map-fs-open,
+:root.hp-map-fs-open body {
+  overflow: hidden;
+}
+
+.leaflet-container .hp-map-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: 600 1rem/1.4 var(--font-sans);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.leaflet-container .hp-map-hint.is-visible {
+  opacity: 1;
+}
+
+.leaflet-bar a.hp-map-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #374151;
+}
+.leaflet-bar a.hp-map-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.leaflet-bar a.hp-map-btn.is-busy {
+  opacity: 0.5;
+  cursor: progress;
+}
+/* Leaflet's touch styling makes bar buttons 30px; lift them to 44px on
+ * touch-first devices only (Leaflet flags most desktops as "touch" too). */
+@media (pointer: coarse) {
+  .leaflet-container.leaflet-touch .leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Accessibility (WCAG 2.2 AA) — see frontend/ACCESSIBILITY.md
+ * ------------------------------------------------------------------------- */
+
+/* Focus visible (2.4.7 / 2.4.11). Unlayered on purpose: it must win over a
+ * `focus:outline-none` utility on controls that never got a replacement
+ * ring. Controls that draw their own focus ring (focus:ring-* /
+ * focus-visible:ring-*) keep their design. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1']), [role='button'], [role='tab'], [contenteditable='true']):focus-visible:not([class*='focus:ring']):not([class*='focus-visible:ring']) {
+  outline: 3px solid var(--color-primary-700);
+  outline-offset: 2px;
+}
+/* Dark surfaces (footer, hero) need a light ring to stay visible. */
+.hp-on-dark :where(a[href], button, input, select, textarea):focus-visible:not([class*='focus:ring']):not([class*='focus-visible:ring']) {
+  outline-color: #fff;
+}
+/* Programmatic focus targets (skip link destination, page h1 after a
+ * navigation) are not controls: no ring around the whole page. */
+main[tabindex='-1']:focus,
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* "Saltar al contenido": first focusable element, visible only on focus. */
+.hp-skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  min-height: 44px;
+  border-radius: 0.5rem;
+  background: var(--color-primary-800);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  transform: translateY(-200%);
+}
+.hp-skip-link:focus {
+  transform: none;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--color-primary-800);
+}
+
+/* Reduced motion (2.3.3): no transitions, animations or smooth scrolling.
+ * JS-driven motion checks utils/a11y.ts → prefersReducedMotion(). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Spinners still need to read as "busy": slow, not frozen. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

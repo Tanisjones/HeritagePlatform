@@ -10,7 +10,8 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue';
 interface Annotation {
   id: string;
   heritage_item: string;
-  user_email: string;
+  /** Public display name (the API no longer exposes e-mail addresses). */
+  user_name?: string | null;
   content: string;
   created_at: string;
   updated_at: string;
@@ -77,7 +78,7 @@ onMounted(fetchAnnotations);
     </div>
 
     <div v-else-if="annotations.length === 0" class="text-center py-12 bg-gray-50 rounded-lg">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
       </svg>
       <p class="text-gray-600 text-lg mb-2">{{ t('heritage.annotations.empty') }}</p>

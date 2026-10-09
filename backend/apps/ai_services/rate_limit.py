@@ -4,10 +4,11 @@ import time
 
 from django.core.cache import cache
 from rest_framework import status
-from rest_framework.exceptions import APIException
+
+from .availability import CodedAPIException
 
 
-class AIRateLimited(APIException):
+class AIRateLimited(CodedAPIException):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     default_code = "ai_rate_limited"
     default_detail = "Too many AI requests. Please try again shortly."

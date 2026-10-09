@@ -27,7 +27,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const routesStore = useRoutesStore()
 const { t } = useI18n()
-const { cityPath } = useCityPath()
+const { cityPath, cityPathFor } = useCityPath()
 const { confirm } = useConfirm()
 
 const loading = computed(() => routesStore.loading)
@@ -162,7 +162,7 @@ onMounted(load)
 <template>
   <div class="max-w-5xl mx-auto p-5 space-y-5">
     <div class="flex items-center justify-between gap-4">
-      <button class="text-sm text-gray-600 hover:text-primary-700" @click="router.back()">← {{ t('routesUi.nav.back') }}</button>
+      <button type="button" class="inline-flex items-center min-h-11 text-sm text-gray-700 hover:text-primary-700" @click="router.back()">← {{ t('routesUi.nav.back') }}</button>
       <div v-if="authStore.isAuthenticated" class="flex items-center gap-2">
         <router-link :to="cityPath('/routes/my')" class="text-sm text-gray-600 hover:text-primary-700">{{ t('routesUi.nav.myRoutes') }}</router-link>
         <span class="text-gray-300">•</span>
@@ -204,6 +204,18 @@ onMounted(load)
           </div>
         </div>
 
+        <!-- V3 Fase 3: full-screen walk mode (phone-first; signed-out visitors too). -->
+        <div v-if="currentRoute.status === 'published' && (currentRoute.stops?.length ?? 0) > 0" class="mt-4">
+          <router-link
+            :to="cityPathFor(currentRoute.city?.slug, `/routes/${currentRoute.id}/paseo`)"
+            class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 text-lg font-semibold text-white shadow-sm hover:bg-primary-700 sm:w-auto"
+            data-testid="start-walk"
+          >
+            {{ t('walk.start') }}
+          </router-link>
+          <p class="mt-1 text-xs text-gray-500">{{ t('walk.startHint') }}</p>
+        </div>
+
         <!-- toolbar: export / share / creator actions -->
         <div class="mt-5 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-2">
           <AppButton size="sm" variant="ghost" :loading="exporting" @click="exportRoute('gpx')">{{ t('routesUi.exports.gpx') }}</AppButton>
@@ -238,7 +250,7 @@ onMounted(load)
             {{ nav.following.value ? t('routesUi.nav.stopFollowing') : t('routesUi.nav.followMe') }}
           </AppButton>
         </div>
-        <div style="height: 420px" class="p-4">
+        <div class="h-[55dvh] min-h-[300px] max-h-[480px] p-2 sm:p-4">
           <RouteMap :route="currentRoute" :live-position="nav.lngLat.value" />
         </div>
         <div v-if="nav.following.value && nav.distanceToNext.value !== null" class="px-6 pb-4 text-sm text-gray-600">

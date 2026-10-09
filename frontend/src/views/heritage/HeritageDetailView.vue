@@ -1,18 +1,30 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
+import LicenseBadge from '@/components/common/LicenseBadge.vue';
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useCityPath } from '@/composables/useCityPath';
 import api from '@/services/api';
-import { apiBaseUrl, resolveMediaUrl } from '@/utils/apiUrl';
+import { resolveMediaUrl } from '@/utils/apiUrl';
+import { extractApiError } from '@/utils/apiError';
+import { parsePoint } from '@/utils/geo';
+import { useScormDownload } from '@/composables/useScormDownload';
 import type { HeritageItem } from '@/types/heritage';
 import AnnotationList from '@/components/annotations/AnnotationList.vue';
 import LomEditor from '@/components/education/LomEditor.vue';
+import QuizEditor from '@/components/education/QuizEditor.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useCityStore } from '@/stores/city';
 import { useLomLabels } from '@/composables/useLomLabels';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
+import ItemSummaries from '@/components/ai/ItemSummaries.vue';
+import AiBadge from '@/components/ai/AiBadge.vue';
 import { useI18n } from 'vue-i18n';
+import { trackHeritageItemViewed } from '@/composables/useLearningTracker';
+// V3 Fase 3: "Pregúntale al patrimonio" drawer.
+import AskHeritageLauncher from '@/components/ask/AskHeritageLauncher.vue';
+import { mediaAlt } from '@/utils/mediaAlt';
 
 const { t, te, locale } = useI18n();
 // Shared LOM vocab translator (aliased to keep the template's translateLom calls).
@@ -21,11 +33,12 @@ const route = useRoute();
 const authStore = useAuthStore();
 const { cityPath } = useCityPath();
 
-// Curators, teachers and staff can author the educational (LOM) layer inline.
-const canEditLom = computed(() =>
-  authStore.isCurator || authStore.isTeacher || !!authStore.user?.is_staff
-);
+// Education authors (teachers, curators of any city via a CityRole grant,
+// staff) author the educational (LOM) layer inline, AI assists included.
+const canEditLom = computed(() => authStore.isEducationAuthor);
 const lomEditing = ref(false);
+// The item's shared assessment bank (LOM questions) — edited on demand.
+const quizBankOpen = ref(false);
 
 interface ViewableResource {
     type: 'video' | 'audio' | 'image' | 'document';
@@ -34,6 +47,8 @@ interface ViewableResource {
     title?: string;
   mimeType?: string;
   text_content?: string;
+  /** Images only: what the <img> announces (alt_text → caption → generic). */
+  alt?: string;
 }
 
 const item = ref<HeritageItem | null>(null);
@@ -53,8 +68,8 @@ const relationDescription = ref<string>('');
 const relationSaving = ref(false);
 const relationError = ref<string | null>(null);
 
-const scormDownloading = ref(false);
-const scormError = ref<string | null>(null);
+const { downloadingId: scormDownloadingId, error: scormError, downloadScorm: fetchScorm } = useScormDownload();
+const scormDownloading = computed(() => scormDownloadingId.value !== null);
 
 // Media Viewer State
 const activeMedia = ref<ViewableResource | null>(null);
@@ -76,7 +91,7 @@ const createdAtLabel = computed(() => {
   const raw = item.value?.created_at;
   if (!raw) return '';
   const date = new Date(raw);
-  const localeCode = locale.value === 'en' ? 'en-US' : 'es-ES';
+  const localeCode = intlLocale(locale.value);
   return date.toLocaleDateString(localeCode, { year: 'numeric', month: 'long', day: 'numeric' });
 });
 
@@ -98,19 +113,20 @@ const allMedia = computed<ViewableResource[]>(() => {
     if (!item.value) return [];
     
     const media: ViewableResource[] = [];
+    const imageFallback = t('a11y.altText.imageOf', { title: item.value.title });
 
      if (item.value.main_image) {
-      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || 'Main Image', mimeType: item.value.main_image.mime_type });
+      media.push({ type: 'image', url: item.value.main_image.file, id: item.value.main_image.id, title: item.value.main_image.caption || t('heritage.detail.mediaTitles.mainImage'), mimeType: item.value.main_image.mime_type, alt: mediaAlt(item.value.main_image, imageFallback) });
     }
     
     if (item.value.video) {
-      item.value.video.forEach(v => media.push({ type: 'video', url: v.file, id: v.id, title: 'Video', mimeType: v.mime_type }));
+      item.value.video.forEach(v => media.push({ type: 'video', url: v.file, id: v.id, title: t('heritage.detail.mediaTitles.video'), mimeType: v.mime_type }));
     }
     if (item.value.audio) {
-      item.value.audio.forEach(a => media.push({ type: 'audio', url: a.file, id: a.id, title: 'Audio', mimeType: a.mime_type }));
+      item.value.audio.forEach(a => media.push({ type: 'audio', url: a.file, id: a.id, title: t('heritage.detail.mediaTitles.audio'), mimeType: a.mime_type }));
     }
     if (item.value.images) {
-      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || 'Image', mimeType: i.mime_type }));
+      item.value.images.forEach(i => media.push({ type: 'image', url: i.file, id: i.id, title: i.caption || t('heritage.detail.mediaTitles.image'), mimeType: i.mime_type, alt: mediaAlt(i, imageFallback) }));
     }
     if (item.value.documents) {
       item.value.documents.forEach(d => {
@@ -119,7 +135,7 @@ const allMedia = computed<ViewableResource[]>(() => {
         type: 'document',
         url: d.file,
         id: d.id,
-        title: isText ? 'Text' : 'Document',
+        title: isText ? t('heritage.detail.mediaTitles.text') : t('heritage.detail.mediaTitles.document'),
         mimeType: d.mime_type,
         text_content: d.text_content,
         });
@@ -128,7 +144,7 @@ const allMedia = computed<ViewableResource[]>(() => {
     
     // Add primary image if no images in list but primary exists (edge case)
     if (media.filter(m => m.type === 'image').length === 0 && item.value.primary_image) {
-      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: 'Cover Image' });
+      media.push({ type: 'image', url: item.value.primary_image, id: 'primary', title: t('heritage.detail.mediaTitles.cover'), alt: imageFallback });
     }
 
     // Reorder based on Learning Resource Type
@@ -216,47 +232,41 @@ const createLomRelation = async () => {
     relationTargetUrl.value = '';
     relationDescription.value = '';
     await fetchHeritageItem();
-  } catch (e: any) {
-    const msg = e?.response?.data ? JSON.stringify(e.response.data) : String(e);
-    relationError.value = msg;
+  } catch (e) {
+    relationError.value = extractApiError(e, t('heritage.detail.relationsSaveError'));
   } finally {
     relationSaving.value = false;
   }
 };
 
-const downloadScorm = async () => {
-  if (!item.value?.id) return;
-  scormError.value = null;
-  try {
-    scormDownloading.value = true;
-    const baseUrl = apiBaseUrl();
-    const downloadUrl = `${baseUrl.replace(/\/$/, '')}/education/scorm-packages/${String(item.value.id)}/download/`;
-
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  } catch (e: any) {
-    console.error('SCORM download failed', e);
-    scormError.value = t('heritage.detail.downloadScormError');
-  } finally {
-    scormDownloading.value = false;
-  }
+const downloadScorm = () => {
+  if (item.value?.id) fetchScorm(String(item.value.id), item.value.title);
 };
+
+// Directions in the user's maps app (parsePoint accepts GeoJSON or WKT → [lat, lng]).
+const directionsUrl = computed(() => {
+  const point = parsePoint(item.value?.location);
+  if (!point) return null;
+  const [lat, lng] = point;
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+});
 
 const selectMedia = (media: ViewableResource) => {
     activeMedia.value = media;
 };
 
+let trackedItemId: unknown = null;
 const fetchHeritageItem = async () => {
   const id = route.params.id;
   try {
     loading.value = true;
     const response = await api.get(`/heritage-items/${id}/`);
     item.value = response.data;
+    // Research: only recorded for consenting study participants (no-op otherwise).
+    if (item.value && trackedItemId !== id) {
+      trackedItemId = id;
+      trackHeritageItemViewed(item.value);
+    }
     if (item.value && item.value.location && item.value.location.coordinates) {
         center.value = [item.value.location.coordinates[1], item.value.location.coordinates[0]];
     }
@@ -319,13 +329,17 @@ onMounted(fetchHeritageItem);
              </h1>
              
              <div class="flex items-center text-gray-500 text-sm md:text-base font-medium mt-2">
-                <svg class="w-4 h-4 mr-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-4 h-4 mr-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
                 </svg>
                 {{ item.parish?.name || t('heritage.detail.unknownLocation') }}
-                <span v-if="item.address" class="mx-2 text-gray-300">•</span>
+                <span v-if="item.address" class="mx-2 text-gray-300" aria-hidden="true">•</span>
                 <span v-if="item.address">{{ item.address }}</span>
+             </div>
+             <!-- V3 Fase 3: ask the city's heritage (grounded on its published items). -->
+             <div v-if="item.status === 'published' && item.city?.slug" class="mt-4">
+                <AskHeritageLauncher :city-slug="item.city.slug" :city-name="item.city.name" />
              </div>
          </div>
       </div>
@@ -338,7 +352,7 @@ onMounted(fetchHeritageItem);
               <div v-if="activeMedia" class="w-full aspect-video md:aspect-[21/9] lg:aspect-[16/9] max-h-[70vh] bg-black rounded-xl overflow-hidden shadow-2xl relative flex items-center justify-center border border-neutral-800">
                   
                   <!-- Video Render -->
-                  <video v-if="activeMedia.type === 'video'" :src="resolveUrl(activeMedia.url)" controls class="w-full h-full object-contain" autoplay></video>
+                  <video v-if="activeMedia.type === 'video'" :src="resolveUrl(activeMedia.url)" controls class="w-full h-full object-contain"></video>
                   
                   <!-- Audio Render -->
                   <div v-else-if="activeMedia.type === 'audio'" class="w-full h-full flex flex-col items-center justify-center p-8 bg-gradient-to-br from-neutral-800 to-neutral-900 relative">
@@ -346,7 +360,7 @@ onMounted(fetchHeritageItem);
                        <div class="absolute inset-0 opacity-20 bg-[url('/img/audio-pattern.svg')] bg-cover"></div>
                        <div class="z-10 text-center w-full max-w-md">
                            <div class="w-24 h-24 mx-auto bg-primary-500 rounded-full flex items-center justify-center mb-6 shadow-lg animate-pulse-slow">
-                               <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                               <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
                            </div>
                            <h3 class="text-xl font-bold mb-4">{{ activeMedia.title }}</h3>
                            <audio :src="resolveUrl(activeMedia.url)" controls class="w-full"></audio>
@@ -355,7 +369,7 @@ onMounted(fetchHeritageItem);
                   
                   <!-- Image Render -->
                   <div v-else-if="activeMedia.type === 'image'" class="w-full h-full relative">
-                      <img :src="resolveUrl(activeMedia.url)" class="w-full h-full object-contain" :alt="activeMedia.title">
+                      <img :src="resolveUrl(activeMedia.url)" class="w-full h-full object-contain" :alt="activeMedia.alt || activeMedia.title" data-testid="viewer-image">
                   </div>
                   
                   <!-- Document/Text Render -->
@@ -376,11 +390,11 @@ onMounted(fetchHeritageItem);
 
                       <!-- Fallback for other documents -->
                       <div v-else class="w-full h-full flex flex-col items-center justify-center p-4">
-                        <svg class="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <svg class="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         <h3 class="text-lg font-medium text-gray-300 mb-4">{{ activeMedia.title || t('heritage.detail.document') }}</h3>
                         <a :href="resolveUrl(activeMedia.url)" target="_blank" class="px-6 py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-lg transition-colors flex items-center">
                             {{ t('heritage.detail.viewOriginal') }}
-                            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                         </a>
                       </div>
                   </div>
@@ -389,7 +403,7 @@ onMounted(fetchHeritageItem);
               <!-- Empty State -->
               <div v-else class="w-full h-64 bg-neutral-800 rounded-xl flex items-center justify-center border border-neutral-700">
                   <span class="text-neutral-500 flex items-center">
-                      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                       {{ t('heritage.detail.noMedia') }}
                   </span>
               </div>
@@ -399,20 +413,24 @@ onMounted(fetchHeritageItem);
                   <button 
                     v-for="(media, idx) in allMedia" 
                     :key="idx" 
+                    type="button"
                     @click="selectMedia(media)"
+                    :aria-label="t('heritage.detail.showMedia', { title: media.type === 'image' ? (media.alt || media.title || '') : (media.title || '') })"
+                    :aria-pressed="activeMedia?.id === media.id"
+                    data-testid="media-thumb"
                     class="relative shrink-0 w-24 h-16 rounded-lg overflow-hidden border-2 transition-all duration-200 group"
                     :class="activeMedia?.id === media.id ? 'border-primary-500 ring-2 ring-primary-500/50' : 'border-transparent opacity-60 hover:opacity-100 hover:border-gray-500'"
                   >
                       <!-- Thumbnail Logic -->
-                      <img v-if="media.type === 'image'" :src="media.url" class="w-full h-full object-cover">
+                      <img v-if="media.type === 'image'" :src="media.url" alt="" class="w-full h-full object-cover">
                       <div v-else class="w-full h-full bg-neutral-800 flex items-center justify-center">
-                          <span v-if="media.type === 'video'">🎥</span>
-                          <span v-else-if="media.type === 'audio'">🎵</span>
-                          <span v-else-if="media.type === 'document'">📄</span>
+                          <span v-if="media.type === 'video'" aria-hidden="true">🎥</span>
+                          <span v-else-if="media.type === 'audio'" aria-hidden="true">🎵</span>
+                          <span v-else-if="media.type === 'document'" aria-hidden="true">📄</span>
                       </div>
                       
                       <!-- Type Indicator Overlay -->
-                      <div class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true">
                          <span class="text-white text-xs font-bold capitalize">{{ media.type }}</span>
                       </div>
                   </button>
@@ -434,21 +452,30 @@ onMounted(fetchHeritageItem);
 
             <h2 class="font-display text-2xl font-bold text-gray-900 mb-6 flex items-center">
               <span class="bg-primary-100 text-primary-600 p-2 rounded-lg mr-3">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
               </span>
               {{ t('heritage.detail.about') }}
             </h2>
-            <div class="prose prose-lg text-gray-600 leading-relaxed max-w-none">
-              {{ item.description }}
+            <!-- whitespace-pre-line keeps the contributor's paragraph breaks (plain text, never v-html). -->
+            <div class="prose prose-lg text-gray-600 leading-relaxed max-w-none whitespace-pre-line">{{ item.description }}
             </div>
+            <p v-if="item.ai_assisted" class="relative mt-4"><AiBadge /></p>
           </div>
+
+          <!-- V3 Fase 2: the item explained per level (approved summaries; authors draft them) -->
+          <ItemSummaries
+            v-if="item.status === 'published'"
+            :item-id="String(item.id)"
+            :city-slug="item.city?.slug ?? null"
+            :description="item.description"
+          />
 
           <!-- Educational Characteristics (Glassy Grid) -->
           <div v-if="educationalEntries.length > 0 || (canEditLom && item.lom_metadata?.id)" class="bg-gradient-to-br from-white to-neutral-50 rounded-2xl shadow-xl p-8 border border-neutral-100">
              <div class="flex items-center justify-between mb-6">
                <h2 class="font-display text-2xl font-bold text-gray-900 flex items-center">
                 <span class="bg-secondary-100 text-secondary-600 p-2 rounded-lg mr-3">
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
                 </span>
                 {{ t('heritage.detail.educationalContext') }}
               </h2>
@@ -500,15 +527,40 @@ onMounted(fetchHeritageItem);
               </div>
             </div>
             </template>
+
+            <!-- The item's shared question bank (curators/teachers): what lesson
+                 plans pull in with «Importar preguntas de la ficha». Mounted on
+                 demand so viewers don't pay for the extra GET. -->
+            <section
+              v-if="canEditLom && item.lom_metadata?.id && !lomEditing"
+              class="mt-6 pt-6 border-t border-neutral-200"
+              data-test="question-bank"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-lg font-semibold text-gray-900">{{ t('heritage.detail.questionBank.title') }}</h3>
+                  <p class="text-sm text-gray-600">{{ t('heritage.detail.questionBank.help') }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="min-h-11 px-4 py-2 text-sm font-medium rounded-lg border border-secondary-300 text-secondary-700 hover:bg-secondary-50 transition"
+                  :aria-expanded="quizBankOpen ? 'true' : 'false'"
+                  aria-controls="question-bank-editor"
+                  data-test="question-bank-toggle"
+                  @click="quizBankOpen = !quizBankOpen"
+                >
+                  {{ quizBankOpen ? t('heritage.detail.questionBank.hide') : t('heritage.detail.questionBank.edit') }}
+                </button>
+              </div>
+              <QuizEditor v-if="quizBankOpen" id="question-bank-editor" class="mt-4" :lom-general-id="String(item.lom_metadata.id)" />
+            </section>
           </div>
 
           <!-- Rights & Info -->
           <div v-if="rightsMetadata" class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="bg-white rounded-2xl p-6 shadow-lg border-l-4 border-primary-500">
                <h3 class="text-lg font-bold text-gray-900 mb-2">{{ t('heritage.detail.rightsUsage') }}</h3>
-               <p class="text-gray-600 text-sm mb-1">
-                 {{ t('heritage.detail.copyright') }}: <span class="font-medium text-gray-900">{{ rightsMetadata.copyright_and_other_restrictions ? t('heritage.detail.restricted') : t('heritage.detail.openAccess') }}</span>
-               </p>
+               <LicenseBadge class="mb-1" :license="rightsMetadata.license" :attribution="rightsMetadata.attribution" />
                <p class="text-gray-600 text-sm">
                  {{ t('heritage.detail.cost') }}: <span class="font-medium text-gray-900">{{ rightsMetadata.cost ? t('heritage.detail.paid') : t('heritage.detail.free') }}</span>
                </p>
@@ -537,18 +589,24 @@ onMounted(fetchHeritageItem);
           
           <!-- Map Card -->
           <div v-if="item.location" class="bg-white p-2 rounded-2xl shadow-xl">
-             <div class="h-64 md:h-80 w-full rounded-xl overflow-hidden relative z-0">
+             <div class="h-64 md:h-80 w-full rounded-xl overflow-hidden">
                  <LocationPickerMap :latlng="center" :zoom="zoom" readonly />
              </div>
              <div class="p-4">
                <h3 class="font-bold text-gray-900">{{ t('heritage.detail.exploreLocation') }}</h3>
                <p class="text-sm text-gray-500 mt-1 flex items-start">
-                  <svg class="w-4 h-4 mr-1 text-primary-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
+                  <svg class="w-4 h-4 mr-1 text-primary-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
                   {{ item.address }}
                </p>
-               <button class="w-full mt-4 bg-gray-900 text-white py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors">
+               <a
+                 v-if="directionsUrl"
+                 :href="directionsUrl"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 class="block text-center w-full mt-4 bg-gray-900 text-white py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors"
+               >
                  {{ t('heritage.detail.getDirections') }}
-               </button>
+               </a>
              </div>
           </div>
 
@@ -557,34 +615,33 @@ onMounted(fetchHeritageItem);
             <h3 class="font-display text-lg font-bold text-secondary-900 mb-4">{{ t('heritage.detail.quickFacts') }}</h3>
             <ul class="space-y-4">
               <li class="flex items-center justify-between text-sm">
-                <span class="text-secondary-600">{{ t('heritage.detail.idReference') }}</span>
-                <span class="font-mono text-secondary-800 font-medium">{{ item.id }}</span>
-              </li>
-              <li class="flex items-center justify-between text-sm">
                  <span class="text-secondary-600">{{ t('heritage.detail.created') }}</span>
                  <span class="text-secondary-800 font-medium">{{ createdAtLabel }}</span>
               </li>
+              <!-- SCORM export needs a session (JWT); anonymous visitors get a sign-in hint. -->
               <li class="pt-4 border-t border-secondary-200">
-                <button class="w-full bg-secondary-600 text-white py-2.5 rounded-lg font-medium hover:bg-secondary-700 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
-                  {{ t('heritage.detail.bookmark') }}
-                </button>
-              </li>
-
-              <li>
                 <button
+                  v-if="authStore.isAuthenticated"
                   class="w-full bg-primary-600 text-white py-2.5 rounded-lg font-medium hover:bg-primary-700 transition-colors disabled:opacity-60"
                   :disabled="scormDownloading"
                   @click="downloadScorm"
                 >
                   {{ scormDownloading ? t('heritage.detail.downloadingScorm') : t('heritage.detail.downloadScorm') }}
                 </button>
+                <router-link
+                  v-else
+                  :to="{ path: '/login', query: { redirect: route.fullPath } }"
+                  class="flex items-center justify-center min-h-11 text-center text-sm text-secondary-700 underline"
+                >
+                  {{ t('learn.labels.loginToDownload') }}
+                </router-link>
                 <div v-if="scormError" class="text-sm text-red-600 mt-2">{{ scormError }}</div>
               </li>
             </ul>
           </div>
 
-          <!-- Relations (LOM) -->
-          <div class="bg-white rounded-2xl p-6 shadow-xl border border-neutral-100">
+          <!-- Relations (LOM) — public only when there is something to show -->
+          <div v-if="canEditLom || existingLomRelations.length" class="bg-white rounded-2xl p-6 shadow-xl border border-neutral-100">
             <h3 class="font-display text-lg font-bold text-gray-900 mb-4">{{ t('heritage.detail.relationsTitle') }}</h3>
 
             <div v-if="existingLomRelations.length === 0" class="text-sm text-gray-500">
@@ -613,7 +670,8 @@ onMounted(fetchHeritageItem);
               </li>
             </ul>
 
-            <div class="mt-6 pt-6 border-t border-neutral-200">
+            <!-- Authoring form (raw ids) — education authors only, like the LOM editor. -->
+            <div v-if="canEditLom" class="mt-6 pt-6 border-t border-neutral-200">
               <h4 class="font-semibold text-gray-900 mb-3">{{ t('heritage.detail.relationsAdd') }}</h4>
 
               <div class="flex items-center gap-4 text-sm mb-4">

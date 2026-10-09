@@ -13,6 +13,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
 
+from apps.heritage.licensing import DEFAULT_AUTHORED_LICENSE, LICENSE_CHOICES
+
 
 # ISO-8601 duration, e.g. "PT30M", "PT1H30M", "P1DT2H". Must contain at least
 # one component. Blank is allowed by the field (blank=True), so we only validate
@@ -486,6 +488,17 @@ class LOMRights(models.Model):
         help_text=_('Comments on the conditions of use of this learning object')
     )
 
+    # Structured licence (exported into 6.3 as a rights statement). Free-text
+    # `description` alone can't tell an open resource from a closed one.
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, blank=True,
+        help_text=_('Empty = not specified (not reusable as an open resource)'),
+    )
+    attribution = models.CharField(
+        _('attribution'), max_length=300, blank=True,
+        help_text=_('Author / rights holder to credit'),
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -805,6 +818,9 @@ class EducationalResource(models.Model):
         verbose_name=_('author')
     )
     content = models.TextField(_('content'))
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, default=DEFAULT_AUTHORED_LICENSE, blank=True,
+    )
     city = models.ForeignKey(
         'cities.City',
         on_delete=models.PROTECT,
@@ -891,6 +907,16 @@ class LessonPlan(models.Model):
         _('pedagogical approach'), max_length=30, blank=True, choices=PEDAGOGICAL_APPROACH_CHOICES
     )
     estimated_total_minutes = models.IntegerField(_('estimated total minutes'), null=True, blank=True)
+    license = models.CharField(
+        _('license'), max_length=30, choices=LICENSE_CHOICES, default=DEFAULT_AUTHORED_LICENSE, blank=True,
+    )
+    # Provenance: drafted with the AI unit designer (V3 D5).
+    ai_assisted = models.BooleanField(_('AI-assisted'), default=False)
+    # Stable identity of a plan created by ``seed_education`` (``<city>:<key>``);
+    # blank for every user-authored plan. The seeder only updates plans that
+    # carry their key AND belong to the seed author.
+    seed_key = models.CharField(_('seed key'), max_length=100, blank=True, default='', db_index=True,
+                                editable=False)
     status = models.CharField(_('status'), max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
     visibility = models.CharField(
         _('visibility'), max_length=20, choices=VISIBILITY_CHOICES, default=VISIBILITY_PRIVATE
@@ -953,6 +979,19 @@ class LessonActivity(models.Model):
         ('reflect', _('Reflect')),
     ]
 
+    # What the learner DOES in this step (the player renders each kind); the
+    # activity_type above is its place in the pedagogical arc.
+    KIND_CONTENT = 'content'
+    KIND_QUIZ = 'quiz'
+    KIND_FIELD_TASK = 'field_task'
+    KIND_DISCUSSION = 'discussion'
+    KIND_CHOICES = [
+        (KIND_CONTENT, _('Read / watch / explore content')),
+        (KIND_QUIZ, _('Quiz')),
+        (KIND_FIELD_TASK, _('Field task (collect evidence on site)')),
+        (KIND_DISCUSSION, _('Discussion / reflection')),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     lesson = models.ForeignKey(
         LessonPlan, on_delete=models.CASCADE, related_name='activities', verbose_name=_('lesson')
@@ -962,6 +1001,7 @@ class LessonActivity(models.Model):
     activity_type = models.CharField(
         _('activity type'), max_length=20, choices=ACTIVITY_TYPE_CHOICES, default='explore'
     )
+    kind = models.CharField(_('kind'), max_length=20, choices=KIND_CHOICES, default=KIND_CONTENT)
     instructions = models.TextField(_('instructions'), blank=True)  # sanitized HTML (see serializer)
     duration_minutes = models.IntegerField(_('duration (minutes)'), null=True, blank=True)
     materials = models.TextField(_('materials'), blank=True)
@@ -983,6 +1023,17 @@ class LessonActivity(models.Model):
         LOMGeneral, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='+', verbose_name=_('quiz (LOM object)'),
     )
+    # Field tasks can feed a research observation campaign: the evidence a
+    # learner collects on site lands in the study (with its consent rules).
+    campaign = models.ForeignKey(
+        'research.Campaign', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='lesson_activities', verbose_name=_('observation campaign'),
+    )
+    # A live data visualization (Fase 3: data stories become units).
+    visualization = models.ForeignKey(
+        'inquiry.Visualization', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='lesson_activities', verbose_name=_('visualization'),
+    )
 
     class Meta:
         verbose_name = _('lesson activity')
@@ -994,6 +1045,61 @@ class LessonActivity(models.Model):
 
     def __str__(self):
         return f"{self.order}. {self.title}"
+
+
+class ActivityQuestion(models.Model):
+    """A quiz question OWNED by one lesson activity. Questions bound from a
+    heritage item's bank (AssessmentQuestion) are copied in, so a teacher
+    editing their quiz never rewrites the shared answer key."""
+
+    QUESTION_TYPE_CHOICES = AssessmentQuestion.QUESTION_TYPE_CHOICES
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    activity = models.ForeignKey(LessonActivity, on_delete=models.CASCADE, related_name='questions')
+    order = models.IntegerField(_('order'), default=0)
+    question_type = models.CharField(
+        _('question type'), max_length=20, choices=QUESTION_TYPE_CHOICES, default='single_choice',
+    )
+    prompt = models.TextField(_('prompt'))
+    # Choice questions: [{"id", "text", "correct"}]; others use correct_response.
+    choices = models.JSONField(_('choices'), default=list, blank=True)
+    correct_response = models.TextField(_('correct response'), blank=True)
+    feedback = models.TextField(_('feedback'), blank=True)
+    points = models.PositiveIntegerField(_('points'), default=1)
+    source_question = models.ForeignKey(
+        AssessmentQuestion, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        help_text=_('Bank question this was copied from, if any'),
+    )
+    ai_generated = models.BooleanField(_('AI-generated'), default=False)
+
+    class Meta:
+        ordering = ['activity', 'order']
+
+    def __str__(self):
+        return self.prompt[:60]
+
+    @property
+    def auto_gradable(self):
+        return self.question_type != 'short_answer' or bool(self.correct_response.strip())
+
+    def grade(self, response):
+        """(is_correct or None when it needs a human, normalised response)."""
+        if self.question_type == 'multiple_choice':
+            given = sorted({str(v) for v in (response or [])}) if isinstance(response, list) else None
+            expected = sorted(str(c.get('id')) for c in self.choices if c.get('correct'))
+            return (given == expected if given is not None else False), given
+        if self.question_type == 'single_choice':
+            expected = next((str(c.get('id')) for c in self.choices if c.get('correct')), None)
+            return str(response) == expected, str(response)
+        if self.question_type == 'true_false':
+            value = str(response).strip().lower()
+            return value == self.correct_response.strip().lower(), value
+        # short answer: exact (case/space-insensitive) match when an expected
+        # answer exists; otherwise the teacher grades it.
+        text = str(response or '').strip()
+        if not self.correct_response.strip():
+            return None, text
+        return ' '.join(text.lower().split()) == ' '.join(self.correct_response.lower().split()), text
 
 
 class CurriculumStandard(models.Model):

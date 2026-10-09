@@ -13,11 +13,30 @@ services:
       timeout: 3s
       retries: 20
 
+
+  # Shared cache for rate limits / throttles / AI stream slots. Internal only
+  # (no published port); belongs to this project, not the shared host.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   backend:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
-    environment:
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
+    environment: &backend_env
+      REDIS_URL: redis://redis:6379/0
+      # Proxies appending to X-Forwarded-For (frontend nginx): client-IP throttles.
+      NUM_PROXIES: ${NUM_PROXIES:-1}
+      # Privacy notice: who the data controller is (shown at /privacidad).
+      PRIVACY_CONTROLLER_NAME: ${PRIVACY_CONTROLLER_NAME:-}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
+      # Optional error monitoring (no PII; see config/sentry.py).
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY:-change-me}
       DEBUG: "False"
@@ -25,7 +44,16 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       AI_CONFIG_PATH: ${AI_CONFIG_PATH:-/app/backend/config/ai.yaml}
-      # API key for the hosted AI provider (Gemini). Empty unless set in .env.
+      # AI provider. The dev stack defaults to the local Ollama profile
+      # (`--profile ai`), as it always has; set AI_PROVIDER=openai_compatible
+      # (+ ZAI_API_KEY) in .env to use the hosted GLM that ai.yaml targets.
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY_ENV: ${AI_API_KEY_ENV:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
+      # API keys for hosted AI providers. Empty unless set in .env.
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-heritage_platform}
@@ -45,12 +73,37 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - backend_static:/app/backend/staticfiles
       - backend_media:/app/backend/media
+      # Research evidence: private, never mounted into nginx.
+      - backend_private_media:/app/backend/private_media
     expose:
       - "8000"
     restart: unless-stopped
+
+
+  # Background AI jobs (transcriptions): same image and environment as the
+  # backend, no web server; migrations stay with the backend container.
+  ai-worker:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
+    entrypoint: ["python", "manage.py", "run_ai_worker"]
+    restart: unless-stopped
+    environment: *backend_env
+    volumes:
+      - backend_media:/app/backend/media
+      - backend_private_media:/app/backend/private_media
+      # Whisper model weights, downloaded once (not on every restart).
+      - ai_models:/root/.cache/huggingface
+    depends_on:
+      - backend
 
   frontend:
     build:
@@ -100,4 +153,6 @@ volumes:
   postgres_data:
   backend_static:
   backend_media:
+  backend_private_media:
+  ai_models:
   ollama:

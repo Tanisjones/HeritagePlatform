@@ -8,6 +8,7 @@ import { useCityPath } from '@/composables/useCityPath'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { unwrapResults } from '@/utils/pagination'
 import { useConfirm, useToast } from '@/composables/useDialogs'
+import { useAIAvailability } from '@/services/aiAvailability'
 import type { LessonPlan, LessonPlanAdaptation, CurriculumStandard } from '@/types/heritage'
 import type { City } from '@/types/city'
 import AppButton from '@/components/common/AppButton.vue'
@@ -15,6 +16,8 @@ import AppCard from '@/components/common/AppCard.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
+import AssignLessonDialog from '@/components/learning/AssignLessonDialog.vue'
+import AiBadge from '@/components/ai/AiBadge.vue'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -25,6 +28,9 @@ const { citySegment } = useCityPath()
 const { loading, error, run } = useAsyncAction()
 
 const plans = ref<LessonPlan[]>([])
+
+// V3 Fase 1B: assign a plan to one of my learning groups.
+const assignPlan = ref<LessonPlan | null>(null)
 
 // A.6 / A.3 — discovery filters: by curriculum standard, and "only mine".
 const standardFilter = ref('')
@@ -115,8 +121,11 @@ async function runDuplicate(plan: LessonPlan, citySlug: string | null) {
     }
     dupPlan.value = null
     router.push({ name: 'lesson-plan-edit', params: { id: res.data.id } })
-  } catch {
-    toast.error(t('common.errorGeneric'))
+  } catch (e: any) {
+    // The source's licence (ND, all rights reserved, or none chosen) may not
+    // allow adaptations by anyone but its author or a curator.
+    const forbidden = e?.response?.data?.code === 'license_forbids_derivatives'
+    toast.error(t(forbidden ? 'lessonPlans.licenseForbidsDuplicate' : 'common.errorGeneric'), forbidden ? 6000 : undefined)
   } finally {
     duplicating.value = false
   }
@@ -139,9 +148,13 @@ const statusClass: Record<string, string> = {
   archived: 'bg-gray-100 text-gray-500',
 }
 
+// The AI designer CTA only shows when the AI actually answers.
+const { isAvailable: aiAvailable, refresh: refreshAi } = useAIAvailability()
+
 onMounted(() => {
   load()
   loadStandards()
+  void refreshAi()
 })
 </script>
 
@@ -152,7 +165,18 @@ onMounted(() => {
         <h1 class="text-3xl font-display font-bold text-gray-900">{{ t('lessonPlans.title') }}</h1>
         <p class="mt-1 text-gray-600">{{ t('lessonPlans.subtitle') }}</p>
       </div>
-      <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      <div class="flex flex-wrap gap-2 justify-end">
+        <!-- V3 Fase 2: start from the AI unit designer -->
+        <RouterLink
+          v-if="aiAvailable"
+          :to="{ name: 'unit-designer' }"
+          class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
+          data-testid="plans-designer-link"
+        >
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
+        <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      </div>
     </div>
 
     <!-- A.6/A.3: filters -->
@@ -160,7 +184,8 @@ onMounted(() => {
       <select
         v-if="standardsCatalog.length"
         v-model="standardFilter"
-        class="rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
+        :aria-label="t('learn.plans.standardFilter')"
+        class="min-h-11 px-3 py-2 border rounded-lg border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
       >
         <option value="">{{ t('lessonPlans.filters.allStandards') }}</option>
         <optgroup v-for="[subject, group] in standardsBySubject" :key="subject" :label="subject">
@@ -169,11 +194,11 @@ onMounted(() => {
           </option>
         </optgroup>
       </select>
-      <label class="inline-flex items-center gap-2 text-sm text-gray-700">
+      <label class="inline-flex items-center gap-2 min-h-11 text-sm text-gray-700 cursor-pointer">
         <input
           v-model="mineOnly"
           type="checkbox"
-          class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          class="h-5 w-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         {{ t('lessonPlans.filters.mineOnly') }}
       </label>
@@ -190,7 +215,16 @@ onMounted(() => {
       :title="t('lessonPlans.empty.title')"
       :description="t('lessonPlans.empty.description')"
     >
-      <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      <div class="flex flex-wrap justify-center gap-2">
+        <RouterLink
+          v-if="aiAvailable"
+          :to="{ name: 'unit-designer' }"
+          class="inline-flex items-center gap-1 min-h-11 px-4 rounded-lg bg-violet-700 text-white font-medium hover:bg-violet-800"
+        >
+          ✦ {{ t('ai.designer.cta') }}
+        </RouterLink>
+        <AppButton @click="createNew">{{ t('lessonPlans.create') }}</AppButton>
+      </div>
     </EmptyState>
 
     <p v-else-if="plans.length === 0" class="text-center text-gray-500 py-10">
@@ -198,6 +232,8 @@ onMounted(() => {
     </p>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <!-- Cards use h3: the list gets its own (screen-reader) h2. -->
+      <h2 class="sr-only">{{ t('a11y.results') }}</h2>
       <AppCard v-for="plan in plans" :key="plan.id" hoverable>
         <div class="flex items-start justify-between gap-2">
           <h3 class="font-semibold text-gray-900">{{ plan.title }}</h3>
@@ -205,6 +241,7 @@ onMounted(() => {
             {{ t(`lessonPlans.status.${plan.status}`) }}
           </span>
         </div>
+        <AiBadge v-if="plan.ai_assisted" size="xs" class="mt-1" />
         <p v-if="plan.summary" class="mt-2 text-sm text-gray-600 line-clamp-2">{{ plan.summary }}</p>
         <div class="mt-3 flex flex-wrap gap-2 text-xs text-gray-500">
           <span v-if="plan.subject">{{ plan.subject }}</span>
@@ -229,11 +266,19 @@ onMounted(() => {
           >
             {{ t('lessonPlans.viewPublic') }}
           </AppButton>
+          <AppButton size="sm" variant="ghost" @click="assignPlan = plan">{{ t('learning.assign.button') }}</AppButton>
           <AppButton size="sm" variant="ghost" @click="openDuplicate(plan)">{{ t('lessonPlans.duplicate') }}</AppButton>
           <AppButton size="sm" variant="ghost" class="!text-red-600" @click="remove(plan)">{{ t('common.delete') }}</AppButton>
         </div>
       </AppCard>
     </div>
+
+    <AssignLessonDialog
+      :open="!!assignPlan"
+      :lesson-id="assignPlan?.id ?? ''"
+      :lesson-title="assignPlan?.title"
+      @close="assignPlan = null"
+    />
 
     <!-- A.7: duplicate-and-adapt dialog -->
     <div
@@ -241,13 +286,13 @@ onMounted(() => {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="dupPlan = null"
     >
-      <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5" role="dialog" aria-modal="true">
-        <h3 class="text-lg font-semibold text-gray-900">{{ t('lessonPlans.duplicateTo.title') }}</h3>
+      <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5" role="dialog" aria-modal="true" aria-labelledby="dup-plan-title">
+        <h3 id="dup-plan-title" class="text-lg font-semibold text-gray-900">{{ t('lessonPlans.duplicateTo.title') }}</h3>
         <p class="mt-1 text-sm text-gray-600">{{ dupPlan.title }}</p>
-        <label class="block text-sm font-medium text-gray-700 mt-4 mb-1">
+        <label for="dup-plan-city" class="block text-sm font-medium text-gray-700 mt-4 mb-1">
           {{ t('lessonPlans.duplicateTo.targetCity') }}
         </label>
-        <select v-model="dupCity" class="w-full rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
+        <select id="dup-plan-city" v-model="dupCity" class="w-full min-h-11 px-3 py-2 border rounded-lg border-gray-300 focus:border-primary-500 focus:ring-primary-500">
           <option v-for="c in cityStore.cities" :key="c.slug" :value="c.slug">{{ cityOptionLabel(c) }}</option>
         </select>
         <p class="mt-2 text-xs text-gray-500">{{ t('lessonPlans.duplicateTo.help') }}</p>

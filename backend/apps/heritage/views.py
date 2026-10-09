@@ -1,11 +1,13 @@
 from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from django.conf import settings
 from django_filters.rest_framework import DjangoFilterBackend
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
 from django.utils.translation import gettext_lazy as _
+from django.db import IntegrityError
 from django.db.models import Count, Q
 
 from .models import (
@@ -20,8 +22,9 @@ from .serializers import (
     HeritageItemGeoJSONSerializer, HeritageItemContributionSerializer,
     AnnotationSerializer
 )
+from apps.cities.models import CityRole
 from apps.cities.request import get_request_city, get_request_city_or_default
-from apps.users.permissions import is_city_curator, is_curator_anywhere
+from apps.users.permissions import is_city_curator, is_curator_anywhere, user_city_ids
 from apps.gamification.services import handle_contribution_created
 
 
@@ -183,6 +186,7 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
     
     def perform_create(self, serializer):
+        # EXIF stripping and alt text: MediaFileCreateSerializer.validate.
         serializer.save(uploaded_by=self.request.user if self.request.user.is_authenticated else None)
 
     def get_serializer_class(self):
@@ -194,6 +198,23 @@ class MediaFileViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter to user's uploads if requested"""
         queryset = super().get_queryset()
+        # The media library is public only for what the catalogue publishes:
+        # media of published items (and their curators' cities' pending ones).
+        # Anything else — a fresh upload not yet submitted, research evidence
+        # before it moves to private storage — is visible to its uploader only.
+        user = self.request.user
+        if not (user.is_authenticated and user.is_staff):
+            visible = Q()
+            for relation in ('heritage_items_main', 'heritage_items_as_image', 'heritage_items_as_audio',
+                             'heritage_items_as_video', 'heritage_items_as_document'):
+                visible |= Q(**{f'{relation}__status': 'published'})
+                if user.is_authenticated:
+                    curated = user_city_ids(user, CityRole.ROLE_CURATOR)
+                    if curated:
+                        visible |= Q(**{f'{relation}__city_id__in': curated})
+            if user.is_authenticated:
+                visible |= Q(uploaded_by=user)
+            queryset = queryset.filter(pk__in=MediaFile.objects.filter(visible).values('pk'))
         if self.request.query_params.get('my_uploads') == 'true':
             if self.request.user.is_authenticated:
                 queryset = queryset.filter(uploaded_by=self.request.user)
@@ -285,6 +306,23 @@ class HeritageItemViewSet(viewsets.ModelViewSet):
             city = get_request_city(self.request)
             if city is not None:
                 queryset = queryset.filter(city=city)
+
+        # Year-range filter over the structured dating: items whose span
+        # [date_start, date_end or date_start] overlaps [year_from, year_to].
+        for param, lookup in (('year_from', 'gte'), ('year_to', 'lte')):
+            raw = self.request.query_params.get(param)
+            if raw in (None, ''):
+                continue
+            try:
+                year = int(raw)
+            except ValueError:
+                raise ValidationError({param: _('A year (integer) is expected.')})
+            if lookup == 'gte':
+                queryset = queryset.filter(
+                    Q(date_end__gte=year) | Q(date_end__isnull=True, date_start__gte=year)
+                )
+            else:
+                queryset = queryset.filter(date_start__lte=year)
 
         # Free-form tag filter (B1): accepts the slug (what the chips send) or
         # the display name. distinct() guards the M2M join.
@@ -444,6 +482,24 @@ class ContributionViewSet(viewsets.ModelViewSet):
     queryset = HeritageItem.objects.all()
     serializer_class = HeritageItemContributionSerializer
     permission_classes = [permissions.AllowAny] if settings.DEBUG else [permissions.IsAuthenticated]
+
+    def create(self, request, *args, **kwargs):
+        """Idempotent on `client_uuid`: the offline outbox may replay a post
+        whose response was lost; the same contributor + client_uuid returns
+        the item already created (200) instead of a duplicate."""
+        client_uuid = request.data.get('client_uuid') if hasattr(request.data, 'get') else None
+        if client_uuid and request.user.is_authenticated:
+            existing = HeritageItem.objects.filter(contributor=request.user, client_uuid=client_uuid).first()
+            if existing is not None:
+                return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+        try:
+            return super().create(request, *args, **kwargs)
+        except IntegrityError:
+            # Two replays raced past the check: the unique constraint won.
+            existing = HeritageItem.objects.filter(contributor=request.user, client_uuid=client_uuid).first()
+            if existing is None:
+                raise
+            return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
 
     def perform_create(self, serializer):
         """

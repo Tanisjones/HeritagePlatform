@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { unwrapResults } from '@/utils/pagination'
 import { extractApiError } from '@/utils/apiError'
 import { formatIsoDuration } from '@/utils/duration'
+import { splitKeywords } from '@/utils/keywords'
 
 describe('unwrapResults', () => {
   it('returns a bare array as-is', () => {
@@ -72,5 +73,18 @@ describe('formatIsoDuration (A.2 — humanized LOM learning time)', () => {
     expect(formatIsoDuration(null)).toBeNull()
     expect(formatIsoDuration('1 hora')).toBeNull()
     expect(formatIsoDuration('PT')).toBeNull()
+  })
+})
+
+describe('splitKeywords', () => {
+  it('splits the comma-separated wire string, trimming and dropping empties', () => {
+    expect(splitKeywords('iglesia, colonial ,, arquitectura ,')).toEqual(['iglesia', 'colonial', 'arquitectura'])
+  })
+
+  it('accepts an array and tolerates missing values', () => {
+    expect(splitKeywords([' a ', '', 'b'])).toEqual(['a', 'b'])
+    expect(splitKeywords(undefined)).toEqual([])
+    expect(splitKeywords(null)).toEqual([])
+    expect(splitKeywords('')).toEqual([])
   })
 })

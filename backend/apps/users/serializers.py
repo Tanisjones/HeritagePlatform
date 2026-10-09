@@ -18,7 +18,7 @@ from apps.gamification.services import handle_registration, handle_profile_compl
 # cities.CityRole assignments (see apps.users.permissions). The curator/
 # moderator slugs stay blocked here anyway — defense in depth, and a profile
 # label must not misleadingly claim a governance role it doesn't grant.
-PRIVILEGED_ROLE_SLUGS = frozenset({"curator", "teacher", "moderator"})
+PRIVILEGED_ROLE_SLUGS = frozenset({"curator", "teacher", "moderator", "researcher"})
 
 
 def _reject_privileged_role(role, *, requesting_user=None):
@@ -85,9 +85,16 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'email', 'username', 'first_name', 'last_name',
-            'is_active', 'date_joined', 'profile', 'city_roles'
+            'is_active', 'is_staff', 'date_joined', 'profile', 'city_roles', 'is_research_team_member'
         ]
-        read_only_fields = ['id', 'date_joined']
+        # is_staff: the SPA gates staff tools on it (it was never sent before).
+        read_only_fields = ['id', 'date_joined', 'is_staff']
+
+    is_research_team_member = serializers.SerializerMethodField()
+
+    def get_is_research_team_member(self, obj):
+        """Member of ≥1 study (any role) — the SPA links the team area for them."""
+        return obj.study_memberships.exists()
 
     def get_city_roles(self, obj):
         """Per-city governance grants (curator/moderator), for the SPA to gate
@@ -148,6 +155,14 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         """Block self-assignment of privileged roles at registration. A new,
         unauthenticated account may only pick a non-privileged role (or none)."""
         return _reject_privileged_role(value, requesting_user=None)
+
+    def validate_email(self, value):
+        # The never-deliverable .invalid TLD (RFC 2606) is reserved for system
+        # accounts (the deleted-account placeholder).
+        domain = str(value).rsplit('@', 1)[-1].lower()
+        if domain == 'invalid' or domain.endswith('.invalid'):
+            raise serializers.ValidationError('Usa una dirección de correo real.')
+        return value
 
     def validate(self, attrs):
         """Validate password matching"""
@@ -293,6 +308,13 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
             'preferred_language', 'role_id', 'notification_preferences', 'interests',
             'first_name', 'last_name'
         ]
+
+    def validate_avatar(self, value):
+        # Avatars lose their EXIF too (privacy notice), like every image.
+        if value:
+            from apps.heritage.imaging import sanitize_uploaded_image
+            return sanitize_uploaded_image(value)
+        return value
 
     def validate_role_id(self, value):
         """Only staff may change a profile to a privileged role. Ordinary users

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
+import { useMapChrome } from '@/composables/useMapChrome'
+import { useI18n } from 'vue-i18n'
 
 /**
  * LocationPickerMap — a single-point map on raw Leaflet, replacing the three
  * @vue-leaflet single-marker maps (contribution wizard, resource editor,
  * heritage detail) so the app has ONE Leaflet stack. In `readonly` mode it just
- * displays the marker; otherwise clicking the map moves the marker and emits the
+ * displays the marker; otherwise clicking the map, the "Mi ubicación" control
+ * (or, with `draggable`, dragging the pin) moves the marker and emits the
  * new coordinates as `update:latlng` ([lat, lng]).
  */
 const props = withDefaults(
@@ -20,11 +24,14 @@ const props = withDefaults(
     zoom?: number
     /** Display only — no click-to-set. */
     readonly?: boolean
+    /** Also let the user drag the pin (emits on drag end). Ignored when readonly. */
+    draggable?: boolean
   }>(),
-  { zoom: 13, readonly: false },
+  { zoom: 13, readonly: false, draggable: false },
 )
 
 const emit = defineEmits<{ 'update:latlng': [value: [number, number]] }>()
+const { t } = useI18n()
 
 // Fix Leaflet's default marker icon under bundlers (the classic broken-image bug).
 const DefaultIcon = L.icon({
@@ -40,6 +47,15 @@ const DefaultIcon = L.icon({
 const mapEl = ref<HTMLElement | null>(null)
 let map: L.Map | null = null
 let marker: L.Marker | null = null
+// "Mi ubicación" in a picker sets the point (moves the pin + emits), like a
+// click on the map would; a read-only map only pans to show where you are.
+const chrome = useMapChrome({
+  onLocated: (latlng) => {
+    if (props.readonly || !marker) return
+    marker.setLatLng(latlng)
+    emit('update:latlng', latlng)
+  },
+})
 
 function init() {
   if (!mapEl.value || map) return
@@ -48,7 +64,16 @@ function init() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   }).addTo(map)
-  marker = L.marker(props.latlng, { icon: DefaultIcon }).addTo(map)
+  const canDrag = props.draggable && !props.readonly
+  marker = L.marker(props.latlng, { icon: DefaultIcon, draggable: canDrag, autoPan: canDrag, title: t('a11y.locationMarker'), alt: t('a11y.locationMarker') }).addTo(map)
+  chrome.attach(map)
+
+  if (canDrag) {
+    marker.on('dragend', () => {
+      const p = marker!.getLatLng()
+      emit('update:latlng', [p.lat, p.lng])
+    })
+  }
 
   if (!props.readonly) {
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -80,6 +105,7 @@ watch(
 onMounted(init)
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     marker = null

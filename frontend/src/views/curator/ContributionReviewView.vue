@@ -7,6 +7,7 @@ import { useAIAvailability } from '@/services/aiAvailability'
 import { useAiError } from '@/composables/useAiError'
 import { useCityPath } from '@/composables/useCityPath'
 import { parsePoint } from '@/utils/geo'
+import { mediaAlt } from '@/utils/mediaAlt'
 import { extractApiError } from '@/utils/apiError'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
@@ -21,6 +22,7 @@ import ReviewChecklistComponent from '@/components/moderation/ReviewChecklistCom
 import CuratorNotesEditor from '@/components/moderation/CuratorNotesEditor.vue'
 import VersionHistoryTimeline from '@/components/moderation/VersionHistoryTimeline.vue'
 import ReviewActions from '@/components/moderation/ReviewActions.vue'
+import TranscribePanel from '@/components/ai/TranscribePanel.vue'
 import FlagContributionModal from '@/components/moderation/FlagContributionModal.vue'
 
 const { t } = useI18n()
@@ -68,11 +70,55 @@ function getCurrentLocale() {
   return localStorage.getItem('hp_locale') || 'es'
 }
 
-async function copyAIFeedback() {
-  const text = aiReview.value?.curator_feedback_draft || ''
+async function copyText(text: string) {
   const clipboard = (globalThis as any).navigator?.clipboard
   if (!clipboard || typeof clipboard.writeText !== 'function') return
   await clipboard.writeText(text)
+}
+
+const copyAIFeedback = () => copyText(aiReview.value?.curator_feedback_draft || '')
+
+// The AI's suggested edits, shown side by side with the current value for the
+// curator to copy by hand — never auto-applied to the item.
+const SUGGESTABLE_FIELDS = ['title', 'description', 'historical_period'] as const
+const suggestedEdits = computed(() => {
+  const edits = aiReview.value?.suggested_edits
+  const item = detail.value?.heritage_item
+  if (!edits || typeof edits !== 'object') return []
+  return SUGGESTABLE_FIELDS.flatMap((field) => {
+    const suggested = edits[field]
+    if (typeof suggested !== 'string' || !suggested.trim()) return []
+    const current = typeof item?.[field] === 'string' ? (item[field] as string) : ''
+    if (suggested.trim() === current.trim()) return []
+    return [{ field, current, suggested }]
+  })
+})
+
+/**
+ * Only the fields the review prompt needs. Sending the whole detail payload
+ * (versions, nested media objects, LOM…) blew through the backend's AI input cap.
+ */
+function aiReviewItemPayload(): Record<string, unknown> {
+  const item = detail.value?.heritage_item
+  if (!item) return {}
+  const count = (list: unknown) => (Array.isArray(list) ? list.length : 0)
+  return {
+    title: item.title ?? '',
+    description: item.description ?? '',
+    address: item.address ?? '',
+    historical_period: item.historical_period ?? '',
+    heritage_type: item.heritage_type?.name ?? '',
+    heritage_category: item.heritage_category?.name ?? '',
+    parish: item.parish?.name ?? '',
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    external_registry_url: typeof item.external_registry_url === 'string' ? item.external_registry_url : '',
+    media_counts: {
+      images: count(item.images),
+      audio: count(item.audio),
+      video: count(item.video),
+      documents: count(item.documents),
+    },
+  }
 }
 
 async function load() {
@@ -110,7 +156,9 @@ async function runAIReview() {
     aiLoading.value = true
     const res = await aiService.curatorReview({
       language: getCurrentLocale(),
-      item: detail.value.heritage_item ?? detail.value,
+      // Lets the backend authorise against the item's own city.
+      heritage_item: detail.value.heritage_item?.id,
+      item: aiReviewItemPayload(),
     })
     aiReview.value = res
 
@@ -280,6 +328,7 @@ onMounted(() => {
                 v-for="(img, idx) in detail.heritage_item.images"
                 :key="idx"
                 :src="img.file"
+                :alt="mediaAlt(img, t('a11y.altText.imageOf', { title: detail.heritage_item?.title ?? '' }))"
                 class="w-full h-32 object-cover rounded-lg border bg-gray-50"
               />
             </div>
@@ -298,6 +347,13 @@ onMounted(() => {
                   <source :src="aud.file" />
                   {{ t('curatorReview.media.audioUnsupported') }}
                 </audio>
+                <!-- V3 Fase 2: transcription + summary for the reviewer -->
+                <TranscribePanel
+                  v-if="aud.id"
+                  class="mt-2"
+                  :media-id="String(aud.id)"
+                  :existing-text="typeof aud.text_content === 'string' ? aud.text_content : null"
+                />
               </div>
             </div>
           </div>
@@ -317,6 +373,12 @@ onMounted(() => {
                 <div class="p-2 text-xs text-gray-600 truncate" v-if="vid.caption || vid.file">
                   {{ vid.caption || vid.file.split('/').pop() }}
                 </div>
+                <TranscribePanel
+                  v-if="vid.id"
+                  class="p-2"
+                  :media-id="String(vid.id)"
+                  :existing-text="typeof vid.text_content === 'string' ? vid.text_content : null"
+                />
               </div>
             </div>
           </div>
@@ -330,7 +392,7 @@ onMounted(() => {
                 class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border hover:bg-gray-100 transition"
               >
                 <div class="flex items-center gap-3 overflow-hidden">
-                  <svg class="h-6 w-6 text-red-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg class="h-6 w-6 text-red-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                   </svg>
                   <div class="truncate">
@@ -405,6 +467,38 @@ onMounted(() => {
               >
                 {{ t('curatorReview.aiReview.copy') }}
               </button>
+            </div>
+
+            <div v-if="suggestedEdits.length">
+              <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('curatorReview.aiReview.suggestedEdits') }}</div>
+              <p class="text-xs text-gray-500 mb-2">{{ t('curatorReview.aiReview.suggestedEditsHint') }}</p>
+              <ul class="space-y-3">
+                <li
+                  v-for="edit in suggestedEdits"
+                  :key="edit.field"
+                  class="border border-gray-200 rounded-lg p-3 text-sm"
+                >
+                  <div class="font-medium text-gray-900 mb-2">{{ t(`curatorReview.aiReview.fields.${edit.field}`) }}</div>
+                  <div class="grid grid-cols-1 gap-2">
+                    <div>
+                      <div class="text-xs uppercase tracking-wide text-gray-500">{{ t('curatorReview.aiReview.currentValue') }}</div>
+                      <p class="text-gray-700 whitespace-pre-line">{{ edit.current || '—' }}</p>
+                    </div>
+                    <div>
+                      <div class="text-xs uppercase tracking-wide text-gray-500">{{ t('curatorReview.aiReview.suggestedValue') }}</div>
+                      <p class="text-gray-900 whitespace-pre-line bg-primary-50 rounded px-2 py-1">{{ edit.suggested }}</p>
+                    </div>
+                  </div>
+                  <button
+                    v-if="canCopy"
+                    type="button"
+                    class="min-h-11 md:min-h-0 mt-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50"
+                    @click="copyText(edit.suggested)"
+                  >
+                    {{ t('curatorReview.aiReview.copy') }}
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
         </section>

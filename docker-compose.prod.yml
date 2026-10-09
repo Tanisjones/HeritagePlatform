@@ -32,13 +32,32 @@ services:
       retries: 10
       start_period: 20s
 
+
+  # Shared cache for rate limits / throttles / AI stream slots. Internal only
+  # (no published port); belongs to this project, not the shared host.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   backend:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
+      args:
+        # true = local Whisper transcription in the image (large; see ai-worker)
+        WITH_TRANSCRIPTION: ${WITH_TRANSCRIPTION:-false}
     image: heritage-platform-backend:latest
     restart: unless-stopped
-    environment:
+    environment: &backend_env
+      REDIS_URL: redis://redis:6379/0
+      # Proxies appending to X-Forwarded-For (edge nginx + frontend nginx): client-IP throttles.
+      NUM_PROXIES: ${NUM_PROXIES:-2}
+      # Privacy notice: who the data controller is (shown at /privacidad).
+      PRIVACY_CONTROLLER_NAME: ${PRIVACY_CONTROLLER_NAME:-}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
+      # Optional error monitoring (no PII; see config/sentry.py).
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       # --- Django ---
       DJANGO_SETTINGS_MODULE: config.settings.docker
       SECRET_KEY: ${SECRET_KEY}
@@ -47,7 +66,15 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       AI_CONFIG_PATH: ${AI_CONFIG_PATH:-/app/backend/config/ai.yaml}
-      # API key for the hosted AI provider (Gemini). Set in .env.prod to enable AI.
+      # Hosted AI provider (ai.yaml default: Z.ai GLM). Set ZAI_API_KEY in
+      # .env.prod to enable AI; AI_PROVIDER/AI_MODEL/AI_BASE_URL override ai.yaml.
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY_ENV: ${AI_API_KEY_ENV:-}
+      # Public origin, embedded in exported study packages (LRS endpoint).
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://heritageplatform.ddns.net}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # --- Postgres / PostGIS ---
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -74,6 +101,8 @@ services:
     volumes:
       - backend_static:/app/backend/staticfiles
       - backend_media:/app/backend/media
+      # Research evidence: private, never mounted into nginx.
+      - backend_private_media:/app/backend/private_media
     expose:
       - "8000"
     # gunicorn is alive once it answers on :8000. The API root may 401/403/404
@@ -88,6 +117,24 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
+
+
+  # Background AI jobs (transcriptions): same image and environment as the
+  # backend, no web server; migrations stay with the backend container.
+  ai-worker:
+    image: heritage-platform-backend:latest
+    entrypoint: ["python", "manage.py", "run_ai_worker"]
+    restart: unless-stopped
+    environment: *backend_env
+    volumes:
+      - backend_media:/app/backend/media
+      - backend_private_media:/app/backend/private_media
+      # Whisper model weights, downloaded once (not on every restart).
+      - ai_models:/root/.cache/huggingface
+    depends_on:
+      - backend
 
   frontend:
     build:
@@ -119,3 +166,5 @@ volumes:
   postgres_data:
   backend_static:
   backend_media:
+  backend_private_media:
+  ai_models:

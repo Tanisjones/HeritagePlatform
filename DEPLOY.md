@@ -147,8 +147,26 @@ server {
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
+
+    # AI assistants stream Server-Sent Events: no buffering, and a read
+    # timeout above the provider timeout (the app sends a `: ping` every 15 s).
+    location /api/v1/ai/chat/ {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
 }
 ```
+
+Without the `/api/v1/ai/chat/` block the unit designer still works (the app
+sets `X-Accel-Buffering: no`), but a strict edge config can cut long silent
+tool rounds; add it when enabling AI.
 
 Enable it and obtain the cert:
 
@@ -162,6 +180,8 @@ This mirrors the chatbot's edge vhost; the bare-IP `default_server` (adminweb) a
 `mates.ddns.net` vhost are untouched.
 
 ## Notes
+
+- **`NUM_PROXIES`** (prod compose default `2`: edge nginx + frontend nginx) tells DRF how many proxies append to `X-Forwarded-For`; the anonymous throttles and the anonymous AI limits key on the client IP derived from it. If the edge config changes (another proxy, or none), adjust it.
 
 - **Shared host — never run host-wide `docker image prune`.** It would drop dangling
   images the sibling stacks (`adminweb`, chatbot) depend on and restart them. `redeploy.sh`

@@ -5,7 +5,7 @@ from ..availability import AIServiceUnavailable
 from .base import ChatProvider, ChatResult, ProviderHealth
 
 # Providers the factory knows how to build. Keep in sync with get_provider().
-SUPPORTED_PROVIDERS = ("ollama", "gemini")
+SUPPORTED_PROVIDERS = ("ollama", "gemini", "openai_compatible")
 
 
 def is_supported_provider(name: str) -> bool:
@@ -26,6 +26,11 @@ def get_provider(config: AIConfig) -> ChatProvider:
         from .gemini import GeminiProvider
 
         return GeminiProvider(config)
+
+    if config.provider == "openai_compatible":
+        from .openai_compat import OpenAICompatibleProvider
+
+        return OpenAICompatibleProvider(config)
 
     raise AIServiceUnavailable(f"Unsupported AI provider: {config.provider}")
 

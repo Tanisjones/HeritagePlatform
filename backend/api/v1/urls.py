@@ -19,7 +19,7 @@ from apps.education.views import (
     SCORMPackageViewSet,
     RoutePackageViewSet,
     CollectionPackageViewSet,
-    LessonPlanViewSet,
+    LessonPlanViewSet, LessonActivityViewSet,
     CurriculumStandardViewSet,
     RubricViewSet,
 )
@@ -37,6 +37,11 @@ from apps.ai_services.assist_views import (
     LessonPlanDraftAssistView,
 )
 from apps.ai_services.status_views import AIStatusView
+from apps.ai_services.assistant_views import (
+    AIJobViewSet, AskHeritageChatView, ContributionFromPhotoView, CurriculumAlignView, InterpretVisualizationView, ItemSummaryViewSet,
+    QuizGenerateView, ResearchAssistView, UnitDesignerChatView,
+    UnitDesignerCreateView,
+)
 from apps.ai_services.usage_views import (
     AIUsageSummaryView,
     AIUsageTimeseriesView,
@@ -44,9 +49,48 @@ from apps.ai_services.usage_views import (
 )
 from apps.notifications.views import NotificationTemplateViewSet, UserNotificationViewSet
 from apps.contributions.views import MyContributionsViewSet
+from apps.learning.views import (
+    AssignmentViewSet, AttemptViewSet, GradeAnswerViewSet, LearningGroupViewSet, PlayViewSet,
+)
+from apps.users.legal import PrivacyNoticeView
+from apps.inquiry.views import (
+    CatalogueView as InquiryCatalogueView, DataStoryViewSet, PreviewView as InquiryPreviewView,
+    ResearchQuestionViewSet, VisualizationViewSet,
+)
+from apps.research.views import (
+    CampaignViewSet, ConsentFormViewSet, FieldEvidenceViewSet, InstrumentViewSet, LRSCredentialViewSet,
+    StudyConditionViewSet,
+    EvidenceFileView, OpenCampaignsView, ParticipationViewSet, StudyViewSet, XAPIAboutView, XAPIConsentView, XAPIStatementsView,
+)
 
 # Create router for automatic URL routing
 router = DefaultRouter()
+
+# Research & data collection (V3 Fase 1A)
+router.register(r'research/studies', StudyViewSet, basename='research-study')
+router.register(r'research/consent-forms', ConsentFormViewSet, basename='research-consent-form')
+router.register(r'research/instruments', InstrumentViewSet, basename='research-instrument')
+router.register(r'research/campaigns', CampaignViewSet, basename='research-campaign')
+router.register(r'research/conditions', StudyConditionViewSet, basename='research-condition')
+
+# Inquiry: questions, visualizations, data stories (V3 Fase 3)
+router.register(r'inquiry/questions', ResearchQuestionViewSet, basename='inquiry-question')
+router.register(r'inquiry/visualizations', VisualizationViewSet, basename='inquiry-visualization')
+router.register(r'inquiry/stories', DataStoryViewSet, basename='inquiry-story')
+router.register(r'research/evidence', FieldEvidenceViewSet, basename='research-evidence')
+router.register(r'research/lrs-credentials', LRSCredentialViewSet, basename='research-lrs-credential')
+router.register(r'research/participation', ParticipationViewSet, basename='research-participation')
+
+# AI assistants (V3 Fase 2)
+router.register(r'heritage-summaries', ItemSummaryViewSet, basename='heritage-summary')
+router.register(r'ai/jobs', AIJobViewSet, basename='ai-job')
+
+# Learners: groups, assignments, attempts (V3 Fase 1B)
+router.register(r'learning/groups', LearningGroupViewSet, basename='learning-group')
+router.register(r'learning/assignments', AssignmentViewSet, basename='learning-assignment')
+router.register(r'learning/play', PlayViewSet, basename='learning-play')
+router.register(r'learning/attempts', AttemptViewSet, basename='learning-attempt')
+router.register(r'learning/answers', GradeAnswerViewSet, basename='learning-answer')
 
 # User endpoints
 router.register(r'users', UserViewSet, basename='user')
@@ -75,6 +119,7 @@ router.register(r'lom-classifications', LOMClassificationViewSet, basename='lom-
 router.register(r'lom-relations', LOMRelationViewSet, basename='lom-relation')
 router.register(r'lom-questions', AssessmentQuestionViewSet, basename='lom-question')
 router.register(r'educational-resources', EducationalResourceViewSet, basename='educational-resource')
+router.register(r'lesson-activities', LessonActivityViewSet, basename='lesson-activity')
 router.register(r'lesson-plans', LessonPlanViewSet, basename='lesson-plan')
 router.register(r'curriculum-standards', CurriculumStandardViewSet, basename='curriculum-standard')
 router.register(r'rubrics', RubricViewSet, basename='rubric')
@@ -119,8 +164,27 @@ urlpatterns = [
     # Router URLs
     path('', include(router.urls)),
 
-    # AI assist endpoints (Ollama-backed)
+    # xAPI LRS (statements from the platform and from exported packages)
+    path('xapi/about', XAPIAboutView.as_view(), name='xapi-about'),
+    path('xapi/statements', XAPIStatementsView.as_view(), name='xapi-statements'),
+    path('xapi/consent', XAPIConsentView.as_view(), name='xapi-consent'),
+    path('research/open-campaigns/', OpenCampaignsView.as_view(), name='research-open-campaigns'),
+    path('research/evidence-files/<uuid:pk>/', EvidenceFileView.as_view(), name='research-evidence-file'),
+    path('inquiry/catalogue/', InquiryCatalogueView.as_view(), name='inquiry-catalogue'),
+    path('legal/privacy/', PrivacyNoticeView.as_view(), name='legal-privacy'),
+    path('inquiry/preview/', InquiryPreviewView.as_view(), name='inquiry-preview'),
+
+    # AI assist endpoints (provider configured in config/ai.yaml)
     path('ai/status/', AIStatusView.as_view(), name='ai-status'),
+    path('ai/chat/unit-designer/', UnitDesignerChatView.as_view(), name='ai-unit-designer-chat'),
+    path('ai/unit-designer/create/', UnitDesignerCreateView.as_view(), name='ai-unit-designer-create'),
+    path('ai/chat/ask-heritage/', AskHeritageChatView.as_view(), name='ai-ask-heritage-chat'),
+    path('ai/assist/research-visualization/', ResearchAssistView.as_view(), name='ai-research-visualization'),
+    path('ai/assist/curriculum-align/', CurriculumAlignView.as_view(), name='ai-curriculum-align'),
+    path('ai/assist/interpret-visualization/', InterpretVisualizationView.as_view(),
+         name='ai-interpret-visualization'),
+    path('ai/assist/quiz-generate/', QuizGenerateView.as_view(), name='ai-quiz-generate'),
+    path('ai/assist/contribution-from-photo/', ContributionFromPhotoView.as_view(), name='ai-contribution-from-photo'),
     path('ai/assist/contribution-draft/', ContributionDraftAssistView.as_view(), name='ai-contribution-draft'),
     path(
         'ai/assist/contribution-metadata/',

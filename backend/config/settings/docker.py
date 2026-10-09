@@ -35,3 +35,37 @@ DEFAULT_FROM_EMAIL = env(  # noqa: F405
     "DEFAULT_FROM_EMAIL", default="noreply@heritageplatform.ddns.net"
 )
 
+# Shared cache (Redis, inside this compose project): rate limits, DRF
+# throttles and AI stream slots must count across all gunicorn workers and the
+# ai-worker — a per-process LocMem cache let "6/min" become 6/min per worker.
+REDIS_URL = env('REDIS_URL', default='')
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'TIMEOUT': 300,
+        }
+    }
+
+# Error monitoring (optional, V3 Fase 4/G). Privacy first: no personal data
+# (IPs, cookies, user ids), no request bodies — they can carry research
+# answers or consent data — and no local variables (frames hold users,
+# e-mails and answers); `scrub_sentry_event` removes what remains.
+SENTRY_DSN = env('SENTRY_DSN', default='')
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+
+    from config.sentry import scrub_sentry_event
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        integrations=[DjangoIntegration()],
+        traces_sample_rate=env.float('SENTRY_TRACES_SAMPLE_RATE', default=0.0),
+        send_default_pii=False,
+        include_local_variables=False,
+        max_request_body_size='never',
+        before_send=scrub_sentry_event,
+        environment=env('SENTRY_ENVIRONMENT', default='production'),
+    )

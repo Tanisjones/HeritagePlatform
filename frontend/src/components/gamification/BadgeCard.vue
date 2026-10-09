@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '@/i18n/locale'
 import { useI18n } from 'vue-i18n';
 
 defineProps<{
@@ -13,7 +14,7 @@ defineProps<{
     earnedDate?: string;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 </script>
 
 <template>
@@ -38,9 +39,9 @@ const { t } = useI18n();
     <div class="mt-auto pt-2 border-t border-gray-100 w-full flex justify-between items-center text-xs">
          <span class="font-medium text-yellow-600">{{ badge.points_value }} pts</span>
          <span v-if="earned && earnedDate" class="text-green-600">
-             {{ new Date(earnedDate).toLocaleDateString() }}
+             {{ new Date(earnedDate).toLocaleDateString(intlLocale(locale)) }}
          </span>
-         <span v-else-if="!earned" class="text-gray-400">{{ t('gamification.locked') }}</span>
+         <span v-else-if="!earned" class="text-gray-500">{{ t('gamification.locked') }}</span>
     </div>
   </div>
 </template>

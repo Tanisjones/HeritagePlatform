@@ -11,7 +11,7 @@
  * `update:binding` events the parent applies), but to stay decoupled this
  * component only READS the current binding via props and EMITS the change.
  */
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { unwrapResults } from '@/utils/pagination'
@@ -152,6 +152,7 @@ function switchKind(kind: ContentKind) {
   results.value = []
   if (query.value.trim() || kind === 'lom_general') runSearch()
 }
+const panelId = `content-picker-${useId()}`
 </script>
 
 <template>
@@ -162,26 +163,27 @@ function switchKind(kind: ContentKind) {
         <span class="font-medium">{{ t(CHIP_LABEL_KEY[currentBinding.kind]) }}:</span>
         {{ currentBinding.title }}
       </span>
-      <button type="button" class="text-xs text-red-600 hover:underline" @click="clearBinding">
+      <button type="button" class="min-h-11 px-1 text-xs text-red-700 hover:underline" @click="clearBinding">
         {{ t('lessonPlans.content.unlink') }}
       </button>
-      <button type="button" class="text-xs text-primary-600 hover:underline" @click="open = !open">
+      <button type="button" class="min-h-11 px-1 text-xs text-primary-700 hover:underline" :aria-expanded="open" :aria-controls="panelId" @click="open = !open">
         {{ t('lessonPlans.content.change') }}
       </button>
     </div>
-    <button v-else type="button" class="text-primary-600 hover:underline" @click="open = !open">
+    <button v-else type="button" class="min-h-11 text-primary-700 hover:underline" :aria-expanded="open" :aria-controls="panelId" @click="open = !open">
       + {{ t('lessonPlans.content.link') }}
     </button>
 
     <!-- picker -->
-    <div v-if="open" class="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50">
-      <div class="inline-flex rounded-md border border-gray-300 overflow-hidden mb-2 text-xs">
+    <div v-if="open" :id="panelId" class="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50">
+      <div class="inline-flex rounded-md border border-gray-300 overflow-hidden mb-2 text-xs" role="group" :aria-label="t('a11y.contentKind')">
         <button
           v-for="k in KINDS"
           :key="k.key"
           type="button"
-          class="px-2.5 py-1"
+          class="min-h-11 md:min-h-0 px-2.5 py-1"
           :class="activeKind === k.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-700 hover:bg-primary-50'"
+          :aria-pressed="activeKind === k.key"
           @click="switchKind(k.key)"
         >
           {{ t(k.labelKey) }}
@@ -190,24 +192,25 @@ function switchKind(kind: ContentKind) {
       <input
         v-model="query"
         type="search"
-        class="w-full px-3 py-1.5 border border-gray-300 rounded-lg"
+        :aria-label="t('lessonPlans.content.searchPlaceholder')"
+        class="w-full min-h-11 px-3 py-1.5 border border-gray-300 rounded-lg"
         :placeholder="t('lessonPlans.content.searchPlaceholder')"
       />
       <div class="mt-2 max-h-48 overflow-y-auto">
-        <div v-if="searching" class="text-gray-400 py-2 text-center text-xs">{{ t('common.loading') }}</div>
+        <div v-if="searching" class="text-gray-500 py-2 text-center text-xs" role="status">{{ t('common.loading') }}</div>
         <ul v-else-if="results.length" class="divide-y divide-gray-100">
           <li v-for="row in results" :key="String(row.id)">
             <button
               type="button"
-              class="w-full text-left px-2 py-1.5 hover:bg-primary-50 rounded flex items-center justify-between gap-2"
+              class="min-h-11 md:min-h-0 w-full text-left px-2 py-1.5 hover:bg-primary-50 rounded flex items-center justify-between gap-2"
               @click="pick(row)"
             >
               <span class="truncate">{{ row.title }}</span>
-              <span v-if="row.meta" class="flex-shrink-0 text-xs text-gray-400">{{ row.meta }}</span>
+              <span v-if="row.meta" class="flex-shrink-0 text-xs text-gray-500">{{ row.meta }}</span>
             </button>
           </li>
         </ul>
-        <div v-else-if="query.trim() || activeKind === 'lom_general'" class="text-gray-400 py-2 text-center text-xs">
+        <div v-else-if="query.trim() || activeKind === 'lom_general'" class="text-gray-500 py-2 text-center text-xs">
           {{ activeKind === 'lom_general' ? t('lessonPlans.content.noQuizzes') : t('lessonPlans.content.noResults') }}
         </div>
       </div>

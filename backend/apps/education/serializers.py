@@ -5,11 +5,35 @@ from .models import (
     LOMClassification, LOMContributor,
     LOMRelation, AssessmentQuestion,
     EducationalResource, ResourceType, ResourceCategory,
-    LessonPlan, LessonActivity,
+    LessonPlan, LessonActivity, ActivityQuestion,
     CurriculumStandard, Rubric, RubricCriterion,
 )
 from .sanitize import sanitize_html
+from .exports.common import author_display_name, xml_safe, xml_safe_data
 from apps.cities.serializers import CityRefSerializer
+from apps.users.permissions import can_author_education, is_city_curator
+
+# Plan size caps (V3 Fase 4 review): every export renders the whole plan in
+# one request, so its size is bounded on write.
+MAX_ACTIVITIES_PER_PLAN = 60
+MAX_QUESTIONS_PER_ACTIVITY = 50
+
+
+class XMLSafeInputMixin:
+    """Strip characters XML 1.0 forbids (C0 controls, U+FFFE/FFFF, lone
+    surrogates) from every incoming string — nested JSON (objectives,
+    choices, levels) included — before validation. Plans, activities and
+    questions end up in XML packages; a stray vertical tab must not make
+    them ill-formed."""
+
+    def to_internal_value(self, data):
+        if hasattr(data, 'getlist') and hasattr(data, 'setlist'):  # QueryDict (form/multipart)
+            data = data.copy()
+            for key in list(data.keys()):
+                data.setlist(key, [xml_safe_data(v) for v in data.getlist(key)])
+        else:
+            data = xml_safe_data(data)
+        return super().to_internal_value(data)
 
 
 def _model_has_field(model, field_name):
@@ -142,7 +166,8 @@ class AssessmentQuestionSerializer(serializers.ModelSerializer):
 
 
 class AssessmentQuestionPublicSerializer(serializers.ModelSerializer):
-    """Answer-key-free view of a question for unauthenticated learners: choices
+    """Answer-key-free view of a question for learners (anyone who is not an
+    education author): choices
     keep only their id/text, and correct_response is dropped entirely."""
     choices = serializers.SerializerMethodField()
 
@@ -180,7 +205,9 @@ class LOMGeneralSerializer(serializers.ModelSerializer):
     # Answer-key protection lives HERE (not just on the /lom-questions/ endpoint)
     # because this serializer is the read shape for /lom/, /lom/by_heritage_item/,
     # /education/lom-packages/ AND the nested lom_metadata on /heritage-items/ —
-    # all anonymously readable. Anonymous callers get the answer-key-free shape.
+    # all publicly readable. Only education authors (teacher/curator/staff) get
+    # the answer key; everyone else — logged-in learners included — gets the
+    # answer-key-free shape.
     questions = serializers.SerializerMethodField()
 
     class Meta:
@@ -191,7 +218,7 @@ class LOMGeneralSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         question_qs = obj.questions.all()
-        if user and user.is_authenticated:
+        if can_author_education(user):
             return AssessmentQuestionSerializer(question_qs, many=True, context=self.context).data
         return AssessmentQuestionPublicSerializer(question_qs, many=True, context=self.context).data
 
@@ -293,7 +320,91 @@ class EducationalResourceSerializer(serializers.ModelSerializer):
 
 # --- Lesson plans (pedagogical authoring · Pilar P) ---
 
-class LessonActivitySerializer(serializers.ModelSerializer):
+def can_edit_plan(user, plan):
+    """The plan's author, a curator of its city, or staff — the people who may
+    see a plan's answer keys."""
+    return bool(
+        user and user.is_authenticated
+        and (user.is_staff or plan.author_id == user.id or is_city_curator(user, plan.city_id))
+    )
+
+
+class ActivityQuestionSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
+    """Editor shape, answer key included. Plan editors only."""
+
+    id = serializers.UUIDField(required=False)
+
+    class Meta:
+        model = ActivityQuestion
+        fields = ['id', 'order', 'question_type', 'prompt', 'choices', 'correct_response', 'feedback',
+                  'points', 'source_question', 'ai_generated']
+        read_only_fields = ['source_question', 'ai_generated']
+
+    MAX_CHOICES = 10
+    MAX_TEXT = 2000
+
+    def validate_points(self, value):
+        if value is not None and not 0 <= value <= 100:
+            raise serializers.ValidationError('Between 0 and 100.')
+        return value
+
+    def validate_prompt(self, value):
+        if len(value or '') > 4000:
+            raise serializers.ValidationError('Up to 4000 characters.')
+        return value
+
+    def validate_choices(self, value):
+        if value in (None, ''):
+            return []
+        if not isinstance(value, list) or len(value) > self.MAX_CHOICES:
+            raise serializers.ValidationError(f'A list of up to {self.MAX_CHOICES} choices.')
+        cleaned = []
+        for choice in value:
+            if not isinstance(choice, dict):
+                raise serializers.ValidationError('Each choice is an object.')
+            # Whitelist the stored keys: choices are copied verbatim into
+            # packages and learner views.
+            entry = {'id': str(choice.get('id') or '')[:40], 'text': str(choice.get('text') or '')[:self.MAX_TEXT]}
+            if choice.get('correct'):
+                entry['correct'] = True
+            cleaned.append(entry)
+        if len({c['id'] for c in cleaned}) != len(cleaned):
+            raise serializers.ValidationError('Choice ids must be unique.')
+        return cleaned
+
+    def validate(self, attrs):
+        qtype = attrs.get('question_type', 'single_choice')
+        choices = attrs.get('choices') or []
+        for key in ('feedback', 'correct_response'):
+            if len(attrs.get(key) or '') > self.MAX_TEXT:
+                raise serializers.ValidationError({key: f'Up to {self.MAX_TEXT} characters.'})
+        if qtype in ('single_choice', 'multiple_choice'):
+            if len(choices) < 2 or not all(isinstance(c, dict) and c.get('id') and c.get('text') for c in choices):
+                raise serializers.ValidationError({'choices': 'At least two choices with id and text.'})
+            correct = [c for c in choices if c.get('correct')]
+            if qtype == 'single_choice' and len(correct) != 1:
+                raise serializers.ValidationError({'choices': 'Exactly one correct choice.'})
+            if qtype == 'multiple_choice' and not correct:
+                raise serializers.ValidationError({'choices': 'Mark at least one correct choice.'})
+        if qtype == 'true_false' and attrs.get('correct_response', '').strip().lower() not in ('true', 'false'):
+            raise serializers.ValidationError({'correct_response': 'true or false.'})
+        return attrs
+
+
+class ActivityQuestionPublicSerializer(serializers.ModelSerializer):
+    """Learner shape: no answer key, no feedback until answered."""
+
+    choices = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ActivityQuestion
+        fields = ['id', 'order', 'question_type', 'prompt', 'choices', 'points']
+
+    def get_choices(self, obj):
+        return [{'id': c.get('id'), 'text': c.get('text')} for c in obj.choices or [] if isinstance(c, dict)]
+
+
+class LessonActivitySerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Nested read/write shape for a lesson activity. `id` is optional-writable
     so the parent can reconcile the list by identity (see _sync_ordered_children).
     Read-only labels for the bound content help the UI render without extra fetches.
@@ -306,29 +417,65 @@ class LessonActivitySerializer(serializers.ModelSerializer):
         source='educational_resource.title', read_only=True, default=None
     )
     lom_general_title = serializers.CharField(source='lom_general.title', read_only=True, default=None)
+    campaign_title = serializers.CharField(source='campaign.title', read_only=True, default=None)
+    visualization_title = serializers.CharField(source='visualization.title', read_only=True, default=None)
     quiz_question_count = serializers.SerializerMethodField()
+    questions = serializers.SerializerMethodField()
 
     class Meta:
         model = LessonActivity
         fields = [
-            'id', 'order', 'title', 'activity_type', 'instructions',
+            'id', 'order', 'title', 'activity_type', 'kind', 'instructions',
             'duration_minutes', 'materials',
-            'heritage_item', 'route', 'educational_resource', 'lom_general',
+            'heritage_item', 'route', 'educational_resource', 'lom_general', 'campaign', 'visualization',
             'heritage_item_title', 'route_title', 'educational_resource_title',
-            'lom_general_title', 'quiz_question_count',
+            'lom_general_title', 'campaign_title', 'visualization_title', 'quiz_question_count', 'questions',
         ]
 
+    def _can_edit(self, plan):
+        """can_edit_plan for the requesting user, memoised per plan in the
+        (shared, root) serializer context — it is asked twice per activity."""
+        cache = self.context.setdefault('_can_edit_plan', {}) if isinstance(self.context, dict) else {}
+        if plan.pk not in cache:
+            request = self.context.get('request')
+            cache[plan.pk] = can_edit_plan(getattr(request, 'user', None), plan)
+        return cache[plan.pk]
+
     def get_quiz_question_count(self, obj):
-        # Bound quiz size, for "Cuestionario: X (N preguntas)" labels. Cheap:
-        # the viewset prefetches activities' lom_general; questions only load
-        # for activities that actually bind a quiz (rare per plan).
+        # Own questions first; a bound bank quiz (legacy) otherwise.
+        own = obj.questions.count()
+        if own:
+            return own
         if obj.lom_general_id is None:
             return None
         return obj.lom_general.questions.count()
 
+    def get_questions(self, obj):
+        """The activity's own questions — with the answer key only for the
+        plan's editors. Written through /lesson-activities/{id}/questions/."""
+        questions = obj.questions.all()
+        if self._can_edit(obj.lesson):
+            return ActivityQuestionSerializer(questions, many=True).data
+        return ActivityQuestionPublicSerializer(questions, many=True).data
+
     def validate_instructions(self, value):
         # Rendered as HTML in the lesson view — sanitize on write. See sanitize.py.
         return sanitize_html(value)
+
+    # Bound content a non-editor may not see any more (it went back to draft,
+    # was withdrawn…): shown as unbound, title included.
+    _GATED_BINDINGS = (('heritage_item', 'heritage_item_title'), ('route', 'route_title'))
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if self._can_edit(instance.lesson):
+            return data
+        for field, title in self._GATED_BINDINGS:
+            bound = getattr(instance, field, None) if getattr(instance, f'{field}_id', None) else None
+            if bound is not None and bound.status != 'published':
+                data[field] = None
+                data[title] = None
+        return data
 
 
 class CurriculumStandardSerializer(serializers.ModelSerializer):
@@ -339,7 +486,7 @@ class CurriculumStandardSerializer(serializers.ModelSerializer):
         fields = ['id', 'code', 'country', 'framework', 'subject', 'grade_level', 'description']
 
 
-class RubricCriterionSerializer(serializers.ModelSerializer):
+class RubricCriterionSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Nested rubric criterion; `id` optional-writable for identity reconciliation."""
 
     id = serializers.UUIDField(required=False)
@@ -349,7 +496,7 @@ class RubricCriterionSerializer(serializers.ModelSerializer):
         fields = ['id', 'order', 'label', 'max_points', 'levels']
 
 
-class RubricSerializer(serializers.ModelSerializer):
+class RubricSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """A rubric with its ordered criteria, scoped to a lesson plan (P.6)."""
 
     criteria = RubricCriterionSerializer(many=True, required=False)
@@ -402,21 +549,23 @@ class LessonPlanSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'summary', 'objectives', 'subject', 'grade_level',
             'audience', 'curriculum_alignment', 'pedagogical_approach',
-            'estimated_total_minutes', 'status', 'visibility', 'related_route',
+            'estimated_total_minutes', 'license', 'ai_assisted', 'status', 'visibility', 'related_route',
             'standards', 'standards_detail', 'rubrics',
             'author', 'author_name', 'city', 'activities', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['author', 'created_at', 'updated_at']
+        read_only_fields = ['author', 'ai_assisted', 'created_at', 'updated_at']
 
     def get_author_name(self, obj):
+        """Public name only — full name, else profile display name, else a
+        generic label. NEVER the e-mail (plans are public)."""
         author = obj.author
         if not author:
             return None
-        full = (author.get_full_name() or "").strip()
-        return full or getattr(author, 'email', None)
+        return author_display_name(author) or 'Docente'
 
 
-class LessonPlanWriteSerializer(serializers.ModelSerializer):
+
+class LessonPlanWriteSerializer(XMLSafeInputMixin, serializers.ModelSerializer):
     """Write shape: create/update the plan AND reconcile its `activities` in a
     single PATCH, matching activities by id (preserving UUIDs on reorder)."""
 
@@ -429,7 +578,7 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'summary', 'objectives', 'subject', 'grade_level',
             'audience', 'curriculum_alignment', 'pedagogical_approach',
-            'estimated_total_minutes', 'status', 'visibility', 'related_route',
+            'estimated_total_minutes', 'license', 'status', 'visibility', 'related_route',
             'standards', 'activities', 'city',
         ]
         # `status` is a state machine — it must ONLY change via the submit/publish/
@@ -461,6 +610,80 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
         if activities is not None:
             _sync_ordered_children(instance.activities, activities)
         return instance
+
+    def _plan_city(self):
+        from apps.cities.request import get_request_city_or_default
+
+        if self.instance is not None:
+            return self.instance.city
+        return get_request_city_or_default(self.context.get('request'))
+
+    @staticmethod
+    def _check_bindable(bound, city, label):
+        """A unit may only bind PUBLISHED content of its own city: packages and
+        PDFs carry the bound text out of the platform, and the plan's readers
+        must be able to open it."""
+        if bound.status != 'published':
+            raise serializers.ValidationError(f'Only a published {label} can be used in a unit.')
+        if city is not None and bound.city_id != city.pk:
+            raise serializers.ValidationError(f"The {label} must belong to the plan's city.")
+
+    def validate_related_route(self, route):
+        if route is None:
+            return route
+        if self.instance is not None and self.instance.related_route_id == route.pk:
+            return route  # unchanged
+        self._check_bindable(route, self._plan_city(), 'route')
+        return route
+
+    def validate_standards(self, standards):
+        """A plan aligns to its own country's curricula (a Riobamba unit can't
+        cite Spain's LOMLOE, nor the other way round)."""
+        from apps.cities.request import get_request_city_or_default
+
+        request = self.context.get('request')
+        city = self.instance.city if self.instance is not None else get_request_city_or_default(request)
+        country = getattr(city, 'country', None)
+        if country and any(s.country != country for s in standards):
+            raise serializers.ValidationError(f"Use curriculum standards of the plan's country ({country}).")
+        return standards
+
+    def validate_activities(self, activities):
+        """A field task may only feed an observation campaign of the plan's
+        city that the author can see (open, or a study they belong to)."""
+        from apps.cities.request import get_request_city_or_default
+        from apps.research.permissions import has_study_role
+
+        request = self.context.get('request')
+        city = self._plan_city()
+        if len(activities) > MAX_ACTIVITIES_PER_PLAN:
+            raise serializers.ValidationError(f'A unit holds up to {MAX_ACTIVITIES_PER_PLAN} activities.')
+        # Bindings already on this plan's activities (id → {field: pk}): an
+        # unchanged binding is kept even if that content has since been
+        # unpublished (exports skip it), so editing an old unit still works.
+        current = {}
+        if self.instance is not None:
+            for row in self.instance.activities.values('id', 'heritage_item_id', 'route_id'):
+                current[row['id']] = row
+        for activity in activities:
+            existing = current.get(activity.get('id'), {})
+            for field, label in (('heritage_item', 'heritage item'), ('route', 'route')):
+                bound = activity.get(field)
+                if bound is None or existing.get(f'{field}_id') == bound.pk:
+                    continue
+                self._check_bindable(bound, city, label)
+            visualization = activity.get('visualization')
+            if visualization is not None and visualization.visibility != 'public':
+                # Learners must be able to load it (and packages embed it).
+                raise serializers.ValidationError('Only public visualizations can be used in a unit.')
+            campaign = activity.get('campaign')
+            if campaign is None:
+                continue
+            if campaign.city_id != getattr(city, 'pk', None):
+                raise serializers.ValidationError("A campaign must belong to the plan's city.")
+            if campaign.status != 'open' and not has_study_role(getattr(request, 'user', None), campaign.study):
+                raise serializers.ValidationError('That campaign is not available.')
+        return activities
 
     def to_representation(self, instance):
         # Return the read shape (with nested activities + author) after a write.

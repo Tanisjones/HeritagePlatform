@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { routeService } from '@/services/api'
 import { withLoading } from '@/composables/useAsyncAction'
 import { unwrapResults } from '@/utils/pagination'
+import { trackRouteCompleted, trackRouteStopArrived } from '@/composables/useLearningTracker'
 import type { HeritageRoute, RouteAwards, RouteCreateData, RouteRating, UserRouteProgress } from '@/types/heritage'
 
 export const useRoutesStore = defineStore('routes', () => {
@@ -110,6 +111,8 @@ export const useRoutesStore = defineStore('routes', () => {
     return run(async () => {
       const res = await routeService.checkIn(routeId, { stop_id: stopId, ...(coords || {}) })
       const progress = res.data as UserRouteProgress
+      // Research: only recorded for consenting study participants (no-op otherwise).
+      trackRouteStopArrived(routeId, stopId, { city: currentRoute.value?.id === routeId ? currentRoute.value.city?.slug : null })
       if (currentRoute.value?.id === routeId) currentRoute.value.user_progress = progress
       return progress
     })
@@ -156,6 +159,10 @@ export const useRoutesStore = defineStore('routes', () => {
   async function completeRoute(routeId: string) {
     return run(async () => {
       const res = await routeService.complete(routeId)
+      trackRouteCompleted(routeId, {
+        name: currentRoute.value?.id === routeId ? currentRoute.value.title : undefined,
+        city: currentRoute.value?.id === routeId ? currentRoute.value.city?.slug : null,
+      })
       // The response is the progress object plus an `awards` block the backend
       // computed from the points/badges it just granted (exact, not a heuristic).
       const { awards, ...progress } = (res.data || {}) as UserRouteProgress & {

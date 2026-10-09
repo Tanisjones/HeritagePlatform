@@ -38,6 +38,9 @@ async function sync(segment: string, force = false) {
   status.value = 'loading'
 
   await cityStore.load(force)
+  // A newer catalog request may have started meanwhile (e.g. the locale
+  // changed during the first load): wait for it before judging "no catalog".
+  if (!cityStore.loaded) await cityStore.settled()
   if (run !== runId) return
 
   if (!cityStore.loaded || cityStore.cities.length === 0) {

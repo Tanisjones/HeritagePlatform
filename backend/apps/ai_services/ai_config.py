@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -63,6 +63,20 @@ class AIConfig:
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
     # Optional monthly spend/usage caps (G.6). Inert unless a field is set.
     budget: BudgetConfig = field(default_factory=BudgetConfig)
+    # openai_compatible only: request the provider's JSON mode
+    # (response_format=json_object), and the reasoning effort for reasoning
+    # models (GLM-5.3 always reasons; "low" keeps quick tasks quick).
+    json_mode: bool = True
+    reasoning_effort: str | None = None
+    # Per-operation overrides of model / temperature / max_output_tokens /
+    # request_timeout_seconds / reasoning_effort: {operation: {key: value}}.
+    operations: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def for_operation(self, operation: str) -> "AIConfig":
+        """This config with `operation`'s overrides applied (a creative lesson
+        plan needs far more output tokens and reasoning than a keyword list)."""
+        overrides = self.operations.get(operation)
+        return replace(self, **overrides) if overrides else self
 
     def estimate_cost(
         self, model: str, input_tokens: int | None, output_tokens: int | None
@@ -126,11 +140,15 @@ def _load_ai_config_cached(path_str: str) -> AIConfig:
     if not isinstance(ai, dict):
         raise AIConfigError(f"AI config must include an 'ai:' mapping: {path}")
 
+    # Deployment-level overrides: one committed ai.yaml serves dev (local Ollama)
+    # and prod (hosted provider) without editing the file per environment.
+    ai = _apply_env_overrides(ai)
+
     enabled = _require_bool(ai, "enabled")
     provider = _require_str(ai, "provider")
-    # base_url is only meaningful for the Ollama provider; hosted providers
-    # (e.g. Gemini) ignore it, so it is optional unless provider == "ollama".
-    if provider == "ollama":
+    # base_url is required by self-hosted/compatible endpoints; Gemini has a
+    # fixed URL and ignores it.
+    if provider in ("ollama", "openai_compatible"):
         base_url = _require_str(ai, "base_url")
     else:
         base_url = ai.get("base_url") or ""
@@ -164,6 +182,12 @@ def _load_ai_config_cached(path_str: str) -> AIConfig:
     pricing = _parse_pricing(ai.get("pricing"))
     budget = _parse_budget(ai.get("budget"))
 
+    json_mode = ai.get("json_mode", True)
+    if not isinstance(json_mode, bool):
+        raise AIConfigError("AI config 'json_mode' must be a boolean")
+    reasoning_effort = _optional_reasoning_effort(ai.get("reasoning_effort"), "reasoning_effort")
+    operations = _parse_operations(ai.get("operations"), allowed_operations)
+
     return AIConfig(
         enabled=enabled,
         provider=provider,
@@ -179,7 +203,109 @@ def _load_ai_config_cached(path_str: str) -> AIConfig:
         auto_suggest_on_create=auto_suggest,
         pricing=pricing,
         budget=budget,
+        json_mode=json_mode,
+        reasoning_effort=reasoning_effort,
+        operations=operations,
     )
+
+
+# Env var -> ai.yaml key. Only the "where does AI run" knobs are overridable.
+_ENV_OVERRIDES = {
+    "AI_PROVIDER": "provider",
+    "AI_MODEL": "model",
+    "AI_BASE_URL": "base_url",
+    "AI_API_KEY_ENV": "api_key_env",
+}
+
+
+# Where a provider runs when AI_PROVIDER switches to it: ai.yaml's base_url /
+# model / api_key_env describe ITS provider and must not leak into another
+# (e.g. Ollama posting to Z.ai's URL, Gemini looking for ZAI_API_KEY).
+def _provider_defaults(provider: str) -> dict[str, Any]:
+    if provider == "ollama":
+        return {
+            "base_url": "http://ollama:11434",
+            "model": os.getenv("OLLAMA_MODEL") or "llama3.2:1b",
+            "api_key_env": None,
+        }
+    if provider == "gemini":
+        return {"base_url": "", "model": "gemini-2.0-flash", "api_key_env": "GEMINI_API_KEY"}
+    if provider == "openai_compatible":
+        return {
+            "base_url": "https://api.z.ai/api/paas/v4",
+            "model": "glm-5.3-flash",
+            "api_key_env": "ZAI_API_KEY",
+        }
+    return {}
+
+
+def _apply_env_overrides(ai: dict[str, Any]) -> dict[str, Any]:
+    env = {
+        key: value.strip()
+        for env_name, key in _ENV_OVERRIDES.items()
+        if (value := os.getenv(env_name)) and value.strip()
+    }
+    merged = dict(ai)
+    provider = env.get("provider")
+    if provider and provider != ai.get("provider"):
+        merged.update(_provider_defaults(provider))
+    merged.update(env)
+    return merged
+
+
+_REASONING_EFFORTS = ("low", "medium", "high", "max")
+
+
+def _optional_reasoning_effort(value: Any, where: str) -> str | None:
+    if value is None:
+        return None
+    if value not in _REASONING_EFFORTS:
+        raise AIConfigError(
+            f"AI config '{where}' must be one of: {', '.join(_REASONING_EFFORTS)} (or null)"
+        )
+    return value
+
+
+# Per-operation override keys and their validators.
+_OPERATION_OVERRIDE_TYPES = {
+    "model": str,
+    "temperature": (int, float),
+    "max_output_tokens": int,
+    "request_timeout_seconds": int,
+    "reasoning_effort": str,
+}
+
+
+def _parse_operations(value: Any, allowed_operations: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    """Optional {operation: {model?, temperature?, max_output_tokens?,
+    request_timeout_seconds?, reasoning_effort?}}."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise AIConfigError("AI config 'operations' must be a mapping of operation -> overrides")
+    table: dict[str, dict[str, Any]] = {}
+    for operation, overrides in value.items():
+        if operation not in allowed_operations:
+            raise AIConfigError(f"AI config 'operations.{operation}' is not an allowed operation")
+        if not isinstance(overrides, dict):
+            raise AIConfigError(f"AI config 'operations.{operation}' must be a mapping")
+        parsed: dict[str, Any] = {}
+        for key, raw in overrides.items():
+            expected = _OPERATION_OVERRIDE_TYPES.get(key)
+            if expected is None:
+                raise AIConfigError(
+                    f"AI config 'operations.{operation}.{key}' is not overridable "
+                    f"(allowed: {', '.join(_OPERATION_OVERRIDE_TYPES)})"
+                )
+            if isinstance(raw, bool) or not isinstance(raw, expected):
+                raise AIConfigError(f"AI config 'operations.{operation}.{key}' has the wrong type")
+            if key == "reasoning_effort":
+                raw = _optional_reasoning_effort(raw, f"operations.{operation}.{key}")
+            elif key == "temperature":
+                raw = float(raw)
+            parsed[key] = raw
+        table[operation] = parsed
+    return table
 
 
 def _parse_pricing(value: Any) -> dict[str, dict[str, float]]:

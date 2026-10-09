@@ -1,8 +1,9 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { START_LOCATION, createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import GatewayView from '../views/GatewayView.vue'
 import CityShellView from '../views/CityShellView.vue'
 import { pinia } from '@/pinia'
 import { useAuthStore } from '@/stores/auth'
+import { useCityStore } from '@/stores/city'
 import {
   ALL_SEGMENT,
   legacyPathsFrom,
@@ -11,6 +12,17 @@ import {
   swapCitySegment,
 } from './cityContext'
 import { scrollBehavior } from './scroll'
+import { EMBED_ROUTE_NAME, isFramed } from '@/utils/framing'
+import { accountRoutes } from './accountRoutes'
+import {
+  catalogSlugsWithin,
+  isStandaloneDisplay,
+  pwaLaunchRedirect,
+  readChosenCity,
+  wantsPwaLaunchRedirect,
+} from './pwaLaunch'
+// V3 Fase 1B learning routes (player, groups, assignments) — see learningRoutes.ts.
+import { learningCityChildren, learningRoutes } from './learningRoutes'
 
 /**
  * Public city content: everything here is scoped to the `/:citySlug` shell
@@ -92,11 +104,29 @@ const cityChildren: RouteRecordRaw[] = [
     component: () => import('../views/heritage/HeritageDetailView.vue'),
     meta: { cityScope: 'entity' },
   },
+  // ── V3 Fase 3: "Pregúntale al patrimonio" + walk mode (city-scoped) ──
   {
+    // The guide grounds on ONE city's published items: no /all mode.
+    path: 'preguntale',
+    name: 'ask-heritage',
+    component: () => import('../views/ask/AskHeritageView.vue'),
+    meta: { cityScope: 'generic', requiresConcreteCity: true },
+  },
+  {
+    // Full-screen "Modo paseo" for walking a route on a phone.
+    path: 'routes/:id/paseo',
+    name: 'route-walk',
+    component: () => import('../views/routes/RouteWalkView.vue'),
+    meta: { cityScope: 'entity', hideTabBar: true },
+  },
+  // ── /V3 Fase 3 ──
+  {
+    // The old standalone resource list was an orphan; Aprender is the
+    // catalog now. Kept as a redirect (old links, and the legacy unprefixed
+    // /education derived from this list) — the :id detail below stays live.
     path: 'education',
     name: 'education',
-    component: () => import('../views/education/EducationalResourcesView.vue'),
-    meta: { cityScope: 'generic' },
+    redirect: (to) => ({ name: 'learn', params: to.params, query: to.query, hash: to.hash }),
   },
   {
     path: 'education/:id',
@@ -122,8 +152,53 @@ const cityChildren: RouteRecordRaw[] = [
     path: 'learn/plans/:id/class',
     name: 'lesson-plan-class',
     component: () => import('../views/education/LessonPlanClassView.vue'),
+    // Projector mode: no bottom tab bar over the sheet.
+    meta: { cityScope: 'entity', hideTabBar: true },
+  },
+  // ── Research (V3 Fase 1A) — city-scoped ────────────────────────────────
+  {
+    // Field capture for an observation campaign. Not requiresConcreteCity:
+    // the evidence is filed under the campaign's own city server-side.
+    path: 'campaigns/:id',
+    name: 'research-campaign-capture',
+    component: () => import('../views/research/CampaignCaptureView.vue'),
+    meta: { requiresAuth: true, cityScope: 'entity' },
+  },
+  // ── /Research ──────────────────────────────────────────────────────────
+  // ── V3 Fase 1B learning (city-scoped) ──
+  ...learningCityChildren,
+  // ── V3 Fase 3 inquiry ("Investigar": questions, data stories) — city-scoped ──
+  {
+    path: 'preguntas',
+    name: 'inquiry-questions',
+    component: () => import('../views/inquiry/QuestionListView.vue'),
+    meta: { cityScope: 'generic' },
+  },
+  {
+    path: 'preguntas/:id',
+    name: 'inquiry-question',
+    component: () => import('../views/inquiry/QuestionDetailView.vue'),
     meta: { cityScope: 'entity' },
   },
+  {
+    path: 'historias/nueva',
+    name: 'inquiry-story-new',
+    component: () => import('../views/inquiry/StoryEditView.vue'),
+    meta: { requiresAuth: true, cityScope: 'generic', requiresConcreteCity: true },
+  },
+  {
+    path: 'historias/:id/editar',
+    name: 'inquiry-story-edit',
+    component: () => import('../views/inquiry/StoryEditView.vue'),
+    meta: { requiresAuth: true, cityScope: 'entity', requiresConcreteCity: true },
+  },
+  {
+    path: 'historias/:id',
+    name: 'inquiry-story',
+    component: () => import('../views/inquiry/StoryReaderView.vue'),
+    meta: { cityScope: 'entity' },
+  },
+  // ── /V3 Fase 3 inquiry ──
 ]
 
 const router = createRouter({
@@ -134,7 +209,35 @@ const router = createRouter({
       path: '/',
       name: 'gateway',
       component: GatewayView,
+      // Installed PWA: open in the last chosen city instead of the gateway.
+      // Only into a city the loaded catalogue knows (a stale hp_city would
+      // 404); a slow catalogue falls back to the gateway after a short wait.
+      beforeEnter: async (to, from) => {
+        const launch = {
+          isFirstNavigation: from === START_LOCATION,
+          standalone: isStandaloneDisplay(),
+          chosenSlug: readChosenCity(),
+        }
+        if (!wantsPwaLaunchRedirect(launch)) return true
+        const cityStore = useCityStore(pinia)
+        const knownSlugs = await catalogSlugsWithin(
+          () => cityStore.load(),
+          () => cityStore.cities.map((c) => c.slug),
+        )
+        const target = pwaLaunchRedirect({ ...launch, knownSlugs })
+        return target ? { path: target, query: to.query, replace: true } : true
+      },
     },
+    // ── V3 Fase 3 inquiry: embeddable visualization (iframe) — outside the
+    // city shell and without the app chrome (meta.bare, see App.vue). ──
+    {
+      // A visualization UUID only (same pattern nginx lets other sites frame).
+      path: '/embed/viz/:id([0-9a-fA-F-]{36})',
+      name: EMBED_ROUTE_NAME,
+      component: () => import('../views/inquiry/VizEmbedView.vue'),
+      meta: { bare: true, hideTabBar: true },
+    },
+    // ── /V3 Fase 3 inquiry ──
     {
       // The city shell: validates the slug and syncs it into the store before
       // children render. Its children (and the legacy redirects derived from
@@ -146,6 +249,23 @@ const router = createRouter({
     // Legacy unprefixed content URLs → the persisted city context (old
     // bookmarks and any stray hardcoded pushes keep working).
     ...makeLegacyRedirects(legacyPathsFrom(cityChildren)),
+    // ── V3 Fase 4: legal pages (top-level; the backend reserves these slugs) ──
+    {
+      path: '/privacidad',
+      name: 'privacy',
+      component: () => import('../views/legal/PrivacyPolicyView.vue'),
+    },
+    {
+      path: '/accesibilidad',
+      name: 'accessibility',
+      component: () => import('../views/legal/AccessibilityView.vue'),
+    },
+    {
+      path: '/licencias',
+      name: 'licenses',
+      component: () => import('../views/legal/LicensesView.vue'),
+    },
+    // ── /V3 Fase 4 legal ──
     {
       path: '/login',
       name: 'login',
@@ -158,24 +278,8 @@ const router = createRouter({
       component: () => import('../views/RegisterView.vue'),
       meta: { guestOnly: true },
     },
-    {
-      path: '/dashboard',
-      name: 'dashboard',
-      component: () => import('../views/DashboardView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/profile',
-      name: 'profile',
-      component: () => import('../views/user/UserProfileView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/progress',
-      name: 'my-progress',
-      component: () => import('../views/user/MyProgressView.vue'),
-      meta: { requiresAuth: true },
-    },
+    // "Yo" account hub (/dashboard + tabs) and the /progress, /profile redirects.
+    ...accountRoutes,
     {
       path: '/my-contributions',
       name: 'my-contributions',
@@ -249,6 +353,13 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresTeacher: true },
     },
     {
+      // V3 Fase 2: AI unit designer (streaming chat → draft plan).
+      path: '/teach/disenar',
+      name: 'unit-designer',
+      component: () => import('../views/education/UnitDesignerView.vue'),
+      meta: { requiresAuth: true, requiresTeacher: true },
+    },
+    {
       path: '/teach/plans',
       name: 'lesson-plans',
       component: () => import('../views/education/LessonPlanListView.vue'),
@@ -266,6 +377,42 @@ const router = createRouter({
       component: () => import('../views/education/LessonPlanEditView.vue'),
       meta: { requiresAuth: true, requiresTeacher: true },
     },
+    // ── Research (V3 Fase 1A) — unprefixed participant + team pages ──────
+    {
+      path: '/estudios',
+      name: 'my-studies',
+      component: () => import('../views/research/MyStudiesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/estudios/cuestionarios/:id',
+      name: 'research-questionnaire',
+      component: () => import('../views/research/QuestionnaireView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      // Study landing + consent. Not requiresAuth: the page itself invites a
+      // signed-out visitor to log in and come back here.
+      path: '/estudios/:code',
+      alias: '/join/:code',
+      name: 'study-join',
+      component: () => import('../views/research/StudyJoinView.vue'),
+    },
+    {
+      path: '/investigar',
+      name: 'research-home',
+      component: () => import('../views/research/ResearchHomeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/investigar/estudios/:id',
+      name: 'research-study',
+      component: () => import('../views/research/StudyManageView.vue'),
+      meta: { requiresAuth: true },
+    },
+    // ── /Research ──────────────────────────────────────────────────────────
+    // ── V3 Fase 1B learning (unprefixed: /grupos/unirse, /mis-tareas, /teach/grupos, /teach/tareas/:id/resultados) ──
+    ...learningRoutes,
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
@@ -274,7 +421,14 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // Inside a frame only the viz embed is a page (utils/framing.ts). The first
+  // navigation still resolves — App.vue renders just an "open the platform"
+  // link for it — but nothing may navigate elsewhere while framed.
+  if (isFramed() && to.name !== EMBED_ROUTE_NAME) return from === START_LOCATION
+  // Embeds (meta.bare) make no app-level calls: no /users/me, no redirects.
+  if (to.matched.some((record) => record.meta.bare)) return true
+
   const authStore = useAuthStore(pinia)
 
   // ?city=<slug> deep-link: re-target the URL under that city and strip the
@@ -321,7 +475,10 @@ router.beforeEach(async (to) => {
   }
 
   if (requiresTeacher) {
-    const isAllowed = authStore.isTeacher || !!authStore.user?.is_staff
+    // Same population the server calls an education author: teachers, curators
+    // of any city, staff.
+    // (CityRole grants — never the legacy profile role slug 'curator').
+    const isAllowed = authStore.isEducationAuthor
     if (!isAllowed) return { path: '/dashboard' }
   }
 

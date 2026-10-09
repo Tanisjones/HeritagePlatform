@@ -2,9 +2,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import { parseLineString } from '@/utils/geo'
 import { useCityStore } from '@/stores/city'
+import { useMapChrome } from '@/composables/useMapChrome'
 import type { HeritageRoute, RouteStop } from '@/types/heritage'
 
 const cityStore = useCityStore()
@@ -17,6 +19,8 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const mapEl = ref<HTMLElement | null>(null)
+// The live position already has its own follow-me control on the page.
+const chrome = useMapChrome({ locate: false })
 let map: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 let lineLayer: L.Polyline | null = null
@@ -65,6 +69,7 @@ function init() {
   }).addTo(map)
 
   markersLayer = L.layerGroup().addTo(map)
+  chrome.attach(map)
   render()
 }
 
@@ -93,7 +98,7 @@ function render() {
         ${stop.arrival_instructions ? `<div style="color:#4b5563; font-size: 13px;">${escapeHtml(stop.arrival_instructions)}</div>` : ''}
       </div>
     `
-    L.marker(latlng, { icon }).bindPopup(popupHtml).addTo(markersLayer)
+    L.marker(latlng, { icon, title: `${stop.order}. ${stop.heritage_item.title}` }).bindPopup(popupHtml).addTo(markersLayer)
   }
 
   const line = routeLineCoords()
@@ -152,6 +157,7 @@ onMounted(init)
 
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     markersLayer = null

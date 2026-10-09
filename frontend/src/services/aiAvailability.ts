@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { aiService } from '@/services/api'
 
 const available = ref<boolean | null>(null)
+const askAnonymous = ref(false)
 const loading = ref(false)
 
 export function useAIAvailability() {
@@ -14,6 +15,7 @@ export function useAIAvailability() {
     try {
       const res = await aiService.status()
       available.value = Boolean(res.available)
+      askAnonymous.value = Boolean(res.ask_heritage_anonymous)
     } catch {
       available.value = false
     } finally {
@@ -25,6 +27,9 @@ export function useAIAvailability() {
     available.value = false
   }
 
-  return { isAvailable, isKnown, loading, refresh, markUnavailable }
+  /** "Pregúntale al patrimonio" is open to signed-out visitors. */
+  const askOpenToVisitors = computed(() => askAnonymous.value)
+
+  return { isAvailable, isKnown, loading, refresh, markUnavailable, askOpenToVisitors }
 }
 

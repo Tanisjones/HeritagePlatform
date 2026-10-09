@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { intlLocale } from '@/i18n/locale'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
@@ -18,7 +19,7 @@ interface Notification {
 
 const authStore = useAuthStore();
 const router = useRouter();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const unreadCount = ref(0);
 const notifications = ref<Notification[]>([]);
 const showDropdown = ref(false);
@@ -97,11 +98,28 @@ const getNotificationIcon = (type: string) => {
   }
 };
 
-onMounted(() => {
-  fetchUnreadCount();
-  // Poll for new notifications every 60 seconds
-  setInterval(fetchUnreadCount, 60000);
-});
+// Poll the unread count every 60 s while signed in. The timer follows the
+// auth state (stops on logout, restarts on login) and dies with the component.
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+const stopPolling = () => {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
+};
+watch(
+  () => authStore.isAuthenticated,
+  (authed) => {
+    stopPolling();
+    if (authed) {
+      fetchUnreadCount();
+      pollTimer = setInterval(fetchUnreadCount, 60000);
+    } else {
+      unreadCount.value = 0;
+      notifications.value = [];
+      showDropdown.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 // Close dropdown when clicking outside
 const handleClickOutside = (event: MouseEvent) => {
@@ -114,19 +132,29 @@ const handleClickOutside = (event: MouseEvent) => {
 onMounted(() => {
   document.addEventListener('click', handleClickOutside);
 });
+
+onBeforeUnmount(() => {
+  stopPolling();
+  document.removeEventListener('click', handleClickOutside);
+});
 </script>
 
 <template>
   <div v-if="authStore.isAuthenticated" class="relative notification-bell">
     <button
+      type="button"
+      :aria-label="hasUnread ? t('a11y.notificationsUnread', { n: unreadCount }) : t('nav.notifications')"
+      :aria-expanded="showDropdown ? 'true' : 'false'"
+      aria-controls="notification-dropdown"
       @click="toggleDropdown"
-      class="relative p-2 text-gray-600 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded-lg"
+      class="relative h-11 w-11 flex items-center justify-center text-gray-600 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded-lg"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
       </svg>
       <span
         v-if="hasUnread"
+        aria-hidden="true"
         class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full"
       >
         {{ unreadCount > 99 ? '99+' : unreadCount }}
@@ -136,7 +164,8 @@ onMounted(() => {
     <!-- Dropdown -->
     <div
       v-if="showDropdown"
-      class="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50"
+      id="notification-dropdown"
+      class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-xl border border-gray-200 z-50"
     >
       <div class="p-4 border-b border-gray-200">
         <div class="flex justify-between items-center">
@@ -150,7 +179,7 @@ onMounted(() => {
       </div>
 
       <div v-else-if="notifications.length === 0" class="p-8 text-center text-gray-500">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
         </svg>
         <p>{{ t('notifications.emptyAll') }}</p>
@@ -170,7 +199,7 @@ onMounted(() => {
               <p class="font-medium text-gray-900 text-sm">{{ notification.title }}</p>
               <p class="text-gray-600 text-xs mt-1 line-clamp-2">{{ notification.message }}</p>
               <p class="text-gray-500 text-xs mt-1">
-                {{ new Date(notification.created_at).toLocaleDateString('es-ES', {
+                {{ new Date(notification.created_at).toLocaleDateString(intlLocale(locale), {
                   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                 }) }}
               </p>

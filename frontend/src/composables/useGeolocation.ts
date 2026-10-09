@@ -59,5 +59,24 @@ export function useGeolocation() {
     })
   }
 
-  return { enabled, lngLat, accuracy, locatedAt, error, isSupported, start, stop, getCurrent }
+  /** Like getCurrent, but also resolves the fix's accuracy radius in metres. */
+  function getCurrentFix(timeoutMs = 10000): Promise<{ lngLat: LngLat; accuracy: number | null }> {
+    return new Promise((resolve, reject) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        reject(new Error('geolocation-unsupported'))
+        return
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            lngLat: [pos.coords.longitude, pos.coords.latitude],
+            accuracy: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null,
+          }),
+        (err) => reject(err),
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 30000 },
+      )
+    })
+  }
+
+  return { enabled, lngLat, accuracy, locatedAt, error, isSupported, start, stop, getCurrent, getCurrentFix }
 }

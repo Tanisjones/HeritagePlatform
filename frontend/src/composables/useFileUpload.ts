@@ -10,7 +10,7 @@ import api from '@/services/api'
  *   const { uploading, progress, uploadFile, abort } = useFileUpload()
  *   const mediaId = await uploadFile(file, 'image')
  *
- * POSTs `multipart/form-data` { file, file_type } to `/media/` and resolves the
+ * POSTs `multipart/form-data` { file, file_type[, alt_text] } to `/media/` and resolves the
  * created media id. Rejects with an axios-shaped `{ response: { status, data } }`
  * (so extractApiError/useAiError still work) or `{ code: 'ERR_CANCELED' }` on abort.
  */
@@ -19,7 +19,7 @@ export function useFileUpload() {
   const progress = ref(0)
   const xhrRef = ref<XMLHttpRequest | null>(null)
 
-  function uploadFile(file: File, fileType: string): Promise<string> {
+  function uploadFile(file: File, fileType: string, meta?: { altText?: string; provisional?: boolean }): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       const token = localStorage.getItem('token')
       const url = `${api.defaults.baseURL}/media/`
@@ -93,6 +93,12 @@ export function useFileUpload() {
       const formData = new FormData()
       formData.append('file', file)
       formData.append('file_type', fileType)
+      // Images carry their alternative text (WCAG 1.1.1; MediaFile.alt_text).
+      if (meta?.altText) formData.append('alt_text', meta.altText)
+      // The API refuses image uploads without alt_text unless the upload is
+      // flagged provisional (only the early photo AI assist; see
+      // contributionSender.uploadDraftImages) — the alt is PATCHed later.
+      else if (meta?.provisional) formData.append('provisional', 'true')
       xhr.send(formData)
     })
   }

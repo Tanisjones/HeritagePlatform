@@ -9,7 +9,7 @@
  * - Offline support: allows users to download the current query results for offline viewing
  * - Responsive grid layout for results
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/services/api'
 import { useAsyncAction } from '@/composables/useAsyncAction'
@@ -21,7 +21,9 @@ import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MapContainer from '@/components/map/MapContainer.vue'
+import { primaryImageAlt } from '@/utils/mediaAlt'
 import { useI18n } from 'vue-i18n'
+import { createSearchCommitTracker, trackCatalogueSearch } from '@/composables/useLearningTracker'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -63,6 +65,7 @@ const mapMarkers = computed(() =>
         type: item.heritage_type?.name,
         category: item.heritage_category?.name,
         image: item.primary_image || item.images?.[0]?.file || undefined,
+        imageAlt: primaryImageAlt(item, t('a11y.altText.imageOf', { title: item.title })),
       }
     })
     .filter((m): m is NonNullable<typeof m> => m !== null)
@@ -115,12 +118,19 @@ const hasOfflineBundleForCurrentQuery = computed(() => {
   }
 })
 
+// Research: at most ONE `searched` statement per committed search (Enter, or
+// the input idle long enough) once its results loaded — and never the query
+// text itself. No-op unless the user is a consenting study participant.
+const searchCommit = createSearchCommitTracker({ track: () => trackCatalogueSearch() })
+onBeforeUnmount(() => searchCommit.dispose())
+
 const fetchItems = () =>
   run(async () => {
     const params: Record<string, any> = { ...currentQuerySnapshot.value }
 
     const response = await api.get('/heritage-items/', { params })
     items.value = unwrapResults<HeritageItem>(response.data)
+    searchCommit.loaded(String(params.search ?? ''))
   });
 
 const downloadForOffline = async () => {
@@ -233,9 +243,16 @@ const syncQuery = () => {
 const onSearchInput = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
   
+  searchCommit.input(search.value)
   debounceTimeout = setTimeout(() => {
     syncQuery()
   }, 300)
+};
+
+const onSearchSubmit = () => {
+  if (debounceTimeout) clearTimeout(debounceTimeout)
+  syncQuery()
+  searchCommit.submit(search.value)
 };
 
 const clearFilters = () => {
@@ -295,31 +312,36 @@ const getResourceType = (item: HeritageItem): string | null => {
 
     <div class="mb-5 space-y-3">
       <input
-        type="text"
+        type="search"
         v-model="search"
+        :aria-label="t('a11y.searchItems')"
         :placeholder="t('explore.searchPlaceholder')"
         @input="onSearchInput"
+        @keydown.enter.prevent="onSearchSubmit"
         class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-600 focus:border-transparent"
       >
 
       <div class="flex flex-wrap gap-2 items-center">
-        <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white">
+        <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white" role="group" :aria-label="t('a11y.typeFilter')">
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
+            :aria-pressed="selectedTypeSlug === 'all'"
             :class="selectedTypeSlug === 'all' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'all'; syncQuery()"
           >
             {{ t('explore.filters.all') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
+            :aria-pressed="selectedTypeSlug === 'tangible'"
             :class="selectedTypeSlug === 'tangible' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'tangible'; syncQuery()"
           >
             {{ t('explore.filters.tangible') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
+            :aria-pressed="selectedTypeSlug === 'intangible'"
             :class="selectedTypeSlug === 'intangible' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="selectedTypeSlug = 'intangible'; syncQuery()"
           >
@@ -329,8 +351,9 @@ const getResourceType = (item: HeritageItem): string | null => {
 
         <select
           v-model="selectedCategoryId"
+          :aria-label="t('explore.filters.category')"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.category') }}</option>
           <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
@@ -338,8 +361,9 @@ const getResourceType = (item: HeritageItem): string | null => {
 
         <select
           v-model="selectedParishId"
+          :aria-label="t('explore.filters.parish')"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.parish') }}</option>
           <option v-for="p in parishes" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
@@ -347,8 +371,9 @@ const getResourceType = (item: HeritageItem): string | null => {
 
         <select
           v-model="selectedMedia"
+          :aria-label="t('explore.filters.media')"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="">{{ t('explore.filters.media') }}</option>
           <option value="images">{{ t('explore.filters.mediaImages') }}</option>
@@ -360,8 +385,9 @@ const getResourceType = (item: HeritageItem): string | null => {
 
         <select
           v-model="selectedOrdering"
+          :aria-label="t('a11y.sortBy')"
           @change="syncQuery()"
-          class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+          class="px-3 py-2 min-h-11 md:min-h-0 border border-gray-300 rounded-lg bg-white text-sm"
         >
           <option value="-created_at">{{ t('explore.filters.sortNewest') }}</option>
           <option value="-view_count">{{ t('explore.filters.sortMostViewed') }}</option>
@@ -369,23 +395,25 @@ const getResourceType = (item: HeritageItem): string | null => {
         </select>
 
         <button
-          class="px-3 py-2 text-sm text-gray-700 hover:text-gray-900"
+          class="px-3 py-2 min-h-11 md:min-h-0 text-sm text-gray-700 hover:text-gray-900"
           @click="clearFilters"
         >
           {{ t('explore.filters.clear') }}
         </button>
 
         <!-- C6: list/map presentation toggle -->
-        <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white">
+        <div class="flex rounded-lg border border-gray-300 overflow-hidden bg-white" role="group" :aria-label="t('a11y.viewMode')">
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
+            :aria-pressed="viewMode === 'list'"
             :class="viewMode === 'list' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="setViewMode('list')"
           >
             {{ t('explore.view.list') }}
           </button>
           <button
-            class="px-3 py-1.5 text-sm"
+            class="px-3 py-1.5 text-sm min-h-11 md:min-h-0"
+            :aria-pressed="viewMode === 'map'"
             :class="viewMode === 'map' ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-50'"
             @click="setViewMode('map')"
           >
@@ -394,14 +422,14 @@ const getResourceType = (item: HeritageItem): string | null => {
         </div>
 
         <button
-          class="px-3 py-2 text-sm rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+          class="px-3 py-2 min-h-11 md:min-h-0 text-sm rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
           :disabled="offlineDownloading"
           @click="downloadForOffline"
         >
           {{ offlineDownloading ? t('explore.offline.downloading') : t('explore.offline.download') }}
         </button>
 
-        <span v-if="hasOfflineBundleForCurrentQuery" class="text-xs text-gray-600">
+        <span v-if="hasOfflineBundleForCurrentQuery" class="text-xs text-gray-600" role="status">
           {{ t('explore.offline.ready') }}
         </span>
       </div>
@@ -412,7 +440,9 @@ const getResourceType = (item: HeritageItem): string | null => {
         <button
           v-for="tag in topTags.slice(0, 12)"
           :key="tag.slug"
-          class="px-2.5 py-1 text-xs rounded-full border transition"
+          type="button"
+          class="hit-area px-2.5 py-1 text-xs rounded-full border transition"
+          :aria-pressed="selectedTag === tag.slug"
           :class="selectedTag === tag.slug
             ? 'bg-primary-600 text-white border-primary-600'
             : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
@@ -422,7 +452,7 @@ const getResourceType = (item: HeritageItem): string | null => {
         </button>
       </div>
 
-      <p v-if="offlineDownloadError" class="text-sm text-red-600">
+      <p v-if="offlineDownloadError" class="text-sm text-red-600" role="alert">
         {{ offlineDownloadError }}
       </p>
     </div>
@@ -439,7 +469,7 @@ const getResourceType = (item: HeritageItem): string | null => {
     />
 
     <!-- C6: map presentation of the same filtered results -->
-    <div v-else-if="!error && viewMode === 'map'" style="height: 600px">
+    <div v-else-if="!error && viewMode === 'map'" class="h-[65dvh] min-h-[320px] max-h-[720px]">
       <MapContainer
         :markers="mapMarkers"
         :details-label="t('home.map.viewDetails')"
@@ -450,18 +480,23 @@ const getResourceType = (item: HeritageItem): string | null => {
 
     <div v-else-if="!error" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
       <div v-for="item in items" :key="item.id" class="bg-white rounded-lg shadow hover:shadow-lg transition-shadow">
-        <router-link :to="{ name: 'heritage-detail', params: { id: item.id } }">
-          <div
+        <!-- The link covers image + title; the tag chips below are buttons of
+             their own (never nested inside the link). -->
+        <router-link :to="{ name: 'heritage-detail', params: { id: item.id } }" class="block rounded-t-lg">
+          <img
             v-if="item.primary_image || item.images.length > 0"
-            class="w-full h-40 bg-cover bg-center rounded-t-lg"
-            :style="{ backgroundImage: `url('${item.primary_image || item.images[0]?.file}')` }"
-            :aria-label="item.title"
-          ></div>
+            :src="item.primary_image || item.images[0]?.file"
+            :alt="primaryImageAlt(item, t('a11y.altText.imageOf', { title: item.title }))"
+            class="w-full h-40 object-cover rounded-t-lg bg-gray-100"
+            loading="lazy"
+            data-testid="item-card-image"
+          />
           <div v-else class="w-full h-40 bg-gray-200 flex items-center justify-center rounded-t-lg">
-             <span class="text-gray-400 text-4xl">🏛️</span>
+             <span class="text-gray-400 text-4xl" aria-hidden="true">🏛️</span>
           </div>
-          <div class="p-4">
-            <h2 class="text-lg font-semibold text-gray-900 mb-2">{{ item.title }}</h2>
+          <h2 class="px-4 pt-4 text-lg font-semibold text-gray-900 mb-2">{{ item.title }}</h2>
+        </router-link>
+          <div class="px-4 pb-4">
             <div class="flex flex-wrap gap-2 text-xs">
               <!-- C1: city badge — only meaningful in the unscoped all-cities mode -->
               <span
@@ -486,14 +521,15 @@ const getResourceType = (item: HeritageItem): string | null => {
               <button
                 v-for="tag in (item.tags || []).slice(0, 3)"
                 :key="tag"
-                class="px-2 py-1 rounded-full bg-gray-100 text-gray-700 font-medium hover:bg-gray-200"
+                type="button"
+                class="hit-area px-2 py-1 rounded-full bg-gray-100 text-gray-700 font-medium hover:bg-gray-200"
+                :aria-pressed="selectedTag === tag"
                 @click.prevent.stop="toggleTag(tag)"
               >
                 #{{ tag }}
               </button>
             </div>
           </div>
-        </router-link>
       </div>
     </div>
   </div>

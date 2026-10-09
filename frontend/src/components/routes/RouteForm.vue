@@ -352,7 +352,7 @@ function submit() {
       </div>
 
       <!-- Authoring map preview -->
-      <div v-if="stops.length" class="mt-5" style="height: 320px">
+      <div v-if="stops.length" class="mt-5 h-[45dvh] min-h-[260px] max-h-[360px]">
         <RouteBuilderMap :stops="stops" @remove="removeStopById" />
       </div>
 
@@ -381,9 +381,9 @@ function submit() {
                 </span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" class="text-gray-400 hover:text-gray-700 disabled:opacity-30"
+                <button type="button" class="text-gray-500 hover:text-gray-700 disabled:opacity-30"
                         :disabled="idx === 0" :title="t('routesUi.builder.moveUp')" @click="move(idx, -1)">▲</button>
-                <button type="button" class="text-gray-400 hover:text-gray-700 disabled:opacity-30"
+                <button type="button" class="text-gray-500 hover:text-gray-700 disabled:opacity-30"
                         :disabled="idx === stops.length - 1" :title="t('routesUi.builder.moveDown')" @click="move(idx, 1)">▼</button>
                 <button type="button" class="text-sm text-red-600 hover:text-red-700" @click="removeStop(idx)">
                   {{ t('routesUi.actions.remove') }}

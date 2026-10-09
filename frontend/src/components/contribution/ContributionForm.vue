@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollBehaviorPreference } from '@/utils/a11y'
 /**
  * ContributionForm.vue
  * 
@@ -15,26 +16,33 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useCityStore } from '@/stores/city';
 import { useCityPath } from '@/composables/useCityPath';
 import type { HeritageItem, HeritageItemContribution, Parish, HeritageType, HeritageCategory } from '@/types/heritage';
-import api, { aiService } from '@/services/api';
+import api, { aiService, ALL_CITIES } from '@/services/api';
 import { useAIAvailability } from '@/services/aiAvailability'
 import { useAiError } from '@/composables/useAiError';
 import { useDurationValidation } from '@/composables/useDurationValidation';
 import { useGeolocation } from '@/composables/useGeolocation';
 import { useToast } from '@/composables/useDialogs';
 import { useFileUpload } from '@/composables/useFileUpload';
+import { postContribution, useOutboxStore } from '@/stores/outbox';
+import { useAuthStore } from '@/stores/auth';
+import { classifyLiveSubmitError, newClientUuid } from '@/services/contributionSender';
 import { LOM_RESOURCE_TYPES, LOM_DIFFICULTIES, LOM_CONTEXTS } from '@/constants/lomVocab';
 import AiActionButton from '@/components/common/AiActionButton.vue';
 import BaseSpinner from '@/components/common/BaseSpinner.vue';
+import AltTextField from '@/components/common/AltTextField.vue';
+import { altTextServerError, isAltTextValid, normalizeAltText } from '@/utils/altText';
+import { mediaService } from '@/services/aiAssistants';
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue';
 import ContributionEducationStep, { type EducationalDraft } from '@/components/contribution/ContributionEducationStep.vue';
 import { QuillEditor } from '@vueup/vue-quill'
 import '@vueup/vue-quill/dist/vue-quill.snow.css';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 // --- State ---
 const { t, locale } = useI18n();
 const router = useRouter();
+const route = useRoute();
 const { cityPath } = useCityPath();
 const toast = useToast();
 const emit = defineEmits(['step-change']);
@@ -48,6 +56,8 @@ watch(currentStep, (newStep) => {
 const totalSteps = 6;
 const submittedSuccess = ref(false);
 const queuedOffline = ref(false);
+// The submit hit a 401: the draft is parked until the user signs in again.
+const sessionExpired = ref(false);
 
 // B2 — compact single-page mode for experienced contributors: every section is
 // visible at once and the resource uploads at submit time instead of on step 1.
@@ -68,6 +78,12 @@ type ContributionResourceType = 'image' | 'audio' | 'video' | 'document' | 'text
 const resourceType = ref<ContributionResourceType>('text');
 
 const cityStore = useCityStore();
+// The contribution's city, sent explicitly (?city=) so an outbox replay from
+// another page still files it here.
+const contributionCity = (): string | null => {
+  const slug = cityStore.activeCitySlug;
+  return slug && slug !== ALL_CITIES ? slug : null;
+};
 // Default new-contribution point: the active city's center (Riobamba fallback).
 const cityDefaultLngLat = (): [number, number] => {
   const c = cityStore.activeCity?.center?.coordinates;
@@ -338,15 +354,44 @@ const stagedSignature = (): string => {
 };
 
 const uploadedSignature = ref('');
+// WCAG 1.1.1 — the staged image's alternative text (required to continue) and
+// the value the server already has for the uploaded file.
+const imageAltText = ref('');
+const uploadedAltText = ref('');
+const altTouched = ref(false);
+const altMissing = computed(() => resourceType.value === 'image' && !!files.images[0] && !isAltTextValid(imageAltText.value));
 
 /**
  * Upload the staged resource (file or narrative text) unless it's already up.
  * With required=false (drafts) an empty step 1 passes through — the resource
  * can be added later from "Mis contribuciones". Returns false, with
  * step1Error set, when a required resource is missing or the upload fails.
+ *
+ * A staged IMAGE always needs its alt text, drafts included: required=false
+ * only means "no resource yet is fine", never "upload an image without alt".
  */
 const ensureResourceUploaded = async (required = true): Promise<boolean> => {
   const signature = stagedSignature();
+
+  if (signature && altMissing.value) {
+    altTouched.value = true;
+    step1Error.value = t('a11y.altText.missing');
+    return false;
+  }
+  const altText = resourceType.value === 'image' ? normalizeAltText(imageAltText.value) : '';
+  if (signature && signature === uploadedSignature.value && altText && altText !== uploadedAltText.value) {
+    // Same file, alt text written/edited after it went up: patch it.
+    const id = contribution.images?.[0];
+    if (id) {
+      try {
+        await mediaService.update(String(id), { alt_text: altText });
+        uploadedAltText.value = altText;
+      } catch {
+        step1Error.value = t('contribution.step1.errors.uploadFailed');
+        return false;
+      }
+    }
+  }
 
   if (!signature) {
     if (!required) return true;
@@ -368,7 +413,8 @@ const ensureResourceUploaded = async (required = true): Promise<boolean> => {
       contribution.video = [];
     } else {
       const file = stagedFile()!;
-      const id = await uploadOneFile(file, resourceType.value);
+      const id = await uploadOneFile(file, resourceType.value, altText ? { altText } : undefined);
+      uploadedAltText.value = altText;
       contribution.images = resourceType.value === 'image' ? [id] : [];
       contribution.audio = resourceType.value === 'audio' ? [id] : [];
       contribution.video = resourceType.value === 'video' ? [id] : [];
@@ -382,7 +428,12 @@ const ensureResourceUploaded = async (required = true): Promise<boolean> => {
     const status = err?.response?.status;
     const data = err?.response?.data;
     console.error('Error uploading resource:', err);
-    if (status) {
+    const altError = status === 400 ? altTextServerError(data) : null;
+    if (altError !== null) {
+      // The server refused an image without alternative text.
+      altTouched.value = true;
+      step1Error.value = altError ? `${t('a11y.altText.missing')} (${altError})` : t('a11y.altText.missing');
+    } else if (status) {
       const detail = typeof data === 'string' ? data : '';
       step1Error.value = `${t('contribution.step1.errors.uploadFailedStatus', { status })} ${detail}`.trim();
     } else {
@@ -430,6 +481,9 @@ const clearAllMedia = () => {
   contribution.video = [];
   contribution.documents = [];
   uploadedSignature.value = '';
+  imageAltText.value = '';
+  uploadedAltText.value = '';
+  altTouched.value = false;
 };
 
 const setResourceType = (nextType: ContributionResourceType) => {
@@ -489,19 +543,15 @@ const handleFileUpload = (event: Event) => {
   step1Error.value = '';
 };
 
-// True only when a service worker controls this page AND the API shares the
-// page's origin — the two conditions under which the SW can intercept the
-// contribution POST and queue it for background sync.
-const canServiceWorkerQueueContribution = (): boolean => {
-  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return false;
-  const base = api.defaults?.baseURL || import.meta.env.VITE_API_BASE_URL || '';
-  try {
-    // Relative base (e.g. "/api/v1") resolves against the page origin → same-origin.
-    return new URL(base, window.location.origin).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-};
+// Offline / network failure on submit → the device outbox (stores/outbox.ts),
+// the same mechanism the quick flow uses. In this wizard the resource was
+// already uploaded on the way in, so the entry carries media ids, not files.
+const outbox = useOutboxStore();
+const auth = useAuthStore();
+// Idempotency key for this submission (`client_uuid`): reused by the outbox
+// replay, renewed for the next contribution. Drafts don't send it — a saved
+// draft and its later submission must not collapse into one record.
+let submissionClientUuid = newClientUuid();
 
 // Build the educational sub-payload, dropping empty values so the backend only
 // receives fields the contributor actually set (avoids failing enum validation
@@ -534,45 +584,82 @@ const buildPayload = (): Record<string, any> => {
 const submitContribution = async () => {
   if (submitting.value || savingDraft.value) return;
   submitting.value = true;
+  // Snapshot before any request: a 401 resets the auth store mid-flight.
+  const ownerId = auth.user?.id ?? null;
+  const clientUuid = submissionClientUuid;
   try {
     // In compact mode nothing was uploaded on the way in — the resource (still
     // just staged) uploads now. The wizard already uploaded it leaving step 1.
     if (compactMode.value) {
       const ok = await ensureResourceUploaded();
       if (!ok) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
         return;
       }
     }
 
-    await api.post('/contributions/', buildPayload());
+    await postContribution({ ...buildPayload(), client_uuid: clientUuid }, contributionCity());
 
     queuedOffline.value = false;
+    sessionExpired.value = false;
     draftSaved.value = false;
     submittedSuccess.value = true;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
   } catch (error) {
     console.error('Error submitting contribution:', error);
 
-    // The service worker only enqueues the POST for background sync if it is
-    // actually controlling this page AND the API is same-origin (a SW only
-    // intercepts requests within its own origin). Only then can we honestly
-    // tell the user the submission is queued; otherwise the POST is lost and we
-    // must surface a real error instead of a false success.
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    if (offline && canServiceWorkerQueueContribution()) {
-      queuedOffline.value = true;
-      draftSaved.value = false;
-      submittedSuccess.value = true;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    // No response at all = offline / network drop: keep the work on the device
+    // and let the outbox send it when the connection is back. 401 = the
+    // session expired: park it until the user signs in again (and say so —
+    // "no connection" would be a lie).
+    const failure = classifyLiveSubmitError(error);
+    if (failure !== 'other') {
+      const expired = failure === 'session';
+      try {
+        await outbox.enqueue({
+          fields: buildPayload(),
+          mediaIds: {
+            images: contribution.images ?? [],
+            audio: contribution.audio ?? [],
+            video: contribution.video ?? [],
+            documents: contribution.documents ?? [],
+          },
+          citySlug: contributionCity(),
+          clientUuid,
+          ownerId,
+          status: expired ? 'needs_auth' : 'pending',
+          lastError: expired ? 'auth' : 'network',
+        });
+        queuedOffline.value = !expired;
+        sessionExpired.value = expired;
+        draftSaved.value = false;
+        submittedSuccess.value = true;
+        window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
+        return;
+      } catch (queueError) {
+        console.error('Could not store the contribution on this device:', queueError);
+      }
     }
 
-    toast.error(t('contribution.actions.error'));
+    if (!showAltRejection(error)) toast.error(t('contribution.actions.error'));
   } finally {
     submitting.value = false;
   }
 };
+
+/** 400 `{alt_text: [...]}` on submit/draft → say what is missing, on step 1. */
+function showAltRejection(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: unknown } })?.response;
+  if (response?.status !== 400) return false;
+  const altError = altTextServerError(response.data);
+  if (altError === null) return false;
+  altTouched.value = true;
+  step1Error.value = altError ? `${t('a11y.altText.missing')} (${altError})` : t('a11y.altText.missing');
+  toast.error(step1Error.value);
+  if (!compactMode.value) currentStep.value = 1;
+  window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
+  return true;
+}
 
 // B2 — park the work as a draft (status='draft' server-side, no moderation
 // yet). Minimum viable draft = the step-2 basics; a staged resource uploads
@@ -583,17 +670,17 @@ const saveDraft = async () => {
   try {
     const ok = await ensureResourceUploaded(false);
     if (!ok) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
       return;
     }
     await api.post('/contributions/', { ...buildPayload(), save_as_draft: true });
     draftSaved.value = true;
     queuedOffline.value = false;
     submittedSuccess.value = true;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehaviorPreference() });
   } catch (error) {
     console.error('Error saving draft:', error);
-    toast.error(t('contribution.actions.draftError'));
+    if (!showAltRejection(error)) toast.error(t('contribution.actions.draftError'));
   } finally {
     savingDraft.value = false;
   }
@@ -723,8 +810,10 @@ const generateAIEducational = async () => {
 };
 
 const resetForm = () => {
+  submissionClientUuid = newClientUuid();
   submittedSuccess.value = false;
   queuedOffline.value = false;
+  sessionExpired.value = false;
   draftSaved.value = false;
   currentStep.value = 1;
   setResourceType('text'); // also clears the file/media arrays
@@ -811,21 +900,44 @@ const compactValid = computed(() =>
   <div class="bg-white rounded-xl shadow-lg overflow-hidden">
     <!-- Success Message View -->
     <div v-if="submittedSuccess" class="p-12 text-center animate-fade-in">
-      <div class="mx-auto flex items-center justify-center h-20 w-20 rounded-full bg-green-100 mb-6">
-        <svg class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <div
+        class="mx-auto flex items-center justify-center h-20 w-20 rounded-full mb-6"
+        :class="sessionExpired ? 'bg-amber-100' : 'bg-green-100'"
+        aria-hidden="true"
+      >
+        <svg v-if="sessionExpired" class="h-10 w-10 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <svg v-else class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
         </svg>
       </div>
-      <h2 class="text-3xl font-bold text-gray-900 mb-4">
-        {{ draftSaved ? t('contribution.successPage.draftTitle') : t('contribution.successPage.title') }}
+      <h2 class="text-3xl font-bold text-gray-900 mb-4" data-test="success-title">
+        {{
+          sessionExpired
+            ? t('contribution.quick.success.authTitle')
+            : draftSaved ? t('contribution.successPage.draftTitle') : t('contribution.successPage.title')
+        }}
       </h2>
-      <p class="text-lg text-gray-600 mb-10 max-w-2xl mx-auto">
-        {{ draftSaved ? t('contribution.successPage.draftMessage') : t('contribution.successPage.message') }}
+      <p class="text-lg text-gray-600 mb-10 max-w-2xl mx-auto" role="status">
+        {{
+          sessionExpired
+            ? t('contribution.quick.success.authMessage')
+            : draftSaved ? t('contribution.successPage.draftMessage') : t('contribution.successPage.message')
+        }}
       </p>
-      <p v-if="queuedOffline" class="text-sm text-gray-700 mb-10 max-w-2xl mx-auto">
+      <p v-if="queuedOffline" class="text-sm text-gray-700 mb-10 max-w-2xl mx-auto" data-test="offline-queued">
         {{ t('contribution.successPage.offlineQueued') }}
       </p>
       <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4">
+        <router-link
+          v-if="sessionExpired"
+          :to="{ path: '/login', query: { redirect: route?.fullPath || '/' } }"
+          class="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 font-bold transition shadow-lg text-center"
+          data-test="session-login"
+        >
+          {{ t('contribution.quick.success.login') }}
+        </router-link>
         <button
           v-if="draftSaved"
           @click="router.push('/my-contributions')"
@@ -836,7 +948,7 @@ const compactValid = computed(() =>
         <button
           @click="resetForm"
           class="px-6 py-3 font-bold transition"
-          :class="draftSaved
+          :class="draftSaved || sessionExpired
             ? 'border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50'
             : 'bg-primary-600 text-white rounded-lg hover:bg-primary-700 shadow-lg'"
         >
@@ -854,20 +966,20 @@ const compactValid = computed(() =>
     <!-- Main Contribution Form -->
     <div v-else>
       <!-- Stepper Header -->
-      <div class="bg-gray-50 border-b border-gray-200 px-6 py-4">
-      <div class="flex items-center justify-between gap-3">
+      <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <span v-if="!compactMode" class="text-sm font-medium text-gray-500">{{ t('contribution.progress', { current: currentStep, total: totalSteps }) }}</span>
         <span v-else class="text-sm font-medium text-gray-500">{{ t('contribution.compact.subtitle') }}</span>
         <div class="flex items-center gap-3">
-          <div v-if="!compactMode" class="flex space-x-2">
+          <div v-if="!compactMode" class="flex space-x-1.5 sm:space-x-2" aria-hidden="true">
             <div v-for="step in totalSteps" :key="step"
-                 class="h-2 w-10 rounded-full transition-colors duration-300"
+                 class="h-2 w-5 sm:w-10 rounded-full transition-colors duration-300"
                  :class="step <= currentStep ? 'bg-primary-600' : 'bg-gray-200'"></div>
           </div>
           <!-- B2: one-page mode for experienced contributors -->
           <button
             type="button"
-            class="text-xs font-medium text-primary-700 hover:text-primary-900 underline whitespace-nowrap"
+            class="hit-area text-xs font-medium text-primary-700 hover:text-primary-900 underline whitespace-nowrap"
             :disabled="submitting || savingDraft || step1Uploading"
             @click="compactMode = !compactMode"
           >
@@ -893,7 +1005,7 @@ const compactValid = computed(() =>
     </div>
 
     <!-- Form Content -->
-    <div class="p-8">
+    <div class="p-4 sm:p-8">
       <form @submit.prevent>
         
 	        <!-- Step 1: Resource -->
@@ -984,7 +1096,7 @@ const compactValid = computed(() =>
             </div>
 	          </div>
 
-          <div v-if="step1Error" class="rounded-md bg-red-50 p-4 text-sm text-red-700">
+          <div v-if="step1Error" class="rounded-md bg-red-50 p-4 text-sm text-red-700" role="alert">
             {{ step1Error }}
           </div>
 
@@ -993,7 +1105,7 @@ const compactValid = computed(() =>
             <div class="flex items-center justify-center w-full">
               <label
                 for="images"
-                class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100"
+                class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 focus-within:ring-4 focus-within:ring-primary-300"
               >
                 <div class="flex flex-col items-center justify-center pt-5 pb-6">
                   <svg class="w-8 h-8 mb-4 text-gray-500" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16">
@@ -1001,15 +1113,17 @@ const compactValid = computed(() =>
                   </svg>
                   <p class="text-sm text-gray-500"><span class="font-semibold">{{ t('contribution.step1.clickToUpload') }}</span></p>
                 </div>
-	                <input id="images" type="file" class="hidden" accept="image/*" @change="handleFileUpload" />
+	                <!-- sr-only (not display:none): the input stays keyboard-focusable; the label shows its focus. -->
+	                <input id="images" type="file" class="sr-only" accept="image/*" @change="handleFileUpload" />
 	              </label>
 	            </div>
             <p class="text-xs text-gray-500 mt-1">{{ t('contribution.step1.hints.image', { max: MAX_UPLOAD_MB }) }}</p>
 
-            <div v-if="imagePreviews.length" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+            <div v-if="imagePreviews.length" class="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-4 mt-4 items-start">
               <div class="relative group aspect-square bg-gray-100 rounded-lg overflow-hidden">
-                <img :src="imagePreviews[0]" class="w-full h-full object-cover" />
+                <img :src="imagePreviews[0]" :alt="imageAltText.trim() || t('a11y.altText.preview', { n: 1 })" class="w-full h-full object-cover" />
               </div>
+              <AltTextField v-model="imageAltText" v-model:touched="altTouched" data-testid="wizard-alt-text" />
             </div>
           </div>
 
@@ -1135,7 +1249,7 @@ const compactValid = computed(() =>
           </ul>
           <button
             type="button"
-            class="mt-3 text-xs font-medium text-amber-900 underline"
+            class="hit-area mt-3 text-xs font-medium text-amber-900 underline"
             @click="duplicatesDismissed = true"
           >
             {{ t('contribution.duplicates.dismiss') }}
@@ -1172,14 +1286,14 @@ const compactValid = computed(() =>
                 @click="useMyLocation"
               >
                 <BaseSpinner v-if="locating" class="h-4 w-4" />
-                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
                 {{ locating ? t('contribution.step3.locating') : t('contribution.step3.useMyLocation') }}
               </button>
             </div>
-            <div class="h-80 rounded-lg overflow-hidden border border-gray-300">
+            <div class="h-[45dvh] min-h-[260px] max-h-80 rounded-lg overflow-hidden border border-gray-300">
               <LocationPickerMap
                 :latlng="[formLocation.lat, formLocation.lng]"
                 :zoom="zoom"
@@ -1256,7 +1370,7 @@ const compactValid = computed(() =>
                 class="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-primary-100 text-primary-800"
               >
                 {{ tag }}
-                <button type="button" class="font-bold hover:text-primary-950" :aria-label="t('contribution.step4.fields.removeTag')" @click="removeTag(i)">×</button>
+                <button type="button" class="hit-area font-bold leading-none px-1 hover:text-primary-950" :aria-label="t('contribution.step4.fields.removeTag')" @click="removeTag(i)">×</button>
               </span>
             </div>
           </div>
@@ -1356,7 +1470,7 @@ const compactValid = computed(() =>
         </div>
 
 	        <!-- Navigation Buttons (wizard mode) -->
-	        <div v-if="!compactMode" class="mt-8 flex items-center justify-between gap-3 pt-6 border-t border-gray-200">
+	        <div v-if="!compactMode" class="mt-8 flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-gray-200">
           <button
             type="button"
             @click="prevStep"
@@ -1367,7 +1481,7 @@ const compactValid = computed(() =>
             {{ t('contribution.actions.back') }}
           </button>
 
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center justify-end gap-3">
             <!-- B2: park the work as a draft (needs the step-2 basics) -->
             <button
               v-if="currentStep >= 2"
@@ -1387,7 +1501,7 @@ const compactValid = computed(() =>
               type="button"
               @click="skipStep"
               :disabled="submitting || (currentStep === 5 && !!eduTimeError)"
-              class="text-sm font-medium text-gray-500 hover:text-gray-800 underline disabled:opacity-50 disabled:cursor-not-allowed"
+              class="hit-area text-sm font-medium text-gray-500 hover:text-gray-800 underline disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {{ t('contribution.actions.skipStep') }}
             </button>

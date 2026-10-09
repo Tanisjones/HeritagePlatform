@@ -2,26 +2,32 @@
 Views for education app (IEEE LOM metadata API endpoints).
 """
 
+import datetime
 import json
 import uuid
 
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
+from django.conf import settings
 from django.http import HttpResponse
+from django.utils import timezone
 from django.http import FileResponse
 from django.utils.http import content_disposition_header
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Prefetch, Q
+from django.utils.translation import gettext_lazy as _
 
 from .models import (
     LOMGeneral, LOMLifeCycle, LOMContributor, LOMEducational,
     LOMRights, LOMClassification, LOMRelation, AssessmentQuestion,
     EducationalResource, ResourceType, ResourceCategory,
-    LessonPlan, LessonActivity,
+    LessonPlan, LessonActivity, ActivityQuestion,
     CurriculumStandard, Rubric,
 )
 from .serializers import (
@@ -33,6 +39,8 @@ from .serializers import (
     EducationalResourceSerializer,
     ResourceTypeSerializer, ResourceCategorySerializer,
     LessonPlanSerializer, LessonPlanWriteSerializer,
+    ActivityQuestionSerializer, ActivityQuestionPublicSerializer, can_edit_plan,
+    MAX_QUESTIONS_PER_ACTIVITY,
     CurriculumStandardSerializer, RubricSerializer,
 )
 from apps.cities.request import get_request_city, get_request_city_or_default
@@ -45,10 +53,12 @@ from .scorm import (
     build_collection_scorm_zip,
 )
 from .qti import build_qti_21_zip
+from apps.heritage.licensing import allows_derivatives
 
 
 # Consolidated role helpers (city-aware since the multi-city refactor).
 from apps.users.permissions import (
+    can_author_education,
     get_role_slug as _role_slug,
     is_city_curator,
     is_curator_anywhere,
@@ -113,14 +123,71 @@ class IsTeacherOrCuratorOrReadOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return True
-        user = request.user
         # Teacher is a global capability; the curator leg is any-city on this
         # authoring surface (documented scope rule in apps.users.permissions).
-        return bool(
-            user and user.is_authenticated
-            and (user.is_staff or _role_slug(user) == 'teacher' or is_curator_anywhere(user))
-        )
+        return can_author_education(request.user)
 
+
+class IsEducationAuthor(permissions.BasePermission):
+    """Teacher, curator (any city) or staff — for every method."""
+    def has_permission(self, request, view):
+        return can_author_education(request.user)
+
+
+def visible_heritage_queryset(user, queryset, path=''):
+    """Restrict `queryset` to rows whose heritage item `user` may see; `path` is
+    the lookup from the queryset's model to HeritageItem ('' when it IS the
+    item, 'heritage_item__' from LOM, 'lom_general__heritage_item__' from a LOM
+    sub-resource…).
+
+    Mirrors HeritageItemViewSet's visibility (published for everyone, plus the
+    contributor's own drafts/pending, all for staff), adding the item city's
+    curators so moderation can still read the educational layer of a pending
+    item. One rule for /lom/, its sub-resources and every package export, so a
+    pending item can't leak through a side door.
+    """
+    from apps.cities.models import CityRole
+
+    if user and user.is_authenticated and user.is_staff:
+        return queryset
+    visible = Q(**{f'{path}status': 'published'})
+    if user and user.is_authenticated:
+        visible |= Q(**{f'{path}contributor': user})
+        curator_city_ids = user_city_ids(user, CityRole.ROLE_CURATOR)
+        if curator_city_ids:
+            visible |= Q(**{f'{path}city_id__in': curator_city_ids})
+    return queryset.filter(visible)
+
+
+def visible_lom_queryset(user, queryset, path=''):
+    """visible_heritage_queryset for LOM rows (`path` leads to LOMGeneral)."""
+    return visible_heritage_queryset(user, queryset, f'{path}heritage_item__')
+
+
+def visible_routes_queryset(user, queryset):
+    """Same rule as RouteViewSet._visibility_filter: published, the creator's
+    own, every state in the user's curated cities, all for staff."""
+    from apps.cities.models import CityRole
+
+    if user and user.is_authenticated and user.is_staff:
+        return queryset
+    visible = Q(status='published')
+    if user and user.is_authenticated:
+        visible |= Q(creator=user)
+        curator_city_ids = user_city_ids(user, CityRole.ROLE_CURATOR)
+        if curator_city_ids:
+            visible |= Q(city_id__in=curator_city_ids)
+    return queryset.filter(visible)
+
+
+class LOMVisibilityMixin:
+    """LOM sub-resources (rights, educational, questions…) inherit the parent
+    item's visibility. `lom_path` is the lookup from the model to LOMGeneral."""
+
+    lom_path = 'lom_general__'
+
+    def get_queryset(self):
+        return visible_lom_queryset(self.request.user, super().get_queryset(), self.lom_path)
 
 class LOMGeneralViewSet(viewsets.ModelViewSet):
     """
@@ -140,12 +207,16 @@ class LOMGeneralViewSet(viewsets.ModelViewSet):
         'structure': ['exact'],
         'aggregation_level': ['exact'],
         'heritage_item': ['exact'],
+        # /learn catalogue filters, server-side so they see every page.
+        'educational__learning_resource_type': ['exact'],
+        'educational__context': ['exact'],
+        'educational__difficulty': ['exact', 'in'],
     }
     search_fields = ['title', 'description', 'keywords']
     ordering_fields = ['created_at', 'updated_at', 'title']
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = visible_lom_queryset(self.request.user, super().get_queryset())
         # Multi-city scope via the parent heritage item (LOM has no city of its
         # own) — list-only, so /learn is city-local while LOM detail/downloads
         # keep working across cities.
@@ -195,22 +266,23 @@ class LOMGeneralViewSet(viewsets.ModelViewSet):
             )
 
 
-class LOMLifeCycleViewSet(viewsets.ModelViewSet):
+class LOMLifeCycleViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Life Cycle metadata."""
     queryset = LOMLifeCycle.objects.select_related('lom_general').prefetch_related('contributors')
     serializer_class = LOMLifeCycleSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['status', 'lom_general']
     ordering_fields = ['created_at', 'updated_at']
     ordering = ['-updated_at']
 
 
-class LOMContributorViewSet(viewsets.ModelViewSet):
+class LOMContributorViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Contributors."""
+    lom_path = 'lifecycle__lom_general__'
     queryset = LOMContributor.objects.select_related('lifecycle__lom_general')
     serializer_class = LOMContributorSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['role', 'lifecycle']
     search_fields = ['entity']
@@ -218,11 +290,11 @@ class LOMContributorViewSet(viewsets.ModelViewSet):
     ordering = ['-date']
 
 
-class LOMEducationalViewSet(viewsets.ModelViewSet):
+class LOMEducationalViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Educational metadata."""
     queryset = LOMEducational.objects.select_related('lom_general')
     serializer_class = LOMEducationalSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = [
         'learning_resource_type', 'interactivity_type', 'context',
@@ -232,22 +304,22 @@ class LOMEducationalViewSet(viewsets.ModelViewSet):
     ordering = ['-updated_at']
 
 
-class LOMRightsViewSet(viewsets.ModelViewSet):
+class LOMRightsViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Rights metadata."""
     queryset = LOMRights.objects.select_related('lom_general')
     serializer_class = LOMRightsSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['cost', 'copyright_and_other_restrictions', 'lom_general']
     ordering_fields = ['created_at', 'updated_at']
     ordering = ['-updated_at']
 
 
-class LOMClassificationViewSet(viewsets.ModelViewSet):
+class LOMClassificationViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Classifications."""
     queryset = LOMClassification.objects.select_related('lom_general')
     serializer_class = LOMClassificationSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['purpose', 'lom_general']
     search_fields = ['taxon_source', 'taxon_entry', 'keywords']
@@ -255,14 +327,14 @@ class LOMClassificationViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
 
 
-class LOMRelationViewSet(viewsets.ModelViewSet):
+class LOMRelationViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """ViewSet for LOM Relations (LOM section 7)."""
 
     queryset = LOMRelation.objects.select_related(
         'lom_general', 'target_heritage_item', 'target_media_file'
     )
     serializer_class = LOMRelationSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsTeacherOrCuratorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['kind', 'lom_general', 'target_heritage_item', 'target_media_file']
     ordering_fields = ['created_at', 'updated_at']
@@ -352,7 +424,7 @@ class LOMPackageViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ['-updated_at']
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = visible_lom_queryset(self.request.user, super().get_queryset())
         # E5 — same request-city seam as /lom (via the parent heritage item):
         # list-only, so package detail/download keep working cross-city.
         if getattr(self, 'action', None) == 'list':
@@ -445,7 +517,7 @@ class SCORMPackageViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
-        item = get_object_or_404(HeritageItem, pk=pk)
+        item = get_object_or_404(visible_heritage_queryset(request.user, HeritageItem.objects.all()), pk=pk)
 
         variant = request.query_params.get('variant', 'scorm12')
         builder = _SINGLE_ITEM_BUILDERS.get(variant)
@@ -467,14 +539,14 @@ class SCORMPackageViewSet(viewsets.ViewSet):
         return _zip_file_response(zip_file, filename)
 
 
-class AssessmentQuestionViewSet(viewsets.ModelViewSet):
+class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     """CRUD for assessment/quiz questions attached to a learning object.
 
-    Browsing is public (so quizzes render in the ``/learn`` catalogue) BUT
-    anonymous readers get an answer-key-free serializer — the ``correct`` flags
-    and ``correct_response`` are only visible to authenticated users. Writing
-    requires authentication. A QTI 2.1 export (which embeds the answer key) is
-    available to authenticated users at
+    Browsing is public (so quizzes render in the ``/learn`` catalogue) BUT only
+    education authors (teacher/curator/staff) get the ``correct`` flags and
+    ``correct_response``; everyone else gets an answer-key-free serializer.
+    Writing is author-only too. A QTI 2.1 export (which embeds the answer key)
+    is available to authors at
     ``/api/v1/lom-questions/export-qti/?lom_general=<uuid>``.
     """
 
@@ -486,27 +558,28 @@ class AssessmentQuestionViewSet(viewsets.ModelViewSet):
     filterset_fields = ['lom_general', 'question_type']
     ordering_fields = ['order', 'created_at', 'updated_at']
     ordering = ['order']
+    throttle_scope = None  # per action: 'export' on export-qti
 
     def get_serializer_class(self):
-        # Anonymous reads must not leak the answer key; authenticated users
-        # (curators/teachers authoring) get the full serializer.
-        user = getattr(self.request, 'user', None)
-        if not (user and user.is_authenticated):
+        # Only education authors (teacher/curator/staff) see the answer key —
+        # being logged in is not enough.
+        if not can_author_education(getattr(self.request, 'user', None)):
             return AssessmentQuestionPublicSerializer
         return AssessmentQuestionSerializer
 
     def get_permissions(self):
-        # The QTI package embeds correct answers, so require auth for export.
+        # The QTI package embeds correct answers: education authors only.
         if self.action == 'export_qti':
-            return [permissions.IsAuthenticated()]
+            return [IsEducationAuthor()]
         return super().get_permissions()
 
-    @action(detail=False, methods=['get'], url_path='export-qti')
+    @action(detail=False, methods=['get'], url_path='export-qti', throttle_scope='export')
     def export_qti(self, request):
         """Export a learning object's questions as an IMS QTI 2.1 package.
 
-        Query param: ``lom_general`` (UUID) — required. Requires authentication
-        because the package contains the answer key.
+        Query params: ``lom_general`` (UUID) — required; ``version`` — ``2.1``
+        (default) or ``3.0`` (IMS QTI 3.0 items + test + manifest). Education
+        authors only, because the package contains the answer key.
         """
         lom_general_id = request.query_params.get('lom_general')
         if not lom_general_id:
@@ -515,13 +588,37 @@ class AssessmentQuestionViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        lom = get_object_or_404(LOMGeneral, pk=lom_general_id)
+        try:
+            uuid.UUID(str(lom_general_id))
+        except ValueError:
+            return Response({'error': 'lom_general must be a valid id'}, status=status.HTTP_400_BAD_REQUEST)
+        # Same visibility as /lom/: a pending/draft item's bank (answer key
+        # included) is not exportable by someone who can't see the item.
+        lom = get_object_or_404(
+            visible_lom_queryset(request.user, LOMGeneral.objects.select_related('heritage_item__city')),
+            pk=lom_general_id,
+        )
         questions = list(lom.questions.all())
         if not questions:
             return Response(
                 {'error': 'This learning object has no questions to export'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        version = request.query_params.get('version', '2.1')
+        if version not in ('2.1', '3.0'):
+            return Response({'error': "version must be '2.1' (default) or '3.0'."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if version == '3.0':
+            from .exports.common import bank_attribution
+            from .exports.qti3 import build_qti3_zip
+            base_url = settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+            zip_file, filename = build_qti3_zip(
+                title=lom.title, groups=[{'activity_title': lom.title, 'questions': questions}],
+                identifier=str(lom.id), lang=(lom.language or 'es')[:2],
+                attribution=bank_attribution(lom, platform_base_url=base_url),
+            )
+            return _zip_file_response(zip_file, filename)
 
         zip_file, filename = build_qti_21_zip(
             title=lom.title,
@@ -552,7 +649,7 @@ class RoutePackageViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
-        route = get_object_or_404(HeritageRoute, pk=pk)
+        route = get_object_or_404(visible_routes_queryset(request.user, HeritageRoute.objects.all()), pk=pk)
 
         variant = request.query_params.get('variant', 'scorm12')
         if variant not in ('scorm12', 'scorm2004'):
@@ -565,10 +662,17 @@ class RoutePackageViewSet(viewsets.ViewSet):
             )
         package_format = variant
 
+        # A visible route can still reference stops the caller may not see
+        # (e.g. an item later unpublished) — those are left out of the package.
+        visible_item_ids = set(
+            visible_heritage_queryset(
+                request.user, HeritageItem.objects.filter(route_stops__route=route)
+            ).values_list('id', flat=True)
+        )
         entries = []
         for stop in route.stops.order_by('order').select_related('heritage_item'):
             item = stop.heritage_item
-            if item is None:
+            if item is None or item.id not in visible_item_ids:
                 continue
             entries.append({
                 'heritage_item': item,
@@ -630,7 +734,10 @@ class CollectionPackageViewSet(viewsets.ViewSet):
             )
 
         # Preserve the caller's ordering; skip ids that don't resolve.
-        items_by_id = {str(i.id): i for i in HeritageItem.objects.filter(id__in=ids)}
+        items_by_id = {
+            str(i.id): i
+            for i in visible_heritage_queryset(request.user, HeritageItem.objects.filter(id__in=ids))
+        }
         entries = []
         for item_id in ids:
             item = items_by_id.get(item_id)
@@ -668,9 +775,12 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['subject', 'grade_level', 'status', 'related_route']
+    # V3 Fase 4 quiz/unit exports — all carry the answer key.
+    QUIZ_EXPORT_ACTIONS = ('export_moodle_xml', 'export_gift', 'export_qti3', 'export_cc')
     search_fields = ['title', 'summary', 'subject']
     ordering_fields = ['updated_at', 'created_at', 'title']
     ordering = ['-updated_at']
+    throttle_scope = None  # per action: 'export' on every export_* action
 
     def get_serializer_class(self):
         if self.action in ('create', 'update', 'partial_update'):
@@ -689,8 +799,12 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         # actions at all when everything was IsTeacher-gated).
         if self.action in ('list', 'retrieve'):
             return [permissions.AllowAny()]
-        if self.action in ('export_scorm', 'export_pdf'):
+        if self.action in ('export_scorm', *self.QUIZ_EXPORT_ACTIONS):
             return [permissions.IsAuthenticated()]
+        if self.action == 'export_pdf':
+            # The participant sheet is for anyone who can see the plan; the
+            # teacher guide (answer key) is checked inside the action.
+            return [permissions.AllowAny()]
         if self.action in ('create', 'duplicate'):
             return [IsTeacher()]
         return [IsTeacherOrCuratorOrReadOnly()]
@@ -753,14 +867,15 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
     @staticmethod
     def _equivalent_in_city(model, title, city):
         """Best-effort 'same content in another city': exact title match (case-
-        insensitive) within the target city, preferring published records when
-        the model has a status field. Returns None when nothing matches."""
+        insensitive) within the target city — only PUBLISHED records when the
+        model has a status field (a unit may not bind someone's draft, see
+        LessonPlanWriteSerializer.validate_activities). None when nothing matches."""
         qs = model.objects.filter(city=city, title__iexact=title)
         try:
             model._meta.get_field('status')
         except Exception:
             return qs.first()
-        return qs.filter(status='published').first() or qs.first()
+        return qs.filter(status='published').first()
 
     @action(detail=True, methods=['post'])
     def duplicate(self, request, pk=None):
@@ -777,6 +892,20 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         from apps.cities.models import City
 
         source = self.get_object()
+
+        # Duplicating is adapting: the copy is an editable derivative. Content
+        # whose licence doesn't allow derivatives (ND, all rights reserved, or
+        # no licence chosen) may only be duplicated by its author or a curator
+        # of its city. The copy always keeps the source's licence — it is never
+        # silently relicensed.
+        if not allows_derivatives(source.license) and not (
+            source.author_id == request.user.id or is_city_curator(request.user, source.city_id)
+        ):
+            return Response(
+                {'detail': _('The licence of this lesson plan does not allow adaptations.'),
+                 'code': 'license_forbids_derivatives'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         target_city = None
         payload = request.data if isinstance(request.data, dict) else {}
@@ -825,6 +954,7 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                 curriculum_alignment=source.curriculum_alignment,
                 pedagogical_approach=source.pedagogical_approach,
                 estimated_total_minutes=source.estimated_total_minutes,
+                license=source.license,
                 related_route=related_route,
                 status=LessonPlan.STATUS_DRAFT,
                 visibility=LessonPlan.VISIBILITY_PRIVATE,
@@ -832,9 +962,16 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                 city=clone_city,
             )
             for activity in source.activities.all():
+                questions = list(activity.questions.all())
                 activity.pk = None
                 activity.id = None
                 activity.lesson = clone
+                if adapting and activity.campaign_id and activity.campaign.city_id != target_city.pk:
+                    # An observation campaign belongs to one city's study.
+                    dropped += 1
+                    details.append({'field': 'campaign', 'source_title': activity.campaign.title,
+                                    'matched_title': None})
+                    activity.campaign = None
                 if adapting:
                     activity.heritage_item = _adapt(
                         'heritage_item', HeritageItem, activity.heritage_item)
@@ -860,8 +997,23 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
                         })
                         activity.lom_general = target_lom
                 activity.save()
-            # Standards are platform-level (country/framework) — always carried.
-            clone.standards.set(source.standards.all())
+                for question in questions:
+                    question.pk = None
+                    question.id = None
+                    question.activity = activity
+                    question.save()
+            # Standards belong to a country's curriculum: a copy re-homed in
+            # another country keeps only those of its new country (the same
+            # rule LessonPlanWriteSerializer.validate_standards enforces).
+            standards = list(source.standards.all())
+            country = getattr(clone_city, 'country', None)
+            kept = [st for st in standards if not country or st.country == country]
+            for st in standards:
+                if st not in kept:
+                    dropped += 1
+                    details.append({'field': 'standard', 'source_title': f'{st.code} ({st.framework})',
+                                    'matched_title': None})
+            clone.standards.set(kept)
             for rubric in source.rubrics.prefetch_related('criteria'):
                 criteria = list(rubric.criteria.all())
                 rubric.pk = None
@@ -953,66 +1105,290 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         """Retire a plan (any non-archived state → archived)."""
         return self._transition(request, to_status=LessonPlan.STATUS_ARCHIVED)
 
-    @action(detail=True, methods=['get'], url_path='export-scorm')
+    @action(detail=True, methods=['get'], url_path='export-scorm', throttle_scope='export')
     def export_scorm(self, request, pk=None):
-        """Bundle the heritage items referenced by this plan's activities into ONE
-        SCORM collection package titled after the plan.
+        """The plan as a playable package on the shared hp-player runtime.
 
-        ``?variant=scorm12|scorm2004`` (default scorm12). Only activities that link
-        a heritage_item contribute content; the activity ORDER is preserved. A plan
-        with no linked items → 400 (nothing to package).
+        ``?variant=scorm12|scorm2004|cmi5`` (default scorm12). Every block,
+        question and bound item travels in the package; completion, score and
+        per-question interactions are reported to the LMS as they happen.
+
+        ``?study=<id>`` builds an "LMS + study" package: it embeds the study's
+        consent text and a fresh write-only LRS credential, and reports xAPI
+        to the platform only for learners who consent inside the package.
+        Requires a data role in that study. ``?mastery=0.5`` sets the pass
+        mark (otherwise only completion is reported).
+
+        Packages contain the answer key (they grade inside the LMS), so they
+        are for education authors (teachers/curators/staff) and plan editors.
         """
+        from apps.research.authentication import issue_credential
+        from apps.research.models import Study
+        from apps.research.permissions import DATA_ROLES, has_study_role
+        from apps.research import xapi_profile
+        from .player import VARIANTS, build_unit_package
+
         plan = self.get_object()
+        if not (can_author_education(request.user) or can_edit_plan(request.user, plan)):
+            raise PermissionDenied('Packages include the answer key: for teachers and the plan\'s editors.')
 
         variant = request.query_params.get('variant', 'scorm12')
-        if variant not in ('scorm12', 'scorm2004'):
+        if variant not in VARIANTS:
             return Response(
-                {'error': f"Unknown variant '{variant}'. Use one of: scorm12, scorm2004."},
+                {'error': f"Unknown variant '{variant}'. Use one of: {', '.join(VARIANTS)}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not plan.activities.exists():
+            return Response({'error': 'This lesson plan has no activities to package.'},
+                            status=status.HTTP_400_BAD_REQUEST)
 
-        entries = []
-        seen_item_ids = set()
-        for activity in plan.activities.order_by('order').select_related('heritage_item'):
-            item = activity.heritage_item
-            if item is None or item.id in seen_item_ids:
-                continue
-            seen_item_ids.add(item.id)
-            entries.append({
-                'heritage_item': item,
-                'lom_data': _lom_data_for_item(item),
-                'media_files': _gather_item_media(item),
-            })
+        mastery = request.query_params.get('mastery')
+        if mastery is not None:
+            try:
+                mastery = float(mastery)
+            except ValueError:
+                mastery = -1
+            if not 0 <= mastery <= 1:
+                return Response({'error': 'mastery must be between 0 and 1.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not entries:
-            return Response(
-                {'error': 'This lesson plan has no activities linked to heritage items to package.'},
-                status=status.HTTP_400_BAD_REQUEST,
+        base_url = settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+        study_config = None
+        study_id = request.query_params.get('study')
+        if study_id:
+            study = Study.objects.filter(pk=study_id).first()
+            if study is None or not has_study_role(request.user, study, DATA_ROLES):
+                raise PermissionDenied('You need a researcher role in that study.')
+            form = study.current_consent_form()
+            if not study.is_collecting or form is None:
+                return Response({'error': 'The study must be active and have a consent form.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            expires = None
+            if study.ends_at:
+                expires = timezone.make_aware(
+                    datetime.datetime.combine(study.ends_at, datetime.time.max))
+            credential, secret = issue_credential(
+                study, f'Paquete {variant} · {plan.title}'[:200], request.user, expires_at=expires,
             )
+            study_config = {
+                'study': {
+                    'id': str(study.pk), 'title': study.title, 'consent_version': form.version,
+                    'consent_title': form.title, 'consent_body': form.body, 'data_uses': form.data_uses,
+                },
+                'lrs': {
+                    'endpoint': f'{base_url}/api/v1/xapi', 'key': credential.key, 'secret': secret,
+                    'iri_base': xapi_profile.BASE,
+                    'verbs': {k: iri for k, (iri, _m) in xapi_profile.VERBS.items()},
+                    'activity_types': xapi_profile.ACTIVITY_TYPES,
+                },
+            }
 
-        zip_file, filename = build_collection_scorm_zip(
-            title=plan.title,
-            description=plan.summary or '',
-            entries=entries,
-            package_format=variant,
+        zip_file, filename = build_unit_package(
+            plan, variant=variant, study_config=study_config, mastery_score=mastery,
+            platform_base_url=base_url,
         )
         return _zip_file_response(zip_file, filename)
 
-    @action(detail=True, methods=['get'], url_path='export-pdf')
+    @action(detail=True, methods=['get'], url_path='export-pdf', throttle_scope='export')
     def export_pdf(self, request, pk=None):
-        """Render this plan as a printable classroom handout (PDF, P.6).
+        """The plan as a printable PDF (P.6; two documents since V3 Fase 4).
 
-        Available to any authenticated user who can see the plan (visibility is
-        enforced by get_queryset). Includes the header, objectives, standards, the
-        activity sequence, and any rubrics.
+        ``?audience=teacher`` (default) — the teacher guide, WITH the answer key
+        and feedback: education authors and the plan's editors only.
+        ``?audience=participant`` — the participant sheet (questions without
+        answers, space to write, field-task checklist): anyone who can see the
+        plan, signed in or not (visibility is enforced by get_queryset).
         """
-        from .pdf import build_lesson_plan_pdf
+        from rest_framework.exceptions import NotAuthenticated
+        from .pdf import AUDIENCES, PDFLayoutTooComplex, build_lesson_plan_pdf
 
+        audience = request.query_params.get('audience', 'teacher')
+        if audience not in AUDIENCES:
+            return Response({'error': f"Unknown audience '{audience}'. Use one of: {', '.join(AUDIENCES)}."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if audience == 'teacher' and not request.user.is_authenticated:
+            raise NotAuthenticated()
         plan = self.get_object()
-        pdf_buf, filename = build_lesson_plan_pdf(plan)
+        if audience == 'teacher':
+            self._require_answer_key_access(plan)
+        try:
+            pdf_buf, filename = build_lesson_plan_pdf(plan, audience, platform_base_url=self._base_url(request))
+        except PDFLayoutTooComplex as exc:
+            return Response({'error': str(exc), 'code': 'pdf_layout'}, status=status.HTTP_400_BAD_REQUEST)
         response = FileResponse(pdf_buf, content_type='application/pdf')
         response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
         return response
+
+    # ---- V3 Fase 4: quiz + unit exports (all contain the answer key) --------
+
+    def _require_answer_key_access(self, plan):
+        if not (can_author_education(self.request.user) or can_edit_plan(self.request.user, plan)):
+            raise PermissionDenied('Exports include the answer key: for teachers and the plan\'s editors.')
+
+    def _base_url(self, request):
+        return settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+
+    def get_object(self):
+        plan = super().get_object()
+        if (self.action or '').startswith('export_'):
+            # Size caps also bound exports of plans written before the caps
+            # existed (each export renders every activity and question).
+            from django.db.models import Count
+
+            from .serializers import MAX_ACTIVITIES_PER_PLAN, MAX_QUESTIONS_PER_ACTIVITY
+            activities = plan.activities.annotate(n=Count('questions'))
+            if activities.count() > MAX_ACTIVITIES_PER_PLAN or activities.filter(
+                    n__gt=MAX_QUESTIONS_PER_ACTIVITY).exists():
+                from rest_framework.exceptions import ValidationError as DRFValidationError
+                raise DRFValidationError({'detail': f'Units over {MAX_ACTIVITIES_PER_PLAN} activities or '
+                                                 f'{MAX_QUESTIONS_PER_ACTIVITY} questions per activity '
+                                                 'cannot be exported.', 'code': 'plan_too_large'})
+        return plan
+
+    def _quiz_context(self, request):
+        """(plan, groups, attribution) or a 400 Response when there's no quiz."""
+        from .exports import export_context
+
+        plan = self.get_object()
+        self._require_answer_key_access(plan)
+        _activities, groups, attribution = export_context(plan, platform_base_url=self._base_url(request))
+        if not groups:
+            return plan, None, Response({'error': 'This lesson plan has no questions to export.'},
+                                        status=status.HTTP_400_BAD_REQUEST)
+        return plan, groups, attribution
+
+    @staticmethod
+    def _attachment(content, content_type, filename):
+        response = HttpResponse(content, content_type=content_type)
+        response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    @action(detail=True, methods=['get'], url_path='export-moodle-xml', throttle_scope='export')
+    def export_moodle_xml(self, request, pk=None):
+        """The plan's questions as a Moodle XML quiz (category ``$course$/<title>``)."""
+        from .exports.moodle import build_moodle_xml
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        content, filename = build_moodle_xml(plan, groups, attribution)
+        return self._attachment(content, 'application/xml; charset=utf-8', filename)
+
+    @action(detail=True, methods=['get'], url_path='export-gift', throttle_scope='export')
+    def export_gift(self, request, pk=None):
+        """The plan's questions in Moodle GIFT (plain text)."""
+        from .exports.gift import build_gift
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        text, filename = build_gift(plan, groups, attribution)
+        return self._attachment(text.encode('utf-8'), 'text/plain; charset=utf-8', filename)
+
+    @action(detail=True, methods=['get'], url_path='export-qti3', throttle_scope='export')
+    def export_qti3(self, request, pk=None):
+        """The plan's quiz as an IMS QTI 3.0 package (items + test + manifest)."""
+        from .exports.qti3 import build_qti3_zip
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        lang = (getattr(plan.city, 'default_language', None) or 'es')[:2]
+        zip_file, filename = build_qti3_zip(title=plan.title, groups=groups, identifier=str(plan.id),
+                                            attribution=attribution, lang=lang)
+        return _zip_file_response(zip_file, filename)
+
+    @action(detail=True, methods=['get'], url_path='export-cc', throttle_scope='export')
+    def export_cc(self, request, pk=None):
+        """The whole unit as an IMS Common Cartridge 1.3 (``.imscc``)."""
+        from .exports import export_context
+        from .exports.cc import build_common_cartridge
+
+        plan = self.get_object()
+        self._require_answer_key_access(plan)
+        if not plan.activities.exists():
+            return Response({'error': 'This lesson plan has no activities to package.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        base_url = self._base_url(request)
+        _activities, groups, attribution = export_context(plan, platform_base_url=base_url)
+        zip_file, filename = build_common_cartridge(plan, groups, attribution, platform_base_url=base_url)
+        response = _zip_file_response(zip_file, filename)
+        response['Content-Type'] = 'application/vnd.ims.imscc+zip'
+        return response
+
+
+class LessonActivityViewSet(viewsets.GenericViewSet):
+    """/lesson-activities/{id}/questions/ — an activity's own quiz.
+
+    GET: editors (plan author, city curator, staff) get the answer key,
+    everyone else the learner shape. PUT replaces the whole list (editors).
+    POST import-bank/ copies the bound heritage item's question bank in, so
+    the plan can then diverge from it without touching the shared bank.
+    """
+
+    queryset = LessonActivity.objects.select_related('lesson', 'lom_general')
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get_queryset(self):
+        plans = visible_lesson_plans(self.request.user)
+        return super().get_queryset().filter(lesson__in=plans)
+
+    def _require_editor(self, activity):
+        if not can_edit_plan(self.request.user, activity.lesson):
+            raise PermissionDenied()
+
+    @action(detail=True, methods=['get', 'put'])
+    def questions(self, request, pk=None):
+        activity = self.get_object()
+        if request.method == 'GET':
+            serializer_class = (ActivityQuestionSerializer if can_edit_plan(request.user, activity.lesson)
+                                else ActivityQuestionPublicSerializer)
+            return Response(serializer_class(activity.questions.all(), many=True).data)
+        self._require_editor(activity)
+        serializer = ActivityQuestionSerializer(data=request.data, many=True,
+                                                max_length=MAX_QUESTIONS_PER_ACTIVITY)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            keep = {str(q['id']) for q in serializer.validated_data if q.get('id')}
+            activity.questions.exclude(id__in=keep).delete()
+            existing = {str(q.id): q for q in activity.questions.all()}
+            raw = request.data if isinstance(request.data, list) else []
+            for position, data in enumerate(serializer.validated_data):
+                data = dict(data)
+                question = existing.get(str(data.pop('id', '')))
+                data.setdefault('order', position)
+                if question is None:
+                    # Provenance can be declared when a question is first
+                    # created (accepted from the AI generator); never changed.
+                    sent = raw[position] if position < len(raw) and isinstance(raw[position], dict) else {}
+                    ActivityQuestion.objects.create(activity=activity, ai_generated=sent.get('ai_generated') is True,
+                                                    **data)
+                else:
+                    for attr, value in data.items():
+                        setattr(question, attr, value)
+                    question.save()
+        return Response(ActivityQuestionSerializer(activity.questions.all(), many=True).data)
+
+    @action(detail=True, methods=['post'], url_path='import-bank')
+    def import_bank(self, request, pk=None):
+        activity = self.get_object()
+        self._require_editor(activity)
+        if activity.lom_general_id is None:
+            return Response({'detail': 'This activity has no bound question bank.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        offset = activity.questions.count()
+        bank = list(activity.lom_general.questions.all())
+        if offset + len(bank) > MAX_QUESTIONS_PER_ACTIVITY:
+            return Response({'detail': f'An activity holds up to {MAX_QUESTIONS_PER_ACTIVITY} questions.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        for position, source in enumerate(bank):
+            ActivityQuestion.objects.create(
+                activity=activity, order=offset + position, question_type=source.question_type,
+                prompt=source.prompt, choices=source.choices, correct_response=source.correct_response,
+                feedback=source.feedback, source_question=source,
+            )
+        return Response(ActivityQuestionSerializer(activity.questions.all(), many=True).data,
+                        status=status.HTTP_201_CREATED)
 
 
 class CurriculumStandardViewSet(viewsets.ReadOnlyModelViewSet):

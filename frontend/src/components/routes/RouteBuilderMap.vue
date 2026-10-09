@@ -3,9 +3,11 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
+import '@/utils/leafletMotion'
 import 'leaflet/dist/leaflet.css'
 import type { Point } from '@/types/heritage'
 import { useCityStore } from '@/stores/city'
+import { useMapChrome } from '@/composables/useMapChrome'
 
 const cityStore = useCityStore()
 
@@ -29,6 +31,8 @@ const emit = defineEmits<{ remove: [heritageItemId: string] }>()
 
 const { t } = useI18n()
 const mapEl = ref<HTMLElement | null>(null)
+// Stops are fixed heritage items: "my location" adds nothing to authoring.
+const chrome = useMapChrome({ locate: false })
 let map: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 let lineLayer: L.Polyline | null = null
@@ -59,6 +63,7 @@ function init() {
     maxZoom: 19,
   }).addTo(map)
   markersLayer = L.layerGroup().addTo(map)
+  chrome.attach(map)
   render()
 }
 
@@ -77,7 +82,7 @@ function render() {
     const latlng = stopLatLng(stop)
     if (!latlng) return
     latLngs.push(latlng)
-    const marker = L.marker(latlng, { icon: createNumberedIcon(stop.order) })
+    const marker = L.marker(latlng, { icon: createNumberedIcon(stop.order), title: `${stop.order}. ${stop.title || ''}` })
     const removeLabel = t('routesUi.actions.remove')
     const html = document.createElement('div')
     html.style.minWidth = '160px'
@@ -116,6 +121,7 @@ watch(() => props.stops, () => render(), { deep: true })
 onMounted(init)
 onBeforeUnmount(() => {
   if (map) {
+    chrome.detach()
     map.remove()
     map = null
     markersLayer = null
