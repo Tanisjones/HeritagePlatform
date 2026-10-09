@@ -38,6 +38,7 @@ from xml.etree import ElementTree as ET
 from ..scorm import _pretty_xml, _slugify_filename
 from .common import (
     attribution_html, file_slug, flat_questions, normalise_question, one_line, plain_title, safe_identifier,
+    xml_safe,
 )
 
 QTI3_NS = 'http://www.imsglobal.org/xsd/imsqtiasi_v3p0'
@@ -219,7 +220,7 @@ def build_manifest_xml(package_id: str, title: str, items, test=None, extra_file
 def _attribution_page(title, attribution) -> str:
     import html as _html
     body = attribution_html(attribution) if attribution else ''
-    return (
+    return xml_safe(
         '<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8">'
         f'<title>Créditos · {_html.escape(title)}</title></head><body>'
         f'<h1>Créditos</h1>{body}</body></html>'

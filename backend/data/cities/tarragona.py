@@ -562,7 +562,7 @@ ITEMS = [
             "Torre romana del siglo I d.C. que articulaba el foro provincial de "
             "Tárraco y conectaba el recinto de culto con la plaza de "
             "representación y el circo. Reconvertida en residencia real medieval "
-            "—de ahí el nombre de «Casa del Rei»—, hoy alberga parte del Museo de "
+            "—de ahí el nombre de «Castell del Rei»—, hoy alberga parte del Museo de "
             "Historia y ofrece desde su terraza una vista completa de la ciudad."
         ),
         "location": Point(1.25801, 41.11654),  # OSM — Torre del Pretori
@@ -632,6 +632,9 @@ ITEMS = [
     },
     {
         "title": "Foro de la Colonia",
+        # REVISAR: ubicación — los restos visitables del foro de la colonia están en
+        # el entorno de la calle Lleida; confirmar si la mención a la calle
+        # Cavallers (Part Alta) es correcta antes de seguir enseñándola.
         "description": (
             "Foro local de la colonia de Tárraco, situado en la ciudad baja cerca "
             "del puerto. Conserva columnas y basamentos del recinto donde se "
@@ -818,6 +821,9 @@ ITEMS = [
     },
     {
         "title": "Portal del Roser",
+        # REVISAR: datación «siglo XVIII» — verificar con una fuente (la puerta suele
+        # asociarse a las reformas de la muralla de época moderna); la enseñan el
+        # quiz y la ruta de data/education/tarragona.py.
         "description": (
             "Puerta monumental abierta en la muralla en el siglo XVIII para "
             "comunicar la ciudad amurallada con el arrabal. Conserva el escudo de "
@@ -1043,6 +1049,8 @@ ITEMS = [
     },
     {
         "title": "Mercado Central de Tarragona",
+        # REVISAR: estilo — la ficha lo llama «modernista» y a la vez «noucentista»;
+        # comprobar cuál es la adscripción correcta y unificar.
         "description": (
             "Edificio modernista inaugurado en 1915, obra de Josep Maria Pujol de "
             "Barberà, con estructura de hierro y vidrio. Corazón del comercio de "

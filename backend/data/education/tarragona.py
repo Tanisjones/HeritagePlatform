@@ -118,6 +118,7 @@ LESSON_PLANS = [
     # ── 1 · La ciudad romana ────────────────────────────────────────────────
     {
         "title": "Un día en Tárraco: la vida en una ciudad romana",
+        "key": "tarragona:un-dia-en-tarraco",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Estudiantes universitarios y docentes en formación recorren la Ruta de la "
             "Tárraco Romana, relacionan cada monumento con una función de la vida "
@@ -321,6 +322,7 @@ LESSON_PLANS = [
     # ── 2 · Castells ─────────────────────────────────────────────────────────
     {
         "title": "Fuerza, equilibrio y seny: los castells como patrimonio vivo",
+        "key": "tarragona:castells",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Un grupo de personas adultas analiza los castells como Patrimonio Cultural "
             "Inmaterial de la Humanidad, observa una actuación o un ensayo de una colla "
@@ -511,6 +513,7 @@ LESSON_PLANS = [
     # ── 3 · Foro Provincial y Part Alta ─────────────────────────────────────
     {
         "title": "Una ciudad en capas: el Foro Provincial y la Part Alta de Tarragona",
+        "key": "tarragona:ciudad-en-capas",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Estudiantes universitarios recorren la Ruta del Foro Provincial y la Part "
             "Alta para leer la ciudad como una superposición de capas —romana, "
@@ -583,10 +586,11 @@ LESSON_PLANS = [
                     "<ul>"
                     "<li><strong>Pretorio</strong>: torre romana del siglo I d.C. que articulaba "
                     "el foro provincial, reconvertida en residencia real medieval —de ahí el "
-                    "nombre de «Casa del Rei»—; hoy alberga parte del Museo de Historia.</li>"
+                    "nombre de «Castell del Rei»—; hoy alberga parte del Museo de Historia.</li>"
                     "<li><strong>Casa Castellarnau</strong>: casa señorial gótica del siglo XV, "
                     "con patio noble, artesonados y mobiliario de los siglos XVIII y XIX; hoy "
                     "sala del Museo de Historia.</li>"
+                    # REVISAR: datación «siglo XVIII» del Portal del Roser (ver data/cities/tarragona.py).
                     "<li><strong>Portal del Roser</strong>: puerta abierta en la muralla en el "
                     "siglo XVIII para comunicar la ciudad amurallada con el arrabal.</li>"
                     "<li><strong>MNAT</strong>: principal museo de la Tárraco romana, fundado "
@@ -665,11 +669,13 @@ LESSON_PLANS = [
                     {
                         "question_type": "short_answer",
                         "prompt": "¿Qué nombre recibe también el Pretorio por haber sido residencia real medieval? Responde con tres palabras.",
-                        "correct_response": "Casa del Rei",
-                        "feedback": "La ficha del Pretorio explica que su reconversión en residencia real medieval le dio el nombre de «Casa del Rei».",
+                        "correct_response": "Castell del Rei",
+                        "feedback": "La ficha del Pretorio explica que su reconversión en residencia real medieval le dio el nombre de «Castell del Rei».",
                         "points": 1,
                     },
                     # Portal del Roser
+                    # REVISAR: el feedback repite la datación «siglo XVIII» de la ficha
+                    # (pendiente de verificar en data/cities/tarragona.py).
                     {
                         "question_type": "true_false",
                         "prompt": "El Portal del Roser es una puerta romana del siglo I d.C.",
@@ -718,6 +724,7 @@ LESSON_PLANS = [
     # ── 4 · El territorio de Tárraco ────────────────────────────────────────
     {
         "title": "Más allá de las murallas: la Vía Augusta y el territorio de Tárraco",
+        "key": "tarragona:via-augusta",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Docentes en formación recorren en vehículo la Ruta de la Tárraco Monumental "
             "por las afueras —cantera, torre funeraria, arco, villa y mausoleo— para "
@@ -931,6 +938,7 @@ LESSON_PLANS = [
     # ── 5 · Santa Tecla: fuego, gigantes y bestiario ────────────────────────
     {
         "title": "Fuego, gigantes y dragones: el seguici popular de Santa Tecla",
+        "key": "tarragona:seguici-santa-tecla",  # stable seed identity (LessonPlan.seed_key)
         "summary": (
             "Un grupo de personas adultas estudia la fiesta mayor de Tarragona —su "
             "seguici con gigantes, bestiario, Ball de Diables y correfoc— y la leyenda de "

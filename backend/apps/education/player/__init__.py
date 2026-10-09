@@ -19,6 +19,7 @@ from django.utils.text import slugify
 
 from apps.heritage.licensing import license_label
 
+from ..exports.common import published_bank, published_item, published_route, xml_safe
 from ..scorm import (
     _build_imsmanifest_2004_xml, _build_imsmanifest_xml, _pretty_xml, _slugify_filename,
     build_ieee_lom_xml,
@@ -80,11 +81,14 @@ def unit_data(plan, *, platform_base_url=''):
     city = plan.city
     activities = []
     for activity in plan.activities.order_by('order').select_related(
-        'heritage_item__main_image', 'route', 'educational_resource', 'lom_general', 'campaign',
+        'heritage_item__main_image', 'route', 'educational_resource', 'lom_general__heritage_item', 'campaign',
         'visualization__city',
     ).prefetch_related('questions'):
         content = None
-        item = activity.heritage_item
+        # Only content that is still published travels in a package: a bound
+        # item/route that went back to draft (or was withdrawn) is skipped.
+        item = published_item(activity)
+        route = published_route(activity)
         if item is not None:
             image = item.main_image or item.images.first()
             content = {'title': item.title, 'description': item.description}
@@ -92,14 +96,16 @@ def unit_data(plan, *, platform_base_url=''):
                 path = _media_name(image)
                 media[path] = image
                 content.update(image=path, image_alt=image.alt_text or item.title)
-        elif activity.route is not None:
-            content = {'title': activity.route.title, 'description': activity.route.description}
+        elif route is not None:
+            content = {'title': route.title, 'description': route.description}
         elif activity.educational_resource is not None:
             content = {'title': activity.educational_resource.title,
                        'description': activity.educational_resource.description}
         questions = list(activity.questions.all())
-        if not questions and activity.lom_general_id:
-            questions = list(activity.lom_general.questions.all())  # legacy bank binding
+        if not questions:
+            bank = published_bank(activity)  # legacy bank binding
+            if bank is not None:
+                questions = list(bank.questions.all())
         entry = {
             'id': str(activity.id), 'title': activity.title, 'kind': activity.kind,
             'activity_type': activity.activity_type, 'duration_minutes': activity.duration_minutes,
@@ -210,7 +216,7 @@ def build_unit_package(plan, *, variant='scorm2004', study_config=None, mastery_
 
 
 def _escape(text):
-    return (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return xml_safe(text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
 __all__ = ['build_unit_package', 'unit_data', 'VARIANTS']

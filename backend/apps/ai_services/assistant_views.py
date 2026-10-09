@@ -333,17 +333,45 @@ class CurriculumAlignView(APIView):
     """POST /ai/assist/curriculum-align/ {lesson, language} → {suggestions:
     [{id, code, subject, description, reason}]}: standards of the plan's
     country that fit it, chosen by the model from the real catalogue (codes
-    not in the catalogue are dropped). Nothing is saved: the teacher picks."""
+    not in the catalogue are dropped). Nothing is saved: the teacher picks.
+
+    A code repeated in two frameworks of the same country is written
+    ``FRAMEWORK:CODE`` in the catalogue sent to the model (and matched back
+    by (framework, code)), so two standards can never collide. The unit's
+    text sent to the provider is bounded (see the MAX_* limits)."""
 
     permission_classes = [IsEducationAuthor]
     MAX_CANDIDATES = 400
+    MAX_UNIT_TEXT = 4000        # summary + objectives, characters
+    MAX_SUMMARY = 2000
+    MAX_OBJECTIVE = 500
+    MAX_ACTIVITIES = 20
+    MAX_INSTRUCTIONS = 600      # per activity
+    MAX_ACTIVITY_TEXT = 6000    # all activities' instructions together
+
+    @classmethod
+    def _unit_text(cls, plan):
+        """(summary, objectives) capped at MAX_UNIT_TEXT characters together."""
+        summary = str(plan.summary or '')[:cls.MAX_SUMMARY]
+        budget = cls.MAX_UNIT_TEXT - len(summary)
+        objectives = []
+        for objective in plan.objectives if isinstance(plan.objectives, list) else []:
+            text = str(objective or '')[:cls.MAX_OBJECTIVE]
+            if budget <= 0:
+                break
+            objectives.append(text[:budget])
+            budget -= len(objectives[-1])
+        return summary, objectives
 
     def post(self, request):
         import re
+        from collections import Counter
 
         from apps.education.models import CurriculumStandard, LessonPlan
         from apps.education.serializers import can_edit_plan
 
+        if not isinstance(request.data, dict):
+            raise ValidationError({'detail': 'A JSON object is required.'})
         plan = get_object_or_404(LessonPlan.objects.select_related('city'),
                                  pk=_uuid(request.data.get('lesson'), 'lesson'))
         if not can_edit_plan(request.user, plan):
@@ -352,30 +380,43 @@ class CurriculumAlignView(APIView):
                           .order_by('framework', 'subject', 'code')[:self.MAX_CANDIDATES])
         if not candidates:
             raise ValidationError({'lesson': 'No curriculum catalogue for this country yet.'})
-        by_code = {c.code: c for c in candidates}
-        activities = [
-            {'title': a.title, 'type': a.activity_type, 'kind': a.kind,
-             'instructions': re.sub(r'<[^>]+>', ' ', a.instructions or '')[:600]}
-            for a in plan.activities.order_by('order')[:20]
-        ]
+        repeated = {code for code, n in Counter(c.code for c in candidates).items() if n > 1}
+
+        def token(standard):
+            return f'{standard.framework}:{standard.code}' if standard.code in repeated else standard.code
+
+        by_key = {(c.framework, c.code): c for c in candidates}
+        by_token = {token(c): c for c in candidates}
+        activities, activity_budget = [], self.MAX_ACTIVITY_TEXT
+        for a in plan.activities.order_by('order')[:self.MAX_ACTIVITIES]:
+            text = re.sub(r'<[^>]+>', ' ', a.instructions or '')[:min(self.MAX_INSTRUCTIONS, max(activity_budget, 0))]
+            activity_budget -= len(text)
+            activities.append({'title': a.title[:200], 'type': a.activity_type, 'kind': a.kind,
+                               'instructions': text})
+        summary, objectives = self._unit_text(plan)
         language = str(request.data.get('language') or 'es')[:10]
         result, _config = _json_call(
             request, 'curriculum_align', _vars(request, language, city=plan.city),
-            {'unit': {'title': plan.title, 'summary': plan.summary, 'subject': plan.subject,
-                      'grade_level': plan.grade_level, 'objectives': plan.objectives, 'activities': activities},
-             'catalogue': [f'{c.code} | {c.framework} | {c.subject} | {c.grade_level} | {c.description}'
+            {'unit': {'title': plan.title, 'summary': summary, 'subject': plan.subject,
+                      'grade_level': plan.grade_level, 'objectives': objectives, 'activities': activities},
+             'catalogue': [f'{token(c)} | {c.framework} | {c.subject} | {c.grade_level} | {c.description}'
                            for c in candidates]},
             city=plan.city,
         )
         suggestions, seen = [], set()
         raw = result.get('suggestions') if isinstance(result, dict) else None
         for entry in raw if isinstance(raw, list) else []:
-            code = str((entry or {}).get('code') or '').strip() if isinstance(entry, dict) else ''
-            standard = by_code.get(code)
-            if standard is None or code in seen:
+            if not isinstance(entry, dict):
                 continue
-            seen.add(code)
-            suggestions.append({'id': str(standard.id), 'code': code, 'subject': standard.subject,
+            code = str(entry.get('code') or '').strip()
+            framework = str(entry.get('framework') or '').strip()
+            standard = by_key.get((framework, code)) if framework else None
+            if standard is None:
+                standard = by_token.get(code)  # unique code, or FRAMEWORK:CODE
+            if standard is None or standard.pk in seen:
+                continue
+            seen.add(standard.pk)
+            suggestions.append({'id': str(standard.id), 'code': standard.code, 'subject': standard.subject,
                                 'description': standard.description,
                                 'reason': str(entry.get('reason') or '')[:400]})
         return Response({'suggestions': suggestions[:8]})

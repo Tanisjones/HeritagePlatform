@@ -12,10 +12,15 @@ Mapping (our type → Moodle qtype):
 - ``multiple_choice`` → ``multichoice`` ``<single>false</single>``; each
   correct option scores ``100 / n_correct`` (so all correct = 100) and each
   wrong option ``-100 / n_wrong`` (so ticking every box nets 0 — Moodle
-  clamps a question's grade at 0). Both families of values (100/n and -100/n
-  for n = 1..10) are in Moodle's allowed grade list, so the importer never
-  has to round them. This is the closest partial-credit equivalent of the
-  platform's own all-or-nothing grading that does not reward guessing.
+  clamps a question's grade at 0). Moodle only accepts the grades in its
+  fixed list (:data:`MOODLE_GRADES`; 100/n is in it for n = 1..10). For any
+  other count :func:`multichoice_fractions` splits the 100 % between the two
+  allowed values around 100/n so the options add up to as close to 100 as
+  possible WITHOUT exceeding it (e.g. 11 correct → nine at 10 % and two at
+  5 %), never letting the importer round a value up past a total of 100.
+  The wrong options get the same treatment with negative values. This is
+  the closest partial-credit equivalent of the platform's own all-or-nothing
+  grading that does not reward guessing.
 - ``true_false``      → ``truefalse`` (the true or the false answer at 100).
 - ``short_answer``    → ``shortanswer`` with ``correct_response`` as the only
   100 % answer (case-insensitive). With no expected answer it becomes an
@@ -36,6 +41,42 @@ from ..scorm import _pretty_xml
 from .common import (
     attribution_html, attribution_lines, file_slug, flat_questions, one_line, plain_title, text_to_html,
 )
+
+
+# Moodle's allowed answer grades (question_bank::fraction_options_full), in %.
+MOODLE_GRADES = (100.0, 90.0, 250 / 3, 80.0, 75.0, 70.0, 200 / 3, 60.0, 50.0, 40.0, 100 / 3, 30.0, 25.0,
+                 20.0, 50 / 3, 100 / 7, 12.5, 100 / 9, 10.0, 5.0)
+_EPS = 1e-6
+
+
+def split_grades(n: int) -> list[float]:
+    """``n`` allowed Moodle grades (descending) whose sum is as close as possible
+    to 100 without exceeding it: 100/n each when Moodle allows it, otherwise a
+    mix of the allowed values just below and just above 100/n."""
+    if n <= 0:
+        return []
+    target = 100 / n
+    exact = next((g for g in MOODLE_GRADES if abs(g - target) < _EPS), None)
+    if exact is not None:
+        return [exact] * n
+    below = max((g for g in MOODLE_GRADES if g < target), default=0.0)
+    above = min((g for g in MOODLE_GRADES if g > target), default=below)
+    values = [below] * n
+    total = below * n
+    for i in range(n):
+        if total - below + above > 100 + _EPS:
+            break
+        values[i] = above
+        total += above - below
+    return values
+
+
+def multichoice_fractions(choices) -> list[float]:
+    """Per-choice grade (%) of a multiple-response question, in choice order:
+    correct options share +100, wrong options share -100 (see module doc)."""
+    positive = iter(split_grades(sum(1 for c in choices if c['correct'])))
+    negative = iter(split_grades(sum(1 for c in choices if not c['correct'])))
+    return [next(positive) if c['correct'] else -next(negative) for c in choices]
 
 
 def _fraction(value: float) -> str:
@@ -92,13 +133,9 @@ def build_question(index: int, q: dict) -> ET.Element:
         ET.SubElement(node, 'answernumbering').text = 'abc'
         for tag in ('correctfeedback', 'partiallycorrectfeedback', 'incorrectfeedback'):
             _text(node, tag, '')
-        n_correct = sum(1 for c in q['choices'] if c['correct'])
-        n_wrong = len(q['choices']) - n_correct
-        for choice in q['choices']:
-            if multiple:
-                value = (100 / n_correct) if choice['correct'] else (-100 / n_wrong)
-            else:
-                value = 100 if choice['correct'] else 0
+        weights = multichoice_fractions(q['choices']) if multiple else [
+            100 if c['correct'] else 0 for c in q['choices']]
+        for choice, value in zip(q['choices'], weights):
             _answer(node, _fraction(value), choice['text'])
     elif moodle_type == 'truefalse':
         truth = bool(q.get('truth'))

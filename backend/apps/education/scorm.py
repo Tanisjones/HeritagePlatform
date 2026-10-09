@@ -36,7 +36,26 @@ def _guess_mime(name: str, fallback: str = "application/octet-stream") -> str:
     return guessed or fallback
 
 
+def _xml_scrub(elem: ET.Element) -> None:
+    """Strip XML-1.0-illegal characters from every text, tail and attribute
+    of the tree (comments included) — free text from the database (a vertical
+    tab pasted into a title…) must never make a package ill-formed."""
+    from .exports.common import xml_safe
+
+    for node in elem.iter():
+        if node.text:
+            node.text = xml_safe(node.text)
+        if node.tail:
+            node.tail = xml_safe(node.tail)
+        if node.attrib:
+            for key, value in list(node.attrib.items()):
+                node.attrib[key] = xml_safe(value)
+
+
 def _pretty_xml(elem: ET.Element) -> str:
+    """Serialize ``elem`` (scrubbed of XML-illegal characters, indented). Every
+    XML document the education app builds goes through here."""
+    _xml_scrub(elem)
     # ET.indent exists in Python 3.9+. Keep it best-effort.
     try:
         ET.indent(elem, space="  ")

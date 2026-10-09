@@ -1831,8 +1831,8 @@ class SeedEducationCommandTest(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
         User = get_user_model()
-        # The seeder prefers author b@b.com, else a superuser.
-        User.objects.create_user(username='seed_curator', email='b@b.com', password='b', is_staff=True)
+        # The seed author is named explicitly (--author-email) outside development.
+        User.objects.create_user(username='seed_curator', email='seed@example.com', password='b', is_staff=True)
         # A city whose slug matches data/education/riobamba.py, with the country
         # the linked MinEduc standards live under.
         self.city = make_city(slug='riobamba', name='Riobamba', country='EC')
@@ -1853,7 +1853,7 @@ class SeedEducationCommandTest(TestCase):
         n_plans = len(dataset.LESSON_PLANS)
         n_acts = sum(len(p['activities']) for p in dataset.LESSON_PLANS)
 
-        call_command('seed_education', 'riobamba')
+        call_command('seed_education', 'riobamba', author_email='seed@example.com')
         res = EducationalResource.objects.filter(city=self.city).count()
         plans = LessonPlan.objects.filter(city=self.city).count()
         acts = LessonActivity.objects.filter(lesson__city=self.city).count()
@@ -1861,9 +1861,9 @@ class SeedEducationCommandTest(TestCase):
         self.assertEqual(plans, n_plans)
         self.assertEqual(acts, n_acts)
 
-        # Re-running does not duplicate (keyed by title+city; activities upserted
-        # by position).
-        call_command('seed_education', 'riobamba')
+        # Re-running does not duplicate (keyed by seed key + seed author;
+        # activities upserted by position).
+        call_command('seed_education', 'riobamba', author_email='seed@example.com')
         self.assertEqual(EducationalResource.objects.filter(city=self.city).count(), 4)
         self.assertEqual(LessonPlan.objects.filter(city=self.city).count(), n_plans)
         self.assertEqual(LessonActivity.objects.filter(lesson__city=self.city).count(), n_acts)

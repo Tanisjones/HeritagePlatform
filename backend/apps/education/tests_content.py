@@ -200,7 +200,7 @@ class SeedLearningUnitsTest(TestCase):
                 call_command("seed_city", slug, skip_media_downloads=True, stdout=sink)
         for slug in CITY_SLUGS:
             out = io.StringIO()
-            call_command("seed_education", slug, stdout=out)
+            call_command("seed_education", slug, dev_author=True, stdout=out)
             cls.output[slug] = out.getvalue()
 
     def _plans(self, slug):
@@ -281,7 +281,7 @@ class SeedLearningUnitsTest(TestCase):
         }
         for slug in CITY_SLUGS:
             # The alias command runs the very same seeder.
-            call_command("seed_learning_units", slug, stdout=io.StringIO())
+            call_command("seed_learning_units", slug, dev_author=True, stdout=io.StringIO())
         for slug in CITY_SLUGS:
             after = (
                 self._plans(slug).count(),
