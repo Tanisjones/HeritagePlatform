@@ -41,6 +41,7 @@ services:
       SEED_HERITAGE_RESET: ${SEED_HERITAGE_RESET:-false}
       SEED_HERITAGE_SKIP_MEDIA_DOWNLOADS: ${SEED_HERITAGE_SKIP_MEDIA_DOWNLOADS:-false}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      SYNC_CITY_BRANDING: ${SYNC_CITY_BRANDING:-true}
     depends_on:
       db:
         condition: service_healthy

@@ -65,6 +65,10 @@ services:
       SEED_HERITAGE_RESET: ${SEED_HERITAGE_RESET:-false}
       SEED_HERITAGE_SKIP_MEDIA_DOWNLOADS: ${SEED_HERITAGE_SKIP_MEDIA_DOWNLOADS:-false}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # Per-city branding (hero image + accent color) from data/cities/. Content
+      # -free, so unlike seeding it defaults ON in prod — it is what gives each
+      # city a distinct card on the gateway.
+      SYNC_CITY_BRANDING: ${SYNC_CITY_BRANDING:-true}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
       GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
     volumes:

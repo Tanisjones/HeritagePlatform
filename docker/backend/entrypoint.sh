@@ -23,6 +23,15 @@ if [ "${CREATE_SUPERUSER:-true}" = "true" ]; then
   python manage.py createsuperuser --noinput || true
 fi
 
+# Per-city branding (hero image, accent color, description) from the
+# data/cities/ datasets. Content-free and idempotent, so unlike seeding this
+# runs in production too — without it the gateway shows an identical gradient
+# card for every city. Fills blanks only; admin edits survive.
+if [ "${SYNC_CITY_BRANDING:-true}" = "true" ]; then
+  echo "Syncing city branding..."
+  python manage.py sync_city_branding || true
+fi
+
 if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
   echo "Seeding demo data..."
   python manage.py seed_demo_data || true

@@ -50,6 +50,50 @@ function themeColorMeta(): HTMLMetaElement {
   return meta
 }
 
+/**
+ * Stable hue (0–359) for a slug. Bounded per iteration so long slugs can't
+ * overflow, and deterministic so a city keeps the same identity across
+ * reloads, devices and deployments.
+ */
+function hashHue(slug: string): number {
+  let hash = 0
+  for (let i = 0; i < slug.length; i++) {
+    hash = (hash * 31 + slug.charCodeAt(i)) % 360
+  }
+  return hash
+}
+
+/**
+ * Fallback backdrop for a city with no hero image — cities onboarded through
+ * the admin have no `data/cities/` dataset to pull one from. Derived from the
+ * brand color when set, otherwise from the slug, so every city still reads as
+ * visually distinct instead of sharing one platform gradient.
+ */
+export function cityFallbackGradient(city: Partial<City> | null | undefined): string {
+  const rgb = city?.brand_color ? parseHex(city.brand_color) : null
+  if (rgb) {
+    return `linear-gradient(135deg, ${mix(rgb, 0.15, 'white')}, ${mix(rgb, 0.45, 'black')})`
+  }
+  const hue = hashHue(city?.slug ?? '')
+  return `linear-gradient(135deg, hsl(${hue} 45% 52%), hsl(${(hue + 40) % 360} 55% 28%))`
+}
+
+/**
+ * `background-image` for a city card or landing banner: the city's own photo
+ * when it has one, else its deterministic gradient. Both branches go through
+ * one property so callers don't juggle a class/style split.
+ */
+export function cityBackgroundStyle(
+  city: Partial<City> | null | undefined,
+): Record<string, string> {
+  const hero = city?.hero_image
+  return {
+    backgroundImage: hero
+      ? `url('${hero.replace(/'/g, '%27')}')`
+      : cityFallbackGradient(city),
+  }
+}
+
 /** Apply (or clear, when the city has no brand color) the per-city palette. */
 export function applyCityTheme(city: City | null | undefined): void {
   const root = document.documentElement

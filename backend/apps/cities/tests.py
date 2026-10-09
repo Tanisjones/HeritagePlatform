@@ -1,12 +1,19 @@
+import os
 from importlib import import_module
+from io import BytesIO, StringIO
 
 from django.apps import apps as global_apps
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.users.models import UserProfile, UserRole
 
+from .branding import HERO_MAX_WIDTH, sync_branding
 from .models import CityRole
 from .testing import make_city, make_city_curator
 
@@ -503,3 +510,115 @@ class PartEAdminOpsTests(APITestCase):
         self.assertEqual(page.status_code, 200)
         page = client.get(f'/admin/cities/city/{self.city.id}/change/')
         self.assertEqual(page.status_code, 200)
+
+
+class CityBrandingSyncTests(TestCase):
+    """`sync_city_branding` / apps.cities.branding — the prod path that gives
+    each city its own hero image without seeding any heritage content."""
+
+    def setUp(self):
+        self.city = make_city(slug='branding-test', name='Branding Test')
+        self.city_def = {
+            'brand_color': '#1F6F8B',
+            'description': 'Una ciudad de prueba.',
+            'description_en': 'A test city.',
+            'hero_image_url': 'https://example.invalid/hero.jpg',
+        }
+
+    def tearDown(self):
+        if self.city.hero_image:
+            self.city.hero_image.delete(save=False)
+
+    @staticmethod
+    def _jpeg(width=2400, height=1200):
+        """A real JPEG, so ImageField validation and the optimizer both run."""
+        from PIL import Image
+
+        buffer = BytesIO()
+        Image.new('RGB', (width, height), (40, 90, 130)).save(buffer, format='JPEG')
+        return ContentFile(buffer.getvalue())
+
+    def _downloader(self, image=None):
+        content = self._jpeg() if image is None else image
+        return lambda url, timeout=15: content
+
+    def test_fills_blank_branding_and_downscales_hero(self):
+        changed = sync_branding(
+            self.city, self.city_def, downloader=self._downloader()
+        )
+
+        self.assertEqual(
+            set(changed),
+            {'brand_color', 'description', 'description_en', 'hero_image'},
+        )
+        self.city.refresh_from_db()
+        self.assertEqual(self.city.brand_color, '#1F6F8B')
+        self.assertTrue(self.city.hero_image)
+        # 2400px original must come back at the web-sized cap, not verbatim.
+        self.assertEqual(self.city.hero_image.width, HERO_MAX_WIDTH)
+        self.assertEqual(self.city.hero_image.height, HERO_MAX_WIDTH // 2)
+
+    def test_does_not_clobber_existing_branding(self):
+        """Curator edits in the admin must survive every redeploy."""
+        self.city.brand_color = '#AA0000'
+        self.city.description = 'Editado a mano'
+        self.city.save()
+
+        changed = sync_branding(
+            self.city, self.city_def, downloader=self._downloader()
+        )
+
+        self.assertNotIn('brand_color', changed)
+        self.assertNotIn('description', changed)
+        self.city.refresh_from_db()
+        self.assertEqual(self.city.brand_color, '#AA0000')
+        self.assertEqual(self.city.description, 'Editado a mano')
+
+    def test_is_idempotent_and_skips_download_when_hero_present(self):
+        sync_branding(self.city, self.city_def, downloader=self._downloader())
+
+        def fail(url, timeout=15):
+            raise AssertionError('re-downloaded an existing hero image')
+
+        self.assertEqual(sync_branding(self.city, self.city_def, downloader=fail), [])
+
+    def test_failed_download_leaves_city_usable_and_retryable(self):
+        """Best-effort: a dead URL must not raise, and must retry next boot."""
+        changed = sync_branding(
+            self.city, self.city_def, downloader=lambda url, timeout=15: None
+        )
+
+        self.assertNotIn('hero_image', changed)
+        self.assertIn('brand_color', changed)  # text branding still applied
+        self.city.refresh_from_db()
+        self.assertFalse(self.city.hero_image)
+
+    def test_force_replaces_hero_without_orphaning_the_old_file(self):
+        sync_branding(self.city, self.city_def, downloader=self._downloader())
+        self.city.refresh_from_db()
+        first_path = self.city.hero_image.path
+
+        sync_branding(
+            self.city, self.city_def, downloader=self._downloader(), force=True
+        )
+        self.city.refresh_from_db()
+
+        # Old file deleted, so Django reuses the name instead of suffixing it.
+        self.assertEqual(self.city.hero_image.name, 'cities/heroes/branding-test_hero.jpg')
+        self.assertFalse(
+            os.path.exists(first_path) and self.city.hero_image.path != first_path,
+            'previous hero left behind in MEDIA_ROOT',
+        )
+
+    def test_command_skips_cities_without_a_dataset(self):
+        """Admin-created cities have no data/cities/<slug>.py — not an error."""
+        out = StringIO()
+        call_command('sync_city_branding', '--city', 'branding-test', stdout=out)
+
+        output = out.getvalue()
+        self.assertIn('no data/cities/branding-test.py', output)
+        self.assertIn('1 without a dataset', output)
+
+    def test_command_rejects_unknown_city(self):
+        with self.assertRaises(CommandError):
+            call_command('sync_city_branding', '--city', 'nope-not-here')

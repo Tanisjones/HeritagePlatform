@@ -64,6 +64,7 @@ $B python manage.py seed_curriculum [--dataset ec_mineduc]  # curriculum-standar
 $B python manage.py seed_education <slug> [--author-email x@y.z]  # shared edu content (EducationalResource + LessonPlan) from data/education/<slug>.py (idempotent; run seed_city + seed_curriculum first)
 $B python manage.py import_items <file.csv|.geojson> --city <slug> [--status published] [--update] [--dry-run]  # staff bulk import (text-only, all-or-nothing validation)
 $B python manage.py bootstrap_city <slug> [--parishes "A,B"] [--curator email] [--check]  # onboard an admin-created city: taxonomies, parishes, curator grants + readiness checklist
+$B python manage.py sync_city_branding [--city <slug>] [--force] [--dry-run]  # hero image + accent color from data/cities/<slug>.py; content-free, so it runs on every boot INCLUDING prod
 $B python manage.py sync_translation_fields      # after adding a translated field
 $B python manage.py check
 ```
@@ -117,7 +118,8 @@ cd ~/HeritagePlatform && ./redeploy.sh    # pull + rebuild + restart + scoped pr
 
 ## Gotchas
 
-- **Seed media need a rebuild on old deployments.** `requests` (used by the seeders to download real media) is in `requirements/base.txt` since the content-creation branch; images built before that write ~70-byte placeholder files. For real photos on an existing deployment: rebuild the backend image, then re-seed with `--reset` (destroys seeded content).
+- **Seed media need a rebuild on old deployments.** `requests` (used by the seeders to download real media) is in `requirements/base.txt` since the content-creation branch; images built before that write ~70-byte placeholder files. For real photos on an existing deployment: rebuild the backend image, then re-seed with `--reset` (destroys seeded content). **City hero images are the exception** — `sync_city_branding` refetches those non-destructively (`--force` to replace), and the entrypoint runs it on every boot.
+- **Per-city hero images come from branding, not seeding.** Seeding is off in prod, so `hero_image`/`brand_color` are populated by `sync_city_branding` (`SYNC_CITY_BRANDING`, default true) — without it every gateway card renders the same gradient. It only writes blank fields, so admin edits survive redeploys. Cities with no `data/cities/<slug>.py` (admin-created) get a slug-derived gradient in the SPA instead (`cityBackgroundStyle` in `frontend/src/utils/cityTheme.ts`). Heroes are downscaled to 1600px on ingest.
 - **AI is opt-in.** No provider runs in production; `GET /api/v1/ai/status/` reports availability. Ollama is a **dev-only** compose profile.
 
 ## When you finish a change

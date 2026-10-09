@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import MapContainer from '../components/map/MapContainer.vue'
 import { useCityStore } from '@/stores/city'
 import { useCityPath } from '@/composables/useCityPath'
+import { cityBackgroundStyle } from '@/utils/cityTheme'
 import AppCard from '../components/common/AppCard.vue'
 import AppButton from '../components/common/AppButton.vue'
 import BaseSpinner from '../components/common/BaseSpinner.vue'
@@ -40,8 +41,13 @@ const cityName = computed(
     cityStore.activeCity?.name ??
     citySegment.value.charAt(0).toUpperCase() + citySegment.value.slice(1)
 )
-// Per-city hero when the city has one; the bundled asset is the fallback.
-const heroImage = computed(() => cityStore.heroImageUrl || '/img/main_hero.jpg')
+// Per-city hero when the city has one, else that city's own deterministic
+// gradient: a single bundled photo made every un-branded city's landing look
+// identical. Falls back to the URL slug so the backdrop is stable even before
+// the catalog resolves.
+const heroStyle = computed(() =>
+  cityBackgroundStyle(cityStore.activeCity ?? { slug: citySegment.value }),
+)
 const markers = ref<HeritageMarker[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -130,7 +136,7 @@ onMounted(() => {
     <section class="relative py-16 md:py-24 overflow-hidden z-0">
       <!-- Background Image -->
       <div class="absolute inset-0 z-0">
-        <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 hover:scale-105" :style="{ backgroundImage: `url('${heroImage}')` }"></div>
+        <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 hover:scale-105" :style="heroStyle"></div>
         <div class="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-transparent"></div>
       </div>
 

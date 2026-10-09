@@ -305,36 +305,33 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
         return None
 
     # --- City (from the data module) -----------------------------------------
+    from apps.cities.branding import sync_branding
     from apps.cities.models import City, CityRole
 
     city_def = dict(city_module.CITY)
     city_slug = city_def.pop("slug")
     lng, lat = city_def.pop("center")
-    hero_image_url = city_def.pop("hero_image_url", None)  # not a model field
+    city_def.pop("hero_image_url", None)  # not a model field
     city, _ = City.objects.get_or_create(
         slug=city_slug,
         defaults={**city_def, "center": Point(lng, lat, srid=4326)},
     )
-    # Branding fill-in for pre-existing rows (get_or_create only applies
-    # defaults on creation): set only fields that are still blank, so a
-    # re-seed populates branding without clobbering admin edits.
-    branding_dirty = False
-    for field in ("brand_color", "description", "description_en"):
-        value = city_def.get(field)
-        if value and not getattr(city, field, ""):
-            setattr(city, field, value)
-            branding_dirty = True
-    # Branding is best-effort, and the backend entrypoint re-runs this seeder
-    # on every container start — a failed download leaves hero_image blank, so
-    # the attempt repeats on every boot ahead of gunicorn binding. Keep that
-    # worst case short rather than paying the full media timeout each time.
-    if hero_image_url and not city.hero_image:
-        hero_content = download_image(hero_image_url, timeout=5)
-        if hero_content:
-            city.hero_image.save(f"{city_slug}_hero.jpg", hero_content, save=False)
-            branding_dirty = True
-    if branding_dirty:
-        city.save()
+    # Branding (hero/accent/description) for pre-existing rows, since
+    # get_or_create only applies defaults on creation. Shared with the
+    # content-free `sync_city_branding` command, which is what brands cities
+    # in production where seeding is off. Only blank fields are written, so a
+    # re-seed never clobbers admin edits.
+    #
+    # Best-effort, and the backend entrypoint re-runs this on every container
+    # start — a failed download leaves hero_image blank, so the attempt
+    # repeats next boot ahead of gunicorn binding. Keep that worst case short
+    # rather than paying the full media timeout each time.
+    sync_branding(
+        city,
+        city_module.CITY,
+        downloader=lambda url, timeout=5: download_image(url, timeout=timeout),
+        log=print,
+    )
     # Demo per-city governance: the seeded test curator moderates this city.
     CityRole.objects.get_or_create(
         user=test_curator_user, city=city, role=CityRole.ROLE_CURATOR

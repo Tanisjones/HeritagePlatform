@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCityStore } from '@/stores/city'
+import { cityBackgroundStyle } from '@/utils/cityTheme'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 
@@ -10,6 +11,11 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
  * platform with one card per city linking to its landing (`/<slug>`), plus a
  * secondary link to the cross-city explore mode (`/all/explore`). Rendered
  * with the platform-default theme (App.vue clears any city palette here).
+ *
+ * Each card is backed by that city's own hero image. Cities onboarded through
+ * the admin have no dataset to source one from, so they fall back to a
+ * gradient derived from their brand color or slug — never a shared one, or
+ * the cards would be indistinguishable.
  *
  * This is the app's front door and the PWA start_url, so a failed catalog
  * fetch must never leave it as a bare spinner: it degrades to an error with a
@@ -57,8 +63,7 @@ onMounted(() => {
         >
           <div
             class="absolute inset-0 bg-cover bg-center transition-transform duration-300 group-hover:scale-105"
-            :class="{ 'bg-gradient-to-br from-primary-400 to-primary-700': !city.hero_image }"
-            :style="city.hero_image ? { backgroundImage: `url('${city.hero_image}')` } : {}"
+            :style="cityBackgroundStyle(city)"
           ></div>
           <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
           <div class="absolute bottom-0 left-0 right-0 p-5 flex items-end justify-between gap-3">
