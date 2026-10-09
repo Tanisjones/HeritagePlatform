@@ -31,6 +31,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       # Proxies appending to X-Forwarded-For (frontend nginx): client-IP throttles.
       NUM_PROXIES: ${NUM_PROXIES:-1}
+      # Demo logins (a/a, b/b) from the seeders: only ever true in development.
+      SEED_DEMO_ACCOUNTS: ${SEED_DEMO_ACCOUNTS:-true}
       # Privacy notice: who the data controller is (shown at /privacidad).
       # "Pregúntale al patrimonio" for signed-out visitors (costs AI tokens).
       AI_ASK_HERITAGE_ANONYMOUS: ${AI_ASK_HERITAGE_ANONYMOUS:-false}

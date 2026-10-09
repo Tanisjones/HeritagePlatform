@@ -211,10 +211,16 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
     curator_role, _ = UserRole.objects.get_or_create(name='Curator', slug='curator')
     contributor_role, _ = UserRole.objects.get_or_create(name='Contributor', slug='contributor')
     
+    # Demo accounts with known passwords (a/a, b/b, admin1234) exist only when
+    # SEED_DEMO_ACCOUNTS=true (the dev compose). Anywhere else they are created
+    # with no usable password and no staff rights: a seeded server must never
+    # carry a login anyone can guess.
+    demo_accounts = os.environ.get("SEED_DEMO_ACCOUNTS", "false").lower() in ("1", "true", "yes")
+
     # Use the same admin identity Docker creates (so we don't collide on username/email).
     admin_email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
     admin_username = os.environ.get("DJANGO_SUPERUSER_USERNAME") or admin_email.split("@", 1)[0]
-    admin_password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "admin1234")
+    admin_password = os.environ.get("DJANGO_SUPERUSER_PASSWORD") or ("admin1234" if demo_accounts else None)
 
     user, created = User.objects.update_or_create(
         username=admin_username,
@@ -225,7 +231,10 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
         },
     )
     if created:
-        user.set_password(admin_password)
+        if admin_password:
+            user.set_password(admin_password)
+        else:
+            user.set_unusable_password()
         user.save()
     
     # Create Admin Profile
@@ -244,7 +253,10 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
         }
     )
     if created_contrib:
-        test_contributor_user.set_password("a")
+        if demo_accounts:
+            test_contributor_user.set_password("a")
+        else:
+            test_contributor_user.set_unusable_password()
         test_contributor_user.save()
 
     UserProfile.objects.update_or_create(
@@ -258,12 +270,15 @@ def create_city_data(city_module, *, download_remote_media: bool = True):
         defaults={
             "username": "test_curator",
             "first_name": "b",
-            "is_staff": True,
+            "is_staff": demo_accounts,
             "is_superuser": False
         }
     )
     if created_curator:
-        test_curator_user.set_password("b")
+        if demo_accounts:
+            test_curator_user.set_password("b")
+        else:
+            test_curator_user.set_unusable_password()
         test_curator_user.save()
 
     UserProfile.objects.update_or_create(
