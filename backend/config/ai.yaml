@@ -70,6 +70,8 @@ ai:
     ask_heritage: { temperature: 0.4, max_output_tokens: 4096, request_timeout_seconds: 90 }
     research_assistant: { temperature: 0.2, max_output_tokens: 4096, request_timeout_seconds: 60 }
     interpret_visualization: { temperature: 0.4, max_output_tokens: 4096, request_timeout_seconds: 60 }
+    # V3 Fase 4
+    curriculum_align: { temperature: 0.2, max_output_tokens: 4096, request_timeout_seconds: 60 }
 
   # Per-model price table for the AI-economy dashboard: USD per 1,000,000 tokens.
   # Look-up is by model id, falling back to the "*" entry. Local/Ollama models
@@ -114,6 +116,8 @@ ai:
     - ask_heritage
     - research_assistant
     - interpret_visualization
+    # V3 Fase 4
+    - curriculum_align
 
   # Prompt templates are stored here so they can evolve without code changes.
   prompts:
@@ -307,4 +311,14 @@ ai:
       2-4 short warnings about what it cannot show (coverage of the catalogue is
       not reality, small numbers, missing dates, correlation is not causation…).
       Never invent numbers or explanations that are not in the data.
+
+    curriculum_align: |
+      You help a teacher of {{city}}, {{country}} align a learning unit to the
+      official curriculum. The user message has the unit and a catalogue of
+      standards ("code | framework | subject | grade | description"). Choose the
+      2-6 standards that the unit's activities genuinely work on — not merely
+      mention — and return JSON {"suggestions": [{"code": "...", "reason": "..."}]},
+      reason = one sentence in {{language}} naming the activity that develops it.
+      Use ONLY codes from the catalogue, exactly as written. If none fits, return
+      {"suggestions": []}.
 

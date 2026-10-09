@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -42,6 +43,8 @@ class UserViewSet(viewsets.GenericViewSet):
     """
     queryset = User.objects.all()
     permission_classes = [permissions.AllowAny]
+
+    throttle_scope = None  # per action (account deletion)
 
     def get_serializer_class(self):
         """Return appropriate serializer class"""
@@ -211,6 +214,48 @@ class UserViewSet(viewsets.GenericViewSet):
                 'recent': UserNotificationListSerializer(recent_notifications, many=True).data,
             },
         })
+
+    @action(detail=False, methods=['get'], url_path='me/export')
+    def export_data(self, request):
+        """A copy of everything the platform holds about the caller (RGPD
+        arts. 15 and 20, LOPDP): JSON download."""
+        import json
+
+        from django.http import HttpResponse
+
+        from .privacy import export_user_data
+
+        payload = json.dumps(export_user_data(request.user), ensure_ascii=False, indent=2, default=str)
+        response = HttpResponse(payload, content_type='application/json; charset=utf-8')
+        response['Content-Disposition'] = (
+            f'attachment; filename="mis-datos-{timezone.now().date().isoformat()}.json"')
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @action(detail=False, methods=['post'], url_path='me/delete', throttle_scope='account_delete')
+    def delete_account(self, request):
+        """Delete the caller's account (RGPD art. 17, LOPDP): password + the
+        word ELIMINAR. See users/privacy.py for what is kept (detached) and
+        what is erased."""
+        from .privacy import SoleStudyLead, delete_account
+
+        user = request.user
+        errors = {}
+        if not user.check_password(str(request.data.get('password') or '')):
+            errors['password'] = ['La contraseña no es correcta.']
+        if str(request.data.get('confirm') or '').strip() != 'ELIMINAR':
+            errors['confirm'] = ['Escribe ELIMINAR para confirmar.']
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            delete_account(user)
+        except SoleStudyLead as exc:
+            return Response({
+                'detail': 'Eres la única persona responsable de: ' + ', '.join(exc.titles)
+                          + '. Añade otra persona responsable antes de eliminar tu cuenta.',
+                'code': 'sole_study_lead',
+            }, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['post'])
     def change_password(self, request):

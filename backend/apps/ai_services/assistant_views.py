@@ -329,6 +329,58 @@ class QuizGenerateView(APIView):
         return Response({'questions': questions[:data.validated_data['count']]})
 
 
+class CurriculumAlignView(APIView):
+    """POST /ai/assist/curriculum-align/ {lesson, language} → {suggestions:
+    [{id, code, subject, description, reason}]}: standards of the plan's
+    country that fit it, chosen by the model from the real catalogue (codes
+    not in the catalogue are dropped). Nothing is saved: the teacher picks."""
+
+    permission_classes = [IsEducationAuthor]
+    MAX_CANDIDATES = 400
+
+    def post(self, request):
+        import re
+
+        from apps.education.models import CurriculumStandard, LessonPlan
+        from apps.education.serializers import can_edit_plan
+
+        plan = get_object_or_404(LessonPlan.objects.select_related('city'),
+                                 pk=_uuid(request.data.get('lesson'), 'lesson'))
+        if not can_edit_plan(request.user, plan):
+            raise PermissionDenied('Only the plan\'s editors can align it.')
+        candidates = list(CurriculumStandard.objects.filter(country=plan.city.country)
+                          .order_by('framework', 'subject', 'code')[:self.MAX_CANDIDATES])
+        if not candidates:
+            raise ValidationError({'lesson': 'No curriculum catalogue for this country yet.'})
+        by_code = {c.code: c for c in candidates}
+        activities = [
+            {'title': a.title, 'type': a.activity_type, 'kind': a.kind,
+             'instructions': re.sub(r'<[^>]+>', ' ', a.instructions or '')[:600]}
+            for a in plan.activities.order_by('order')[:20]
+        ]
+        language = str(request.data.get('language') or 'es')[:10]
+        result, _config = _json_call(
+            request, 'curriculum_align', _vars(request, language, city=plan.city),
+            {'unit': {'title': plan.title, 'summary': plan.summary, 'subject': plan.subject,
+                      'grade_level': plan.grade_level, 'objectives': plan.objectives, 'activities': activities},
+             'catalogue': [f'{c.code} | {c.framework} | {c.subject} | {c.grade_level} | {c.description}'
+                           for c in candidates]},
+            city=plan.city,
+        )
+        suggestions, seen = [], set()
+        raw = result.get('suggestions') if isinstance(result, dict) else None
+        for entry in raw if isinstance(raw, list) else []:
+            code = str((entry or {}).get('code') or '').strip() if isinstance(entry, dict) else ''
+            standard = by_code.get(code)
+            if standard is None or code in seen:
+                continue
+            seen.add(code)
+            suggestions.append({'id': str(standard.id), 'code': code, 'subject': standard.subject,
+                                'description': standard.description,
+                                'reason': str(entry.get('reason') or '')[:400]})
+        return Response({'suggestions': suggestions[:8]})
+
+
 class ItemSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = ItemSummary

@@ -38,7 +38,7 @@ from apps.ai_services.assist_views import (
 )
 from apps.ai_services.status_views import AIStatusView
 from apps.ai_services.assistant_views import (
-    AIJobViewSet, AskHeritageChatView, ContributionFromPhotoView, InterpretVisualizationView, ItemSummaryViewSet,
+    AIJobViewSet, AskHeritageChatView, ContributionFromPhotoView, CurriculumAlignView, InterpretVisualizationView, ItemSummaryViewSet,
     QuizGenerateView, ResearchAssistView, UnitDesignerChatView,
     UnitDesignerCreateView,
 )
@@ -52,6 +52,7 @@ from apps.contributions.views import MyContributionsViewSet
 from apps.learning.views import (
     AssignmentViewSet, AttemptViewSet, GradeAnswerViewSet, LearningGroupViewSet, PlayViewSet,
 )
+from apps.users.legal import PrivacyNoticeView
 from apps.inquiry.views import (
     CatalogueView as InquiryCatalogueView, DataStoryViewSet, PreviewView as InquiryPreviewView,
     ResearchQuestionViewSet, VisualizationViewSet,
@@ -170,6 +171,7 @@ urlpatterns = [
     path('research/open-campaigns/', OpenCampaignsView.as_view(), name='research-open-campaigns'),
     path('research/evidence-files/<uuid:pk>/', EvidenceFileView.as_view(), name='research-evidence-file'),
     path('inquiry/catalogue/', InquiryCatalogueView.as_view(), name='inquiry-catalogue'),
+    path('legal/privacy/', PrivacyNoticeView.as_view(), name='legal-privacy'),
     path('inquiry/preview/', InquiryPreviewView.as_view(), name='inquiry-preview'),
 
     # AI assist endpoints (provider configured in config/ai.yaml)
@@ -178,6 +180,7 @@ urlpatterns = [
     path('ai/unit-designer/create/', UnitDesignerCreateView.as_view(), name='ai-unit-designer-create'),
     path('ai/chat/ask-heritage/', AskHeritageChatView.as_view(), name='ai-ask-heritage-chat'),
     path('ai/assist/research-visualization/', ResearchAssistView.as_view(), name='ai-research-visualization'),
+    path('ai/assist/curriculum-align/', CurriculumAlignView.as_view(), name='ai-curriculum-align'),
     path('ai/assist/interpret-visualization/', InterpretVisualizationView.as_view(),
          name='ai-interpret-visualization'),
     path('ai/assist/quiz-generate/', QuizGenerateView.as_view(), name='ai-quiz-generate'),

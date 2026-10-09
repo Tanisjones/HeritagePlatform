@@ -564,6 +564,18 @@ class LessonPlanWriteSerializer(serializers.ModelSerializer):
             _sync_ordered_children(instance.activities, activities)
         return instance
 
+    def validate_standards(self, standards):
+        """A plan aligns to its own country's curricula (a Riobamba unit can't
+        cite Spain's LOMLOE, nor the other way round)."""
+        from apps.cities.request import get_request_city_or_default
+
+        request = self.context.get('request')
+        city = self.instance.city if self.instance is not None else get_request_city_or_default(request)
+        country = getattr(city, 'country', None)
+        if country and any(s.country != country for s in standards):
+            raise serializers.ValidationError(f"Use curriculum standards of the plan's country ({country}).")
+        return standards
+
     def validate_activities(self, activities):
         """A field task may only feed an observation campaign of the plan's
         city that the author can see (open, or a study they belong to)."""

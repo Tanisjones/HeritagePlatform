@@ -29,6 +29,8 @@ RESERVED_CITY_SLUGS = frozenset({
     # V3 Fase 3: city-shell pages whose unprefixed form redirects, and the
     # framable embed pages.
     'preguntale', 'preguntas', 'historias', 'embed',
+    # V3 Fase 4: legal/accessibility pages
+    'privacidad', 'accesibilidad', 'licencias',
     # Backend-owned prefixes (nginx proxies these to Django)
     'api', 'static', 'media',
     # Directories in the built frontend: nginx's `try_files $uri $uri/`

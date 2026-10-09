@@ -191,6 +191,8 @@ REST_FRAMEWORK = {
         'learning_join': env('THROTTLE_LEARNING_JOIN', default='20/min'),
         'inquiry': env('THROTTLE_INQUIRY', default='60/min'),
         'inquiry_data': env('THROTTLE_INQUIRY_DATA', default='240/min'),
+        # Account deletion checks the password: slow down guessing.
+        'account_delete': env('THROTTLE_ACCOUNT_DELETE', default='5/hour'),
         # Public "ask the heritage" chat: per user (or IP when anonymous).
         'ask_heritage': env('THROTTLE_ASK_HERITAGE', default='10/min'),
     },
@@ -247,6 +249,10 @@ AI_CONFIG_PATH = env("AI_CONFIG_PATH", default=str(BASE_DIR / "config" / "ai.yam
 # "Pregúntale al patrimonio" for anonymous visitors (costs provider tokens on
 # a public page): off by default — signed-in users only.
 AI_ASK_HERITAGE_ANONYMOUS = env.bool("AI_ASK_HERITAGE_ANONYMOUS", default=False)
+
+# Data controller shown in the privacy notice (/api/v1/legal/privacy/).
+PRIVACY_CONTROLLER_NAME = env("PRIVACY_CONTROLLER_NAME", default="")
+PRIVACY_CONTACT_EMAIL = env("PRIVACY_CONTACT_EMAIL", default="")
 
 # Public origin of the deployment (e.g. https://heritageplatform.ddns.net).
 # Exported "LMS + study" packages embed the LRS URL built from it; behind the

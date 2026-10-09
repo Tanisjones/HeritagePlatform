@@ -23,6 +23,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.cities.request import get_request_city
 
 from . import dataversion, xapi_profile
+from .erasure import erase_participant
 from .authentication import LRSBasicAuthentication, issue_credential
 from .consent import active_consents, included_pseudonyms, participations, user_has_active_consent
 from .export import build_study_export
@@ -544,17 +545,7 @@ class ParticipationViewSet(viewsets.ViewSet):
             dataversion.bump(study.pk)  # .update() sends no signal
             deleted = {}
             if request.data.get('delete_data') is True:
-                deleted['statements'] = XAPIStatement.objects.filter(study=study, pseudonym=pseudonym).delete()[0]
-                deleted['responses'] = InstrumentResponse.objects.filter(instrument__study=study, pseudonym=pseudonym).delete()[0]
-                evidence = FieldEvidence.objects.filter(campaign__study=study, pseudonym=pseudonym)
-                # Legacy evidence may still reference public MediaFiles: erase
-                # them too (bytes included) — never leave them orphaned/public.
-                for item in evidence.prefetch_related('media'):
-                    for media in item.media.all():
-                        media.file.delete(save=False)
-                        media.delete()
-                deleted['evidence'] = evidence.count()
-                evidence.delete()  # cascades to EvidenceFile, whose signal removes the bytes
+                deleted = erase_participant(study, pseudonym)
         return Response({'revoked': True, 'deleted': deleted})
 
     @action(detail=False, methods=['get', 'post'], url_path=r'instruments/(?P<instrument_id>[0-9a-f-]+)')
