@@ -60,8 +60,9 @@ $B python manage.py makemigrations && $B python manage.py migrate
 $B python manage.py createsuperuser
 $B python manage.py seed_heritage [--reset] [--skip-media-downloads]   # legacy wrapper = seed_city riobamba
 $B python manage.py seed_city <slug> [--reset] [--skip-media-downloads] # per-city dataset from data/cities/<slug>.py
-$B python manage.py seed_curriculum [--dataset ec_mineduc]  # curriculum-standard catalog from data/curriculum/ (idempotent)
+$B python manage.py seed_curriculum [--dataset ec_mineduc|es_lomloe] [--all]  # curriculum-standard catalogs from data/curriculum/ (idempotent; es_lomloe = Spain's LOMLOE common core, paraphrased)
 $B python manage.py seed_education <slug> [--author-email x@y.z]  # shared edu content (EducationalResource + LessonPlan) from data/education/<slug>.py (idempotent; run seed_city + seed_curriculum first)
+$B python manage.py seed_learning_units <slug>   # alias of seed_education: 5 published units per city with quizzes + field tasks (facts only from the city's item texts)
 $B python manage.py import_items <file.csv|.geojson> --city <slug> [--status published] [--update] [--dry-run]  # staff bulk import (text-only, all-or-nothing validation)
 $B python manage.py bootstrap_city <slug> [--parishes "A,B"] [--curator email] [--check]  # onboard an admin-created city: taxonomies, parishes, curator grants + readiness checklist
 $B python manage.py seed_inquiry <slug> [--author-email x@y.z]  # starter public question + 3 visualizations + published data story (idempotent; after seed_city)
