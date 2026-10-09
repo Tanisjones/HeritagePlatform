@@ -12,6 +12,7 @@ import {
   swapCitySegment,
 } from './cityContext'
 import { scrollBehavior } from './scroll'
+import { EMBED_ROUTE_NAME, isFramed } from '@/utils/framing'
 import { accountRoutes } from './accountRoutes'
 import {
   catalogSlugsWithin,
@@ -230,8 +231,9 @@ const router = createRouter({
     // ── V3 Fase 3 inquiry: embeddable visualization (iframe) — outside the
     // city shell and without the app chrome (meta.bare, see App.vue). ──
     {
-      path: '/embed/viz/:id',
-      name: 'viz-embed',
+      // A visualization UUID only (same pattern nginx lets other sites frame).
+      path: '/embed/viz/:id([0-9a-fA-F-]{36})',
+      name: EMBED_ROUTE_NAME,
       component: () => import('../views/inquiry/VizEmbedView.vue'),
       meta: { bare: true, hideTabBar: true },
     },
@@ -402,7 +404,14 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // Inside a frame only the viz embed is a page (utils/framing.ts). The first
+  // navigation still resolves — App.vue renders just an "open the platform"
+  // link for it — but nothing may navigate elsewhere while framed.
+  if (isFramed() && to.name !== EMBED_ROUTE_NAME) return from === START_LOCATION
+  // Embeds (meta.bare) make no app-level calls: no /users/me, no redirects.
+  if (to.matched.some((record) => record.meta.bare)) return true
+
   const authStore = useAuthStore(pinia)
 
   // ?city=<slug> deep-link: re-target the URL under that city and strip the

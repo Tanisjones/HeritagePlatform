@@ -154,3 +154,92 @@ describe('VizRenderer', () => {
     expect(w.text()).toContain('No se pudo cargar la visualización.')
   })
 })
+
+describe('VizRenderer — item links and stale responses', () => {
+  const RouterLink = { props: ['to'], template: '<a :href="to" data-router-link><slot /></a>' }
+  const network = {
+    kind: 'network' as const,
+    nodes: [
+      { id: 'n1', title: 'Catedral', category: null, degree: 2 },
+      { id: 'n2', title: 'Anfiteatro', category: null, degree: 1, city: 'tarragona' },
+    ],
+    edges: [{ source: 'n1', target: 'n2', type: 'related' }],
+  }
+
+  it('the network table links every node (keyboard path), in the item\'s own city', async () => {
+    const w = mount(VizRenderer, {
+      props: { spec: { source: 'relations', chart: 'network' }, citySlug: 'riobamba', data: network },
+      global: { stubs: { RouterLink } },
+    })
+    await settle()
+    const links = w.findAll('[data-testid="viz-table-link"]')
+    expect(links.map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['Catedral', '/riobamba/heritage/n1'],
+      ['Anfiteatro', '/tarragona/heritage/n2'],
+    ])
+    // A click on the canvas node goes to the same place.
+    const handler = on.mock.calls.find((c) => c[0] === 'click')![1] as (p: unknown) => void
+    handler({ dataType: 'node', data: { id: 'n2' } })
+    expect(push).toHaveBeenCalledWith('/tarragona/heritage/n2')
+  })
+
+  it('the points table links items (new tab on the embed), but not non-item sources', async () => {
+    const points = { kind: 'points' as const, points: [{ id: 'i1', title: 'Catedral', lat: -1.67, lng: -78.65, city: 'tarragona' }] }
+    const w = mount(VizRenderer, {
+      props: { spec: { source: 'heritage_items', chart: 'map_points' }, data: points, newTab: true },
+      global: { stubs: { RouterLink } },
+    })
+    await settle()
+    const a = w.find('[data-testid="viz-table-link"]')
+    expect(a.attributes('target')).toBe('_blank')
+    expect(a.attributes('href')).toBe(`${window.location.origin}/tarragona/heritage/i1`)
+
+    const evidence = mount(VizRenderer, {
+      props: { spec: { source: 'field_evidence', chart: 'map_points' }, data: points },
+      global: { stubs: { RouterLink } },
+    })
+    await settle()
+    expect(evidence.find('[data-testid="viz-table-link"]').exists()).toBe(false)
+  })
+
+  it('ignores a late answer for a previous visualizationId', async () => {
+    let resolveFirst: (v: unknown) => void = () => {}
+    dataFn.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+    dataFn.mockResolvedValueOnce({
+      visualization: { id: 'v2', title: 'Nueva', city: 'riobamba', spec: { source: 'heritage_items', chart: 'table' } },
+      data: { ...rows, rows: [['Nueva', 1]], truncated: false, notes: [] },
+    })
+    const w = mount(VizRenderer, { props: { visualizationId: 'v1' } })
+    await w.setProps({ visualizationId: 'v2' })
+    await settle()
+    resolveFirst({
+      visualization: { id: 'v1', title: 'Vieja', city: 'riobamba', spec: { source: 'heritage_items', chart: 'table' } },
+      data: { ...rows, rows: [['Vieja', 9]], truncated: false, notes: [] },
+    })
+    await settle()
+    expect(w.find('[data-testid="viz-table"]').text()).toContain('Nueva')
+    expect(w.find('[data-testid="viz-table"]').text()).not.toContain('Vieja')
+    expect(w.emitted('loaded')!.map((e) => (e[0] as { id: string }).id)).toEqual(['v2'])
+  })
+})
+
+describe('VizRenderer — suppressed parishes', () => {
+  it('a parish map without boundaries leaves hidden parishes out of the bars and names them', async () => {
+    const w = mount(VizRenderer, {
+      props: {
+        spec: { source: 'field_evidence', chart: 'choropleth' },
+        data: {
+          kind: 'regions', measure: 'count', notes: [],
+          regions: { type: 'FeatureCollection', features: [
+            { type: 'Feature', geometry: null, properties: { name: 'Centro', value: 7, population: null } },
+            { type: 'Feature', geometry: null, properties: { name: 'Yaruquíes', value: null, population: null, hidden: true } },
+          ] },
+          rows: [['Centro', 7], ['Yaruquíes', null]],
+        } as never,
+      },
+    })
+    await flushPromises()
+    expect(w.findAll('tbody tr').map((tr) => tr.text())).toEqual(['Centro7'])
+    expect(w.find('[data-testid="viz-notes"]').text()).toContain('Oculto por privacidad: Yaruquíes')
+  })
+})

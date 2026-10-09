@@ -42,45 +42,61 @@ const page = ref(1)
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref<string | null>(null)
+/** "Load more" failed: the loaded list stays, with this note + retry. */
+const moreError = ref<string | null>(null)
 const creating = ref(false)
 
 const concreteCity = computed(() => citySegment.value !== ALL_SEGMENT)
 const cityName = computed(() => cityStore.activeCity?.name ?? '')
 const hasMore = computed(() => (tab.value === 'stories' ? stories.value.length : questions.value.length) < count.value)
 
-async function fetchPage(p: number) {
-  if (tab.value === 'stories') {
+// Every request carries a token; switching tabs bumps it, so a late answer
+// for the previous tab can't overwrite the list / shared `count`.
+let requestSeq = 0
+
+/** Fetch a page; false when a newer request superseded this one. */
+async function fetchPage(p: number, seq: number): Promise<boolean> {
+  const which = tab.value
+  if (which === 'stories') {
     const res = await storyService.list({ page: p })
+    if (seq !== requestSeq) return false
     stories.value = p === 1 ? res.results : [...stories.value, ...res.results]
     count.value = res.count
   } else {
-    const res = await questionService.list({ mine: tab.value === 'mine', page: p })
+    const res = await questionService.list({ mine: which === 'mine', page: p })
+    if (seq !== requestSeq) return false
     questions.value = p === 1 ? res.results : [...questions.value, ...res.results]
     count.value = res.count
   }
   page.value = p
+  return true
 }
 
 async function load() {
+  const seq = ++requestSeq
   loading.value = true
+  loadingMore.value = false
   error.value = null
+  moreError.value = null
   try {
-    await fetchPage(1)
+    await fetchPage(1, seq)
   } catch (err) {
-    error.value = extractApiError(err, t('inquiry.questions.loadError'))
+    if (seq === requestSeq) error.value = extractApiError(err, t('inquiry.questions.loadError'))
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
 async function more() {
+  const seq = ++requestSeq
   loadingMore.value = true
+  moreError.value = null
   try {
-    await fetchPage(page.value + 1)
+    await fetchPage(page.value + 1, seq)
   } catch (err) {
-    error.value = extractApiError(err, t('inquiry.questions.loadError'))
+    if (seq === requestSeq) moreError.value = extractApiError(err, t('inquiry.questions.loadMoreError'))
   } finally {
-    loadingMore.value = false
+    if (seq === requestSeq) loadingMore.value = false
   }
 }
 
@@ -194,8 +210,9 @@ onMounted(load)
       </ul>
     </template>
 
-    <div v-if="!loading && !error && hasMore" class="flex justify-center">
-      <AppButton variant="ghost" :loading="loadingMore" @click="more">{{ t('inquiry.loadMore') }}</AppButton>
+    <div v-if="!loading && !error && hasMore" class="flex flex-col items-center gap-2">
+      <p v-if="moreError" class="text-sm text-red-700" role="alert" data-testid="load-more-error">{{ moreError }}</p>
+      <AppButton variant="ghost" :loading="loadingMore" @click="more">{{ moreError ? t('common.retry') : t('inquiry.loadMore') }}</AppButton>
     </div>
 
     <nav class="flex flex-wrap gap-x-6 gap-y-1 text-sm" :aria-label="t('inquiry.questions.related')">

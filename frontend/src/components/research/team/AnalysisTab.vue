@@ -5,7 +5,11 @@
  * when the server computes one (exactly two arms with enough data: Hedges'
  * g), process traces from the study's LRS, and the server's notes. Cells
  * under `min_cell` participants are suppressed server-side and shown as
- * "— (n<5)". Data roles only (lead, researcher): others get the gate note.
+ * "— (n<5)". When exactly one arm is too small the server ALSO suppresses
+ * the Total row (complementary suppression: Total minus the visible arms
+ * would recompute the small one) — rendered as "— (n<5)" with an
+ * explanation. Nothing here derives a total from the visible arms.
+ * Data roles only (lead, researcher): others get the gate note.
  * No chart library: the pre/post bars are plain CSS.
  */
 import { computed, onMounted, ref } from 'vue'
@@ -97,6 +101,16 @@ function barText(row: PrePostRow) {
     post: fmtMean(row, 'post'),
   })
 }
+
+const fmtN = (n: number | null | undefined) => (n === null || n === undefined ? '—' : String(n))
+const isSuppressed = (row: PrePostRow) => row.pre.too_few || row.post.too_few || row.gain.too_few
+
+/** The Total row is hidden only so the one small arm can't be recomputed. */
+const totalHidden = (cmp: { overall: PrePostRow; by_condition: PrePostRow[] }) =>
+  isSuppressed(cmp.overall) && cmp.by_condition.some((r) => !isSuppressed(r))
+const processTotalHidden = computed(() =>
+  (analysis.value?.process ?? []).some((r) => r.condition === 'Total' && r.too_few),
+)
 
 const hasTooFew = computed(() =>
   (analysis.value?.prepost ?? []).some((c) => [c.overall, ...c.by_condition].some((r) => r.pre.too_few || r.post.too_few || r.gain.too_few))
@@ -197,8 +211,8 @@ onMounted(() => {
                 >
                   <th scope="row" class="whitespace-nowrap py-2 pr-3 text-left font-medium text-gray-900">{{ rowLabel(row.condition) }}</th>
                   <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                    {{ row.gain.n }}
-                    <span class="block text-xs font-normal text-gray-500">{{ t('studyAnalysis.analysis.nDetail', { pre: row.pre.n, post: row.post.n }) }}</span>
+                    {{ fmtN(row.gain.n) }}
+                    <span class="block text-xs font-normal text-gray-500">{{ t('studyAnalysis.analysis.nDetail', { pre: fmtN(row.pre.n), post: fmtN(row.post.n) }) }}</span>
                   </td>
                   <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums" :class="row.pre.too_few ? 'text-gray-500' : ''">{{ fmtMean(row, 'pre') }}</td>
                   <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums" :class="row.post.too_few ? 'text-gray-500' : ''">{{ fmtMean(row, 'post') }}</td>
@@ -208,6 +222,9 @@ onMounted(() => {
               </tbody>
             </table>
           </TableScroller>
+          <p v-if="totalHidden(cmp)" class="text-xs text-gray-600" data-testid="an-total-hidden">
+            {{ t('studyAnalysis.analysis.totalHidden', { marker: tooFewLabel(minCell), n: minCell }) }}
+          </p>
 
           <!-- Contrast between two arms -->
           <div v-if="cmp.contrast" class="rounded-lg border border-primary-200 bg-primary-50 p-4 text-sm text-primary-950" data-testid="an-contrast">
@@ -271,7 +288,7 @@ onMounted(() => {
               <tbody>
                 <tr v-for="row in analysis.process" :key="row.condition" class="border-b border-gray-100">
                   <th scope="row" class="whitespace-nowrap py-2 pr-3 text-left font-medium text-gray-900">{{ rowLabel(row.condition) }}</th>
-                  <td class="px-3 py-2 text-right tabular-nums">{{ row.participants }}</td>
+                  <td class="px-3 py-2 text-right tabular-nums">{{ fmtN(row.participants) }}</td>
                   <td v-for="k in PROCESS_KEYS" :key="k" class="whitespace-nowrap px-3 py-2 text-right tabular-nums" :class="row[k] ? '' : 'text-gray-500'">
                     {{ formatProcess(row[k], minCell, lang) }}
                   </td>
@@ -280,6 +297,9 @@ onMounted(() => {
             </table>
           </TableScroller>
           <p class="text-xs text-gray-500">{{ t('studyAnalysis.analysis.processLegend') }}</p>
+          <p v-if="processTotalHidden" class="text-xs text-gray-600" data-testid="an-process-total-hidden">
+            {{ t('studyAnalysis.analysis.totalHidden', { marker: tooFewLabel(minCell), n: minCell }) }}
+          </p>
         </section>
 
         <section class="space-y-2 rounded-lg bg-white p-5 shadow-sm" aria-labelledby="an-notes">

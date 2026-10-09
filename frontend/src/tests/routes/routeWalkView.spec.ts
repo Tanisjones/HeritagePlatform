@@ -39,7 +39,7 @@ const ROUTE = {
   ],
 } as unknown as HeritageRoute
 
-const getRoute = vi.fn(async () => ({ data: JSON.parse(JSON.stringify(ROUTE)) }))
+const getRoute = vi.fn(async (): Promise<{ data: unknown }> => ({ data: JSON.parse(JSON.stringify(ROUTE)) }))
 vi.mock('@/services/api', async (orig) => ({
   ...(await orig<typeof import('@/services/api')>()),
   routeService: {
@@ -53,6 +53,7 @@ vi.mock('@/services/api', async (orig) => ({
 }))
 
 import RouteWalkView from '@/views/routes/RouteWalkView.vue'
+import { useAuthStore } from '@/stores/auth'
 
 describe('RouteWalkView', () => {
   const release = vi.fn(async () => undefined)
@@ -98,5 +99,106 @@ describe('RouteWalkView', () => {
     await flushPromises()
     expect(release).toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/riobamba/routes/r1')
+  })
+})
+
+describe('RouteWalkView — retry, stop sheet focus, chained arrivals', () => {
+  const stubs = { RouteMap: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
+  let geoOk: PositionCallback | null = null
+  const watchPosition = vi.fn((ok: PositionCallback) => ((geoOk = ok), 1))
+  const wakeRequest = vi.fn(async () => ({ release: vi.fn(async () => undefined), addEventListener: vi.fn() }))
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    sessionStorage.clear()
+    getRoute.mockReset()
+    getRoute.mockImplementation(async () => ({ data: JSON.parse(JSON.stringify(ROUTE)) }))
+    watchPosition.mockClear()
+    wakeRequest.mockClear()
+    geoOk = null
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: wakeRequest } })
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition, clearWatch: vi.fn() } })
+  })
+
+  it('"Reintentar" after a failed load starts location and the wake lock', async () => {
+    getRoute.mockRejectedValueOnce({ response: { status: 500 } })
+    const wrapper = mount(RouteWalkView, { global: { stubs } })
+    await flushPromises()
+    expect(watchPosition).not.toHaveBeenCalled()
+    await wrapper.find('[data-action="retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="walk-next-name"]').text()).toBe('Catedral')
+    expect(watchPosition).toHaveBeenCalledTimes(1)
+    expect(wakeRequest).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('the stop sheet traps Tab, closes on Escape and returns focus to its trigger', async () => {
+    const wrapper = mount(RouteWalkView, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const details = wrapper.findAll('button').find((b) => b.text() === 'Ver parada')!
+    ;(details.element as HTMLElement).focus()
+    await details.trigger('click')
+    await flushPromises()
+    const dialog = wrapper.find('[role="dialog"]')
+    expect(document.activeElement).toBe(dialog.element)
+    const focusable = dialog.findAll('a[href], button')
+    const first = focusable[0]!.element as HTMLElement
+    const last = focusable[focusable.length - 1]!.element as HTMLElement
+
+    last.focus()
+    await dialog.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    await dialog.trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+
+    await dialog.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(details.element)
+    wrapper.unmount()
+  })
+
+  it('chained auto-arrivals (stops < 30 m apart) show each sheet in turn', async () => {
+    const close = JSON.parse(JSON.stringify(ROUTE))
+    // s2 ~10 m from s1: one fix reaches both.
+    close.stops[1].heritage_item.location = { type: 'Point', coordinates: [-78.65, -1.67009] }
+    getRoute.mockImplementation(async () => ({ data: close }))
+    const wrapper = mount(RouteWalkView, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    geoOk!({ coords: { longitude: -78.65, latitude: -1.670045, accuracy: 5 } } as GeolocationPosition)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="walk-progress"]').text()).toContain('2/2')
+    expect(wrapper.find('[role="dialog"] h2').text()).toBe('Catedral')
+    await wrapper.find('[data-action="close-sheet"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"] h2').text()).toBe('Parque Maldonado')
+    await wrapper.find('[data-action="close-sheet"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('walk progress and the session', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    sessionStorage.clear()
+  })
+
+  it('logout clears every walk; sign-in keeps only that user\'s', () => {
+    const auth = useAuthStore()
+    sessionStorage.setItem('hp_walk:7:r1', '{}')
+    sessionStorage.setItem('hp_walk:8:r1', '{}')
+    sessionStorage.setItem('hp_walk:anon:r1', '{}')
+    auth.setAuth('tok', { id: 7 })
+    expect(sessionStorage.getItem('hp_walk:7:r1')).toBe('{}')
+    expect(sessionStorage.getItem('hp_walk:8:r1')).toBeNull()
+    expect(sessionStorage.getItem('hp_walk:anon:r1')).toBeNull()
+    auth.expireSession()
+    expect(sessionStorage.getItem('hp_walk:7:r1')).toBe('{}')
+    auth.setAuth('tok2', { id: 7 })
+    auth.logout()
+    expect(sessionStorage.getItem('hp_walk:7:r1')).toBeNull()
   })
 })

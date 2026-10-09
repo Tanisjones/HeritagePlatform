@@ -486,6 +486,9 @@
       "checkAgain": "Check again"
     }
   },
+  "embed": {
+    "openPlatform": "Open the platform"
+  },
   "ask": {
     "title": "Ask the heritage",
     "subtitle": "Ask questions about the heritage of {city}. Answers rely only on the city's published records and link to them.",
@@ -619,6 +622,7 @@
       },
       "notesTitle": "Notes",
       "tooFewExplain": "{marker}: the cell has fewer than {n} participants; for privacy and robustness its statistics are not shown.",
+      "totalHidden": "Total {marker}: hidden because one group has fewer than {n} participants; the total and the other groups would let anyone recompute its statistics.",
       "toExport": "Go to the data export"
     }
   },
@@ -664,6 +668,7 @@
     "youArrived": "You're here!",
     "openItem": "Open the record",
     "continue": "Keep walking",
+    "nextArrival": "Next arrival ({n} more)",
     "close": "Close",
     "noStops": "This route has no stops.",
     "finishedTitle": "Walk complete!",
@@ -2505,6 +2510,7 @@
       "point": "Point",
       "openItem": "Open record",
       "cellCount": "{n} in this area",
+      "hiddenPrivacy": "Hidden for privacy",
       "pointsPerCell": "Points per area",
       "studyApproved": "Study data · publication approved",
       "studyPending": "Study data · awaiting approval",
@@ -2613,6 +2619,7 @@
       "emptyMine": "You have not asked any questions yet",
       "emptyHint": "Ask the first one and explore it with data.",
       "loadError": "The questions could not be loaded.",
+      "loadMoreError": "More results could not be loaded. What was already loaded is still here.",
       "loadOneError": "The question could not be loaded.",
       "relatedError": "Its visualizations and stories could not be loaded.",
       "updateError": "The question could not be updated.",
@@ -2717,7 +2724,8 @@
     },
     "embed": {
       "title": "Visualization",
-      "source": "Source:"
+      "source": "Source:",
+      "unavailable": "This visualization is not available."
     },
     "player": {
       "viz": "Data visualization"

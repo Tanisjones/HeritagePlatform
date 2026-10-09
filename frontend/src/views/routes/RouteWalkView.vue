@@ -19,6 +19,7 @@ import { useWakeLock } from '@/composables/useWakeLock'
 import { useOfflineRoute } from '@/composables/useOfflineRoute'
 import { resolveMediaUrl } from '@/utils/apiUrl'
 import { roundDistance } from '@/utils/walk'
+import { trapTabKey } from '@/utils/focusTrap'
 import RouteMap from '@/components/routes/RouteMap.vue'
 import BaseSpinner from '@/components/common/BaseSpinner.vue'
 import type { RouteStop } from '@/types/heritage'
@@ -42,11 +43,26 @@ const canSync = computed(
   () => authStore.isAuthenticated && !!current.value?.user_progress && !current.value.user_progress.completed_at,
 )
 
+const userKey = computed<string | null>(() => {
+  const id = authStore.isAuthenticated ? authStore.user?.id : null
+  return id !== undefined && id !== null ? String(id) : null
+})
+
+/** Signed in, published and not started yet: start it, so arrivals sync as check-ins. */
+async function ensureStarted() {
+  const r = routesStore.currentRoute
+  if (!authStore.isAuthenticated || !r || r.id !== routeId.value || r.status !== 'published' || r.user_progress) return
+  await routesStore.startRoute(routeId.value)
+}
+
 const walk = useWalkMode(current, {
   canSync,
+  userKey,
+  ensureStarted,
   onProgress: (progress) => {
     if (routesStore.currentRoute?.id === routeId.value) routesStore.currentRoute.user_progress = progress
   },
+  onArrived: (stop) => onArrived(stop),
 })
 const wake = useWakeLock()
 
@@ -79,8 +95,12 @@ const sheetArrived = ref(false)
 const sheetEl = ref<HTMLElement | null>(null)
 let sheetReturnFocus: HTMLElement | null = null
 
+/** Arrivals waiting for their sheet (stops < 30 m apart arrive in a chain). */
+const arrivalQueue = ref<RouteStop[]>([])
+
 async function openSheet(stop: RouteStop, arrived = false) {
-  sheetReturnFocus = document.activeElement as HTMLElement | null
+  // Keep the original trigger while a chain of sheets is shown.
+  if (!sheetStop.value) sheetReturnFocus = document.activeElement as HTMLElement | null
   sheetStop.value = stop
   sheetArrived.value = arrived
   await nextTick()
@@ -88,20 +108,29 @@ async function openSheet(stop: RouteStop, arrived = false) {
 }
 
 function closeSheet() {
+  const next = arrivalQueue.value.shift()
+  if (next) {
+    // The next arrival of the chain, in turn.
+    void openSheet(next, true)
+    return
+  }
   sheetStop.value = null
-  void nextTick(() => sheetReturnFocus?.focus?.())
+  void nextTick(() => {
+    if (sheetReturnFocus && document.contains(sheetReturnFocus)) sheetReturnFocus.focus()
+    sheetReturnFocus = null
+  })
 }
 
 // ── live announcements (arrival, not every position update) ──────────────
 const announcement = ref('')
-watch(walk.lastArrived, (stop) => {
-  if (!stop) return
+function onArrived(stop: RouteStop) {
   const next = walk.nextStop.value
   announcement.value = next
     ? t('walk.announceArrived', { stop: stop.heritage_item?.title ?? '', next: next.heritage_item?.title ?? '' })
     : t('walk.announceFinished', { stop: stop.heritage_item?.title ?? '' })
-  void openSheet(stop, true)
-})
+  if (sheetStop.value && sheetArrived.value) arrivalQueue.value.push(stop)
+  else void openSheet(stop, true)
+}
 
 function onArrive() {
   const next = walk.nextStop.value
@@ -142,30 +171,48 @@ async function exit() {
 }
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' && sheetStop.value) {
+  if (!sheetStop.value) return
+  if (event.key === 'Escape') {
     event.preventDefault()
     closeSheet()
+  } else if (event.key === 'Tab') {
+    // A real modal: Tab / Shift+Tab stay inside the sheet.
+    trapTabKey(event, sheetEl.value)
   }
 }
 
 const updateOnline = () => (online.value = navigator.onLine !== false)
 
-async function load() {
+let unmounted = false
+
+/** Location + wake lock, once there is a route to walk (after ANY successful load). */
+function startIfReady() {
+  if (unmounted || !current.value) return
+  void walk.start()
+  void wake.request()
+}
+
+async function load(refetch = false) {
   loading.value = true
   loadError.value = false
   try {
-    if (!current.value) await routesStore.fetchRoute(routeId.value)
-    // Signed in and not started yet: start it, so arrivals sync as check-ins.
-    const r = routesStore.currentRoute
-    if (authStore.isAuthenticated && r && r.status === 'published' && !r.user_progress) {
-      await routesStore.startRoute(routeId.value).catch(() => undefined)
-    }
+    if (refetch || !current.value) await routesStore.fetchRoute(routeId.value)
+    // Offline here is fine: the walk queues arrivals and starts the route later.
+    await ensureStarted().catch(() => undefined)
   } catch {
     loadError.value = !current.value
   } finally {
     loading.value = false
   }
+  startIfReady()
 }
+
+// Signed out / another user signed in: the route's progress was the previous
+// user's — forget it (no syncing against it) and reload theirs.
+watch(userKey, () => {
+  if (routesStore.currentRoute?.id === routeId.value) routesStore.currentRoute.user_progress = null
+  void load(true)
+})
 
 onMounted(async () => {
   // Full screen: the page underneath must not scroll behind the overlay.
@@ -173,13 +220,10 @@ onMounted(async () => {
   window.addEventListener('online', updateOnline)
   window.addEventListener('offline', updateOnline)
   await load()
-  if (current.value) {
-    void walk.start()
-    void wake.request()
-  }
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   document.documentElement.classList.remove('overflow-hidden')
   window.removeEventListener('online', updateOnline)
   window.removeEventListener('offline', updateOnline)
@@ -228,7 +272,7 @@ onBeforeUnmount(() => {
 
     <div v-else-if="loadError || !current" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <p class="text-gray-800">{{ online ? t('walk.loadError') : t('walk.offlineNotSaved') }}</p>
-      <button type="button" class="min-h-11 rounded-lg bg-primary-600 px-4 font-semibold text-white" @click="load">{{ t('walk.retry') }}</button>
+      <button type="button" class="min-h-11 rounded-lg bg-primary-600 px-4 font-semibold text-white" data-action="retry" @click="load()">{{ t('walk.retry') }}</button>
     </div>
 
     <template v-else>
@@ -366,7 +410,7 @@ onBeforeUnmount(() => {
               {{ t('walk.openItem') }}
             </RouterLink>
             <button type="button" class="min-h-12 flex-1 rounded-xl bg-gray-900 px-4 font-semibold text-white" data-action="close-sheet" @click="closeSheet">
-              {{ sheetArrived && !walk.finished.value ? t('walk.continue') : t('walk.close') }}
+              {{ arrivalQueue.length ? t('walk.nextArrival', { n: arrivalQueue.length }) : sheetArrived && !walk.finished.value ? t('walk.continue') : t('walk.close') }}
             </button>
           </div>
         </section>

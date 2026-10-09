@@ -50,10 +50,13 @@ const cityName = (slug: string) => cityStore.cities.find((c) => c.slug === slug)
 
 async function loadRelated() {
   vizError.value = null
+  // The question's OWN city (`?city=` wins over X-City): a cross-city deep
+  // link (/otra-ciudad/preguntas/<id>) would otherwise filter them all out.
+  const city = question.value?.city ?? null
   try {
     const [v, s] = await Promise.all([
-      visualizationService.listAll({ question: id.value }),
-      storyService.list({ question: id.value }),
+      visualizationService.listAll({ question: id.value, city }),
+      storyService.list({ question: id.value, city }),
     ])
     visualizations.value = v
     stories.value = s.results

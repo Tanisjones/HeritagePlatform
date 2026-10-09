@@ -486,6 +486,9 @@
       "checkAgain": "Comprobar de nuevo"
     }
   },
+  "embed": {
+    "openPlatform": "Abre la plataforma"
+  },
   "ask": {
     "title": "Pregúntale al patrimonio",
     "subtitle": "Haz preguntas sobre el patrimonio de {city}. Las respuestas se basan solo en las fichas publicadas de la ciudad y enlazan a ellas.",
@@ -619,6 +622,7 @@
       },
       "notesTitle": "Notas",
       "tooFewExplain": "{marker}: la celda tiene menos de {n} participantes; por privacidad y solidez no se muestran sus estadísticos.",
+      "totalHidden": "Total {marker}: se oculta porque un grupo tiene menos de {n} participantes; con el total y los demás grupos se podrían recalcular sus estadísticos.",
       "toExport": "Ir a la exportación de datos"
     }
   },
@@ -664,6 +668,7 @@
     "youArrived": "¡Has llegado!",
     "openItem": "Ver la ficha",
     "continue": "Seguir el paseo",
+    "nextArrival": "Siguiente llegada ({n} más)",
     "close": "Cerrar",
     "noStops": "Esta ruta no tiene paradas.",
     "finishedTitle": "¡Paseo completado!",
@@ -2505,6 +2510,7 @@
       "point": "Punto",
       "openItem": "Ver ficha",
       "cellCount": "{n} en esta zona",
+      "hiddenPrivacy": "Oculto por privacidad",
       "pointsPerCell": "Puntos por zona",
       "studyApproved": "Datos de estudio · publicación aprobada",
       "studyPending": "Datos de estudio · pendiente de aprobación",
@@ -2613,6 +2619,7 @@
       "emptyMine": "Aún no has formulado preguntas",
       "emptyHint": "Formula la primera y explórala con datos.",
       "loadError": "No se pudieron cargar las preguntas.",
+      "loadMoreError": "No se pudieron cargar más resultados. Lo ya cargado sigue aquí.",
       "loadOneError": "No se pudo cargar la pregunta.",
       "relatedError": "No se pudieron cargar sus visualizaciones e historias.",
       "updateError": "No se pudo actualizar la pregunta.",
@@ -2717,7 +2724,8 @@
     },
     "embed": {
       "title": "Visualización",
-      "source": "Fuente:"
+      "source": "Fuente:",
+      "unavailable": "Esta visualización no está disponible."
     },
     "player": {
       "viz": "Visualización de datos"

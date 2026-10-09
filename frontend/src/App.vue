@@ -11,13 +11,37 @@ import { useAuthStore } from '@/stores/auth'
 import { useCityStore } from '@/stores/city'
 import { ALL_SEGMENT } from '@/router/cityContext'
 import { applyCityTheme } from '@/utils/cityTheme'
+import { EMBED_ROUTE_NAME, isEmbedPath, isFramed } from '@/utils/framing'
 
 const authStore = useAuthStore()
 const cityStore = useCityStore()
 const route = useRoute()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
+
+const currentPath = () => (typeof window !== 'undefined' ? window.location.pathname : '')
+
+// Embeddable pages (/embed/…, meta.bare) render without any app chrome. Before
+// the first navigation resolves, `matched` is empty: fall back to the path so
+// an iframe never flashes the header.
+const bare = computed(() =>
+  route.matched.length
+    ? route.matched.some((record) => record.meta.bare)
+    : currentPath().startsWith('/embed/')
+)
+
+// Framed (iframe) anywhere but the viz embed: render only a link out — no
+// header, no login form to overlay (clickjacking), no app-level requests.
+const framed = isFramed()
+const isEmbedRoute = computed(() =>
+  route.matched.length ? route.name === EMBED_ROUTE_NAME : isEmbedPath(currentPath())
+)
+const framedBlocked = computed(() => framed && !isEmbedRoute.value)
+const platformHref = typeof window !== 'undefined' ? `${window.location.origin}/` : '/'
+/** Embeds and blocked frames make no app-level calls (user, catalog). */
+const quiet = () => bare.value || framedBlocked.value
 
 onMounted(() => {
+  if (quiet()) return
   // Fetch the user when only a token is cached; otherwise refresh the cached
   // copy once in the background so new roles/flags show without a re-login.
   void authStore.loadUserIfNeeded().then(() => authStore.refreshUserOnce())
@@ -28,6 +52,7 @@ onMounted(() => {
 // selected by Accept-Language), so the cached catalog goes stale when the user
 // flips the language — refetch instead of leaving a half-translated page.
 watch(locale, () => {
+  if (quiet()) return
   void cityStore.load(true)
 })
 
@@ -51,15 +76,9 @@ watch(themeCity, (city) => applyCityTheme(city), { immediate: true })
 // (meta.hideTabBar — e.g. the projector-style classroom view). The <html>
 // class feeds --hp-tabbar-space (style.css), which pads <main> and lifts
 // toasts so nothing hides behind the bar.
-// Embeddable pages (/embed/…, meta.bare) render without any app chrome. Before
-// the first navigation resolves, `matched` is empty: fall back to the path so
-// an iframe never flashes the header.
-const bare = computed(() =>
-  route.matched.length
-    ? route.matched.some((record) => record.meta.bare)
-    : typeof window !== 'undefined' && window.location.pathname.startsWith('/embed/')
+const showTabBar = computed(
+  () => !bare.value && !framedBlocked.value && !route.matched.some((record) => record.meta.hideTabBar)
 )
-const showTabBar = computed(() => !bare.value && !route.matched.some((record) => record.meta.hideTabBar))
 watch(
   showTabBar,
   (show) => document.documentElement.classList.toggle('has-tabbar', show),
@@ -68,7 +87,10 @@ watch(
 </script>
 
 <template>
-  <main v-if="bare" class="min-w-0">
+  <main v-if="framedBlocked" class="flex min-h-dvh items-center justify-center bg-white p-4" data-testid="framed-blocked">
+    <a :href="platformHref" target="_top" class="text-primary-700 underline font-semibold">{{ t('embed.openPlatform') }}</a>
+  </main>
+  <main v-else-if="bare" class="min-w-0">
     <RouterView />
   </main>
   <div v-else class="flex flex-col min-h-dvh">

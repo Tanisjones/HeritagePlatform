@@ -4,6 +4,7 @@ import { authService } from '@/services/api';
 import { clearAllCaches, clearApiCache } from '@/utils/swCache';
 import { clearDesignerConversations } from '@/utils/designerStorage';
 import { clearAskConversations } from '@/utils/askStorage';
+import { clearWalkProgress } from '@/utils/walkStorage';
 
 /**
  * Auth Store
@@ -89,6 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
         // followed by a re-login), never someone else's.
         clearDesignerConversations(userKeyOf(newUser));
         clearAskConversations(userKeyOf(newUser));
+        clearWalkProgress(userKeyOf(newUser));
         signOutReason.value = null;
         token.value = newToken;
         user.value = newUser;
@@ -115,6 +117,7 @@ export const useAuthStore = defineStore('auth', () => {
         signOutReason.value = 'logout';
         clearDesignerConversations();
         clearAskConversations();
+        clearWalkProgress();
         resetSession();
         void clearAllCaches();
     }
@@ -134,6 +137,7 @@ export const useAuthStore = defineStore('auth', () => {
         // when they sign in again.
         clearDesignerConversations(userKeyOf(user.value));
         clearAskConversations(userKeyOf(user.value));
+        clearWalkProgress(userKeyOf(user.value));
         resetSession();
         void clearApiCache();
     }

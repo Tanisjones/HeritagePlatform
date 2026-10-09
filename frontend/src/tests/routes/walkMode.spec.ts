@@ -194,7 +194,7 @@ describe('useWalkMode', () => {
     again.walk.arrive('s3')
     expect(again.trackArrived).toHaveBeenCalledTimes(1)
     expect(again.walk.finished.value).toBe(true)
-    expect(JSON.parse(storage.map.get(`${WALK_STORAGE_PREFIX}r1`)!).emitted.sort()).toEqual(['s1', 's3'])
+    expect(JSON.parse(storage.map.get(`${WALK_STORAGE_PREFIX}anon:r1`)!).emitted.sort()).toEqual(['s1', 's3'])
   })
 
   it('syncs check-ins/skips with the server only when allowed', async () => {
@@ -328,5 +328,139 @@ describe('useWakeLock', () => {
     expect(wake.supported).toBe(false)
     await wake.request()
     expect(wake.held.value).toBe(false)
+  })
+})
+
+describe('useWalkMode — per-user storage and the offline queue', () => {
+  function fakeWin() {
+    const listeners: Record<string, () => void> = {}
+    return {
+      listeners,
+      addEventListener: (type: string, fn: () => void) => void (listeners[type] = fn),
+      removeEventListener: vi.fn((type: string) => void delete listeners[type]),
+    }
+  }
+
+  function setupUser(opts: { user?: string | null; canSync?: boolean; ensureStarted?: () => Promise<unknown>; storage?: ReturnType<typeof memoryStorage> } = {}) {
+    const storage = opts.storage ?? memoryStorage()
+    const win = fakeWin()
+    const canSync = ref(opts.canSync ?? false)
+    const userKey = ref<string | null>(opts.user === undefined ? 'u1' : opts.user)
+    const checkIn = vi.fn(async () => null)
+    const skip = vi.fn(async () => null)
+    const arrived: string[] = []
+    const scope = effectScope()
+    const walk = scope.run(() =>
+      useWalkMode(
+        ref<HeritageRoute | null>(JSON.parse(JSON.stringify(ROUTE))),
+        { canSync, userKey, ensureStarted: opts.ensureStarted, onArrived: (s) => void arrived.push(s.id) },
+        { geolocation: null, getBattery: null, storage, trackArrived: vi.fn(), checkIn, skip, doc: null, win: win as never },
+      ),
+    )!
+    return { walk, storage, win, canSync, userKey, checkIn, skip, arrived, scope }
+  }
+
+  it('keys the local walk by user and route', () => {
+    const { walk, storage, userKey } = setupUser({ user: 'u1' })
+    walk.arrive('s1')
+    expect([...storage.map.keys()]).toEqual(['hp_walk:u1:r1'])
+    // Another user on the same device starts fresh, under their own key.
+    userKey.value = 'u2'
+    expect(walk.done.value).toEqual({})
+    walk.skip('s1')
+    expect(JSON.parse(storage.map.get('hp_walk:u2:r1')!).done).toEqual({ s1: 'skipped' })
+    expect(JSON.parse(storage.map.get('hp_walk:u1:r1')!).done).toEqual({ s1: 'arrived' })
+    // Signed out: "anon".
+    userKey.value = null
+    walk.arrive('s1')
+    expect(storage.map.has('hp_walk:anon:r1')).toBe(true)
+  })
+
+  it('queues arrivals made before the route is started, then starts it and flushes when back online', async () => {
+    const order: string[] = []
+    let canSyncRef: { value: boolean } | null = null
+    const ensureStarted = vi.fn(async () => {
+      order.push('start')
+      canSyncRef!.value = true
+    })
+    const t = setupUser({ canSync: false, ensureStarted })
+    canSyncRef = t.canSync
+    t.checkIn.mockImplementation(async () => (order.push('checkIn'), null))
+    await t.walk.start()
+    t.walk.arrive('s1')
+    t.walk.skip('s2')
+    expect(t.checkIn).not.toHaveBeenCalled()
+    expect(JSON.parse(t.storage.map.get('hp_walk:u1:r1')!).pending).toEqual([
+      { stopId: 's1', kind: 'arrived' },
+      { stopId: 's2', kind: 'skipped' },
+    ])
+
+    t.win.listeners.online?.()
+    await vi.waitFor(() => expect(t.skip).toHaveBeenCalledWith('r1', 's2'))
+    expect(order).toEqual(['start', 'checkIn'])
+    expect(t.checkIn).toHaveBeenCalledWith('r1', 's1', undefined)
+    expect(JSON.parse(t.storage.map.get('hp_walk:u1:r1')!).pending).toEqual([])
+  })
+
+  it('a failed start keeps the queue for the next attempt', async () => {
+    const ensureStarted = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const t = setupUser({ canSync: false, ensureStarted })
+    await t.walk.start()
+    t.walk.arrive('s1')
+    t.win.listeners.online?.()
+    await flushPromisesLocal()
+    expect(ensureStarted).toHaveBeenCalled()
+    expect(t.checkIn).not.toHaveBeenCalled()
+    expect(JSON.parse(t.storage.map.get('hp_walk:u1:r1')!).pending).toHaveLength(1)
+  })
+
+  it("never sends one user's pending entries with another user's token", async () => {
+    const storage = memoryStorage()
+    // u1 arrives offline: the check-in fails with no HTTP answer → queued.
+    const a = setupUser({ user: 'u1', canSync: true, storage })
+    a.checkIn.mockRejectedValueOnce(new Error('Network Error'))
+    await a.walk.start()
+    a.walk.arrive('s1')
+    await flushPromisesLocal()
+    expect(JSON.parse(storage.map.get('hp_walk:u1:r1')!).pending).toEqual([{ stopId: 's1', kind: 'arrived' }])
+
+    // u2 signs in on the same tab; the connection comes back.
+    a.userKey.value = 'u2'
+    a.checkIn.mockClear()
+    a.win.listeners.online?.()
+    await flushPromisesLocal()
+    expect(a.checkIn).not.toHaveBeenCalled()
+    expect(a.walk.done.value).toEqual({})
+  })
+
+  it('reports every arrival of a chain, in order', () => {
+    const t = setupUser()
+    t.walk.arrive('s1')
+    t.walk.arrive('s2')
+    expect(t.arrived).toEqual(['s1', 's2'])
+  })
+})
+
+async function flushPromisesLocal() {
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
+describe('clearWalkProgress', () => {
+  it('logout drops every walk; sign-in / expiry keep only that user\'s', async () => {
+    const { clearWalkProgress } = await import('@/utils/walkStorage')
+    const map = new Map<string, string>([
+      ['hp_walk:u1:r1', '{}'], ['hp_walk:u2:r1', '{}'], ['hp_walk:anon:r1', '{}'], ['hp_walk:r1', '{}'], ['other', 'x'],
+    ])
+    const storage = {
+      get length() { return map.size },
+      key: (i: number) => [...map.keys()][i] ?? null,
+      removeItem: (k: string) => void map.delete(k),
+    }
+    clearWalkProgress('u1', storage)
+    expect([...map.keys()]).toEqual(['hp_walk:u1:r1', 'other'])
+    clearWalkProgress(null, storage)
+    expect([...map.keys()]).toEqual(['other'])
   })
 })

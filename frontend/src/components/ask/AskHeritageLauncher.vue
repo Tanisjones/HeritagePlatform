@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { useAIAvailability } from '@/services/aiAvailability'
 import { useCityPath } from '@/composables/useCityPath'
 import AskHeritageChat from './AskHeritageChat.vue'
+import { trapTabKey } from '@/utils/focusTrap'
 
 const props = withDefaults(
   defineProps<{ citySlug: string | null | undefined; cityName: string; tone?: 'light' | 'dark'; size?: 'md' | 'lg' }>(),
@@ -55,21 +56,7 @@ function onKey(event: KeyboardEvent) {
     return
   }
   // Keep Tab inside the dialog.
-  if (event.key === 'Tab' && panel.value) {
-    const focusable = Array.from(
-      panel.value.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'),
-    )
-    if (!focusable.length) return
-    const first = focusable[0]!
-    const last = focusable[focusable.length - 1]!
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
+  trapTabKey(event, panel.value)
 }
 
 // Navigating away (e.g. a cited item link) closes the drawer.

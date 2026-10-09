@@ -16,6 +16,7 @@ import {
   type BatteryInfo,
 } from '@/utils/walk'
 import type { HeritageRoute, RouteStop, UserRouteProgress } from '@/types/heritage'
+import { WALK_STORAGE_PREFIX, walkStorageKey } from '@/utils/walkStorage'
 
 /**
  * "Modo paseo" (V3 Fase 3, F4): walking a route on a phone.
@@ -28,10 +29,14 @@ import type { HeritageRoute, RouteStop, UserRouteProgress } from '@/types/herita
  *   - Each arrival emits the tracker's `arrived` statement ONCE per stop
  *     (consenting study participants only — the tracker is a no-op
  *     otherwise); a skip emits nothing.
- *   - Progress is local first (sessionStorage per route, so a reload or a
- *     dead zone doesn't lose it) and synced to the server's route progress
- *     when the walker has started the route; failed syncs (offline) are
- *     retried when the connection comes back.
+ *   - Progress is local first (sessionStorage per user AND route, so a
+ *     reload or a dead zone doesn't lose it; utils/walkStorage.ts) and synced
+ *     to the server's route progress when the walker has started the route.
+ *     Arrivals/skips made before that (route not started yet, offline at
+ *     start) and failed syncs are queued; when the connection comes back the
+ *     route is started first (`ensureStarted`), then the queue is flushed.
+ *     A queue belongs to its user: a sign-out / user switch never sends it
+ *     with another user's token.
  */
 
 export type GeoStatus = 'idle' | 'locating' | 'tracking' | 'denied' | 'unavailable' | 'unsupported'
@@ -54,7 +59,7 @@ export interface WalkDeps {
   win: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
 }
 
-export const WALK_STORAGE_PREFIX = 'hp_walk:'
+export { WALK_STORAGE_PREFIX }
 
 interface Persisted {
   v: 1
@@ -94,7 +99,16 @@ function isNetworkError(err: unknown): boolean {
 
 export function useWalkMode(
   route: Ref<HeritageRoute | null>,
-  options: { canSync: Ref<boolean>; onProgress?: (progress: UserRouteProgress) => void },
+  options: {
+    canSync: Ref<boolean>
+    /** Who is walking (user id), null when signed out: scopes the local progress. */
+    userKey?: Ref<string | null>
+    /** Start the route on the server when it isn't yet (called before a flush). */
+    ensureStarted?: () => Promise<unknown>
+    onProgress?: (progress: UserRouteProgress) => void
+    /** Every arrival, in order (several can happen in one position update). */
+    onArrived?: (stop: RouteStop) => void
+  },
   overrides: Partial<WalkDeps> = {},
 ) {
   const deps: WalkDeps = { ...defaultDeps(), ...overrides }
@@ -111,6 +125,7 @@ export function useWalkMode(
   let watchId: number | null = null
   let active = false
   let loadedFor: string | null = null
+  const owner = () => options.userKey?.value ?? null
 
   const stops = computed(() => orderedStops(route.value?.stops))
   const nextStop = computed(() => nextPendingStop(stops.value, done.value))
@@ -126,7 +141,7 @@ export function useWalkMode(
   const direction = computed(() => (bearing.value === null ? null : compassPoint(bearing.value)))
   const minutes = computed(() => walkingMinutes(distance.value))
 
-  const storageKey = (id: string) => `${WALK_STORAGE_PREFIX}${id}`
+  const storageKey = (id: string) => walkStorageKey(owner(), id)
 
   function persist() {
     const id = route.value?.id
@@ -141,13 +156,16 @@ export function useWalkMode(
     }
   }
 
-  /** Restore the local walk, then fold in what the server already knows. */
-  function hydrate(r: HeritageRoute | null) {
-    if (!r || loadedFor === r.id) return
-    loadedFor = r.id
+  /** Restore this user's local walk (once per user + route). */
+  function restoreLocal(r: HeritageRoute | null) {
+    if (!r) return
+    const key = storageKey(r.id)
+    if (loadedFor === key) return
+    loadedFor = key
     done.value = {}
     emitted.clear()
     pending = []
+    lastArrived.value = null
     try {
       const raw = deps.storage?.getItem(storageKey(r.id))
       const data = raw ? (JSON.parse(raw) as Persisted) : null
@@ -159,7 +177,11 @@ export function useWalkMode(
     } catch {
       /* corrupt: start fresh */
     }
-    const progress = r.user_progress
+  }
+
+  /** Fold in what the server already knows (visits recorded elsewhere). */
+  function foldServer(r: HeritageRoute | null) {
+    const progress = r?.user_progress
     if (progress && !progress.completed_at) {
       // Check-ins made elsewhere were already recorded (by the store).
       for (const s of progress.visited_stops ?? []) {
@@ -169,7 +191,20 @@ export function useWalkMode(
     }
   }
 
-  watch(route, (r) => hydrate(r), { immediate: true })
+  watch(
+    route,
+    (r) => {
+      restoreLocal(r)
+      foldServer(r)
+    },
+    { immediate: true },
+  )
+  // Another user (or none) now: their own walk, never the previous one's
+  // queue. The route's server progress is the previous user's until the view
+  // refetches it, so it is not folded in here.
+  if (options.userKey) {
+    watch(options.userKey, () => restoreLocal(route.value), { flush: 'sync' })
+  }
 
   // ── geolocation ──────────────────────────────────────────────────────────
   async function startWatch() {
@@ -214,7 +249,22 @@ export function useWalkMode(
   }
 
   function onOnline() {
-    void flushPending()
+    void resume()
+  }
+
+  /** Back online / just started: start the route if needed, then flush the queue. */
+  async function resume() {
+    if (!pending.length) return
+    if (!options.canSync.value && options.ensureStarted) {
+      const who = owner()
+      try {
+        await options.ensureStarted()
+      } catch {
+        return // still offline / not allowed: the queue waits
+      }
+      if (owner() !== who) return
+    }
+    await flushPending()
   }
 
   async function start() {
@@ -227,7 +277,7 @@ export function useWalkMode(
       return
     }
     await startWatch()
-    void flushPending()
+    void resume()
   }
 
   /** "Reintentar" after a denial (the user may have changed the permission). */
@@ -246,29 +296,52 @@ export function useWalkMode(
   }
 
   // ── progress ─────────────────────────────────────────────────────────────
+  function enqueue(stopId: string, kind: StopOutcome) {
+    if (pending.some((p) => p.stopId === stopId)) return
+    pending.push({ stopId, kind })
+    persist()
+  }
+
   async function sync(stopId: string, kind: StopOutcome) {
     const r = route.value
-    if (!r || !options.canSync.value) return
+    if (!r) return
+    // Not started on the server yet (or signed out): keep it for later.
+    if (!options.canSync.value) {
+      enqueue(stopId, kind)
+      return
+    }
+    const who = owner()
     try {
       const coords = kind === 'arrived' && position.value
         ? { latitude: position.value[1], longitude: position.value[0] }
         : undefined
       const progress = kind === 'arrived' ? await deps.checkIn(r.id, stopId, coords) : await deps.skip(r.id, stopId)
+      if (owner() !== who) return
       if (progress) options.onProgress?.(progress)
     } catch (err) {
-      if (isNetworkError(err) && !pending.some((p) => p.stopId === stopId)) {
-        pending.push({ stopId, kind })
-        persist()
-      }
+      // The user changed meanwhile: this entry belonged to the previous one.
+      if (owner() !== who) return
+      if (isNetworkError(err)) enqueue(stopId, kind)
     }
   }
 
+  let flushing = false
   async function flushPending() {
-    if (!pending.length || !options.canSync.value) return
-    const queue = pending
-    pending = []
-    persist()
-    for (const item of queue) await sync(item.stopId, item.kind)
+    if (flushing || !pending.length || !options.canSync.value) return
+    flushing = true
+    const who = owner()
+    try {
+      const queue = pending
+      pending = []
+      persist()
+      for (const item of queue) {
+        // Signed out / switched user mid-flush: the rest is not theirs to send.
+        if (owner() !== who) return
+        await sync(item.stopId, item.kind)
+      }
+    } finally {
+      flushing = false
+    }
   }
 
   function arrive(stopId: string) {
@@ -282,6 +355,7 @@ export function useWalkMode(
     }
     lastArrived.value = stop
     persist()
+    options.onArrived?.(stop)
     void sync(stopId, 'arrived')
   }
 

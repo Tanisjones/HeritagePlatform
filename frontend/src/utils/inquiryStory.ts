@@ -3,9 +3,7 @@
  * paragraphs (`<p>`, `<br>`); the server sanitizes whatever it receives.
  */
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
+import { escapeHtml } from '@/utils/html'
 
 /** Blank line → new paragraph; single newline → <br>. */
 export function textToHtml(text: string): string {
