@@ -575,8 +575,9 @@ class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
     def export_qti(self, request):
         """Export a learning object's questions as an IMS QTI 2.1 package.
 
-        Query param: ``lom_general`` (UUID) — required. Education authors only,
-        because the package contains the answer key.
+        Query params: ``lom_general`` (UUID) — required; ``version`` — ``2.1``
+        (default) or ``3.0`` (IMS QTI 3.0 items + test + manifest). Education
+        authors only, because the package contains the answer key.
         """
         lom_general_id = request.query_params.get('lom_general')
         if not lom_general_id:
@@ -592,6 +593,21 @@ class AssessmentQuestionViewSet(LOMVisibilityMixin, viewsets.ModelViewSet):
                 {'error': 'This learning object has no questions to export'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        version = request.query_params.get('version', '2.1')
+        if version not in ('2.1', '3.0'):
+            return Response({'error': "version must be '2.1' (default) or '3.0'."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if version == '3.0':
+            from .exports.common import bank_attribution
+            from .exports.qti3 import build_qti3_zip
+            base_url = settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+            zip_file, filename = build_qti3_zip(
+                title=lom.title, groups=[{'activity_title': lom.title, 'questions': questions}],
+                identifier=str(lom.id), lang=(lom.language or 'es')[:2],
+                attribution=bank_attribution(lom, platform_base_url=base_url),
+            )
+            return _zip_file_response(zip_file, filename)
 
         zip_file, filename = build_qti_21_zip(
             title=lom.title,
@@ -748,6 +764,8 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['subject', 'grade_level', 'status', 'related_route']
+    # V3 Fase 4 quiz/unit exports — all carry the answer key.
+    QUIZ_EXPORT_ACTIONS = ('export_moodle_xml', 'export_gift', 'export_qti3', 'export_cc')
     search_fields = ['title', 'summary', 'subject']
     ordering_fields = ['updated_at', 'created_at', 'title']
     ordering = ['-updated_at']
@@ -769,8 +787,12 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
         # actions at all when everything was IsTeacher-gated).
         if self.action in ('list', 'retrieve'):
             return [permissions.AllowAny()]
-        if self.action in ('export_scorm', 'export_pdf'):
+        if self.action in ('export_scorm', *self.QUIZ_EXPORT_ACTIONS):
             return [permissions.IsAuthenticated()]
+        if self.action == 'export_pdf':
+            # The participant sheet is for anyone who can see the plan; the
+            # teacher guide (answer key) is checked inside the action.
+            return [permissions.AllowAny()]
         if self.action in ('create', 'duplicate'):
             return [IsTeacher()]
         return [IsTeacherOrCuratorOrReadOnly()]
@@ -1145,18 +1167,110 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='export-pdf')
     def export_pdf(self, request, pk=None):
-        """Render this plan as a printable classroom handout (PDF, P.6).
+        """The plan as a printable PDF (P.6; two documents since V3 Fase 4).
 
-        Available to any authenticated user who can see the plan (visibility is
-        enforced by get_queryset). Includes the header, objectives, standards, the
-        activity sequence, and any rubrics.
+        ``?audience=teacher`` (default) — the teacher guide, WITH the answer key
+        and feedback: education authors and the plan's editors only.
+        ``?audience=participant`` — the participant sheet (questions without
+        answers, space to write, field-task checklist): anyone who can see the
+        plan, signed in or not (visibility is enforced by get_queryset).
         """
-        from .pdf import build_lesson_plan_pdf
+        from rest_framework.exceptions import NotAuthenticated
+        from .pdf import AUDIENCES, build_lesson_plan_pdf
 
+        audience = request.query_params.get('audience', 'teacher')
+        if audience not in AUDIENCES:
+            return Response({'error': f"Unknown audience '{audience}'. Use one of: {', '.join(AUDIENCES)}."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if audience == 'teacher' and not request.user.is_authenticated:
+            raise NotAuthenticated()
         plan = self.get_object()
-        pdf_buf, filename = build_lesson_plan_pdf(plan)
+        if audience == 'teacher':
+            self._require_answer_key_access(plan)
+        pdf_buf, filename = build_lesson_plan_pdf(plan, audience, platform_base_url=self._base_url(request))
         response = FileResponse(pdf_buf, content_type='application/pdf')
         response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
+        return response
+
+    # ---- V3 Fase 4: quiz + unit exports (all contain the answer key) --------
+
+    def _require_answer_key_access(self, plan):
+        if not (can_author_education(self.request.user) or can_edit_plan(self.request.user, plan)):
+            raise PermissionDenied('Exports include the answer key: for teachers and the plan\'s editors.')
+
+    def _base_url(self, request):
+        return settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
+
+    def _quiz_context(self, request):
+        """(plan, groups, attribution) or a 400 Response when there's no quiz."""
+        from .exports import export_context
+
+        plan = self.get_object()
+        self._require_answer_key_access(plan)
+        _activities, groups, attribution = export_context(plan, platform_base_url=self._base_url(request))
+        if not groups:
+            return plan, None, Response({'error': 'This lesson plan has no questions to export.'},
+                                        status=status.HTTP_400_BAD_REQUEST)
+        return plan, groups, attribution
+
+    @staticmethod
+    def _attachment(content, content_type, filename):
+        response = HttpResponse(content, content_type=content_type)
+        response['Content-Disposition'] = content_disposition_header(as_attachment=True, filename=filename)
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    @action(detail=True, methods=['get'], url_path='export-moodle-xml')
+    def export_moodle_xml(self, request, pk=None):
+        """The plan's questions as a Moodle XML quiz (category ``$course$/<title>``)."""
+        from .exports.moodle import build_moodle_xml
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        content, filename = build_moodle_xml(plan, groups, attribution)
+        return self._attachment(content, 'application/xml; charset=utf-8', filename)
+
+    @action(detail=True, methods=['get'], url_path='export-gift')
+    def export_gift(self, request, pk=None):
+        """The plan's questions in Moodle GIFT (plain text)."""
+        from .exports.gift import build_gift
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        text, filename = build_gift(plan, groups, attribution)
+        return self._attachment(text.encode('utf-8'), 'text/plain; charset=utf-8', filename)
+
+    @action(detail=True, methods=['get'], url_path='export-qti3')
+    def export_qti3(self, request, pk=None):
+        """The plan's quiz as an IMS QTI 3.0 package (items + test + manifest)."""
+        from .exports.qti3 import build_qti3_zip
+
+        plan, groups, attribution = self._quiz_context(request)
+        if groups is None:
+            return attribution
+        lang = (getattr(plan.city, 'default_language', None) or 'es')[:2]
+        zip_file, filename = build_qti3_zip(title=plan.title, groups=groups, identifier=str(plan.id),
+                                            attribution=attribution, lang=lang)
+        return _zip_file_response(zip_file, filename)
+
+    @action(detail=True, methods=['get'], url_path='export-cc')
+    def export_cc(self, request, pk=None):
+        """The whole unit as an IMS Common Cartridge 1.3 (``.imscc``)."""
+        from .exports import export_context
+        from .exports.cc import build_common_cartridge
+
+        plan = self.get_object()
+        self._require_answer_key_access(plan)
+        if not plan.activities.exists():
+            return Response({'error': 'This lesson plan has no activities to package.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        base_url = self._base_url(request)
+        _activities, groups, attribution = export_context(plan, platform_base_url=base_url)
+        zip_file, filename = build_common_cartridge(plan, groups, attribution, platform_base_url=base_url)
+        response = _zip_file_response(zip_file, filename)
+        response['Content-Type'] = 'application/vnd.ims.imscc+zip'
         return response
 
 
