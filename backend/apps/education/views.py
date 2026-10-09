@@ -1227,6 +1227,23 @@ class LessonPlanViewSet(viewsets.ModelViewSet):
     def _base_url(self, request):
         return settings.PUBLIC_BASE_URL or request.build_absolute_uri('/').rstrip('/')
 
+    def get_object(self):
+        plan = super().get_object()
+        if (self.action or '').startswith('export_'):
+            # Size caps also bound exports of plans written before the caps
+            # existed (each export renders every activity and question).
+            from django.db.models import Count
+
+            from .serializers import MAX_ACTIVITIES_PER_PLAN, MAX_QUESTIONS_PER_ACTIVITY
+            activities = plan.activities.annotate(n=Count('questions'))
+            if activities.count() > MAX_ACTIVITIES_PER_PLAN or activities.filter(
+                    n__gt=MAX_QUESTIONS_PER_ACTIVITY).exists():
+                from rest_framework.exceptions import ValidationError as DRFValidationError
+                raise DRFValidationError({'detail': f'Units over {MAX_ACTIVITIES_PER_PLAN} activities or '
+                                                 f'{MAX_QUESTIONS_PER_ACTIVITY} questions per activity '
+                                                 'cannot be exported.', 'code': 'plan_too_large'})
+        return plan
+
     def _quiz_context(self, request):
         """(plan, groups, attribution) or a 400 Response when there's no quiz."""
         from .exports import export_context

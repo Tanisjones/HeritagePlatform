@@ -561,3 +561,22 @@ class SeededContentCorrectionsTest(SimpleTestCase):
         answers = [q['correct_response'] for p in edu for a in p['activities'] for q in a.get('questions', [])
                    if 'Pretorio' in q['prompt'] and q['question_type'] == 'short_answer']
         self.assertEqual(answers, ['Castell del Rei'])
+
+
+class OversizePlanExportTest(TestCase):
+    def test_plans_written_before_the_caps_are_not_exported(self):
+        from django.contrib.auth import get_user_model
+
+        from apps.cities.testing import make_city
+        from apps.education.models import LessonActivity, LessonPlan
+        from rest_framework.test import APIClient
+
+        city = make_city(slug='riobamba', name='Riobamba')
+        author = get_user_model().objects.create_user(email='big@example.com', password='pw', is_staff=True)
+        plan = LessonPlan.objects.create(city=city, author=author, title='Enorme', status='published')
+        LessonActivity.objects.bulk_create([LessonActivity(lesson=plan, title=f'A{i}', order=i) for i in range(61)])
+        client = APIClient()
+        client.force_authenticate(user=author)
+        r = client.get(f'/api/v1/lesson-plans/{plan.id}/export-pdf/?audience=participant')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(str(r.data['code']), 'plan_too_large')
