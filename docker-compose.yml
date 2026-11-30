@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgis/postgis:15-3.4
+    image: postgis/postgis:15-3.7
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-heritage_platform}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
