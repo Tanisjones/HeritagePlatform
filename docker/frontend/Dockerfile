@@ -11,7 +11,7 @@ RUN npm --prefix /app/frontend ci
 COPY frontend /app/frontend
 RUN npm --prefix /app/frontend run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30-alpine
 
 COPY docker/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html

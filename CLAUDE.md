@@ -10,7 +10,7 @@ Everything is **JWT + `/api/v1/` + PostGIS**, and there are **two run modes** �
 |---|---|---|
 | Backend | `manage.py runserver` (`config.settings.development`) | gunicorn (`config.settings.docker`) |
 | Frontend | Vite dev server `:5173` (HMR) | static build served by nginx |
-| DB | local Postgres+PostGIS | `postgis/postgis:15-3.4` container |
+| DB | local Postgres+PostGIS | `postgis/postgis:15-3.7` container |
 | API base (frontend) | `http://localhost:8000/api/v1` (`.env.development`) | dev `:8080/api/v1` · prod relative `/api/v1` |
 | Settings module | `development` | `docker` (NOT `production` — see "Don't break these") |
 
